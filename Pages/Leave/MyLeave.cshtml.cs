@@ -338,7 +338,8 @@ public class LeaveModel : PageModel
                 await _leaveBalances.EnsureBalancesAsync(employee.Id, year, HttpContext.RequestAborted);
                 var balances = await _leaveBalances.GetBalancesAsync(employee.Id, year, HttpContext.RequestAborted);
                 var balance = balances.FirstOrDefault(row => row.LeaveTypeId == selectedLeaveType.LeaveTypeID);
-                if (selectedLeaveType.IsPaid && (balance == null || requested > balance.RemainingDays))
+                var limited = selectedLeaveType.IsPaid || selectedLeaveType.DefaultDays > 0;
+                if (limited && (balance == null || requested > balance.RemainingDays))
                     ModelState.AddModelError("", Loc.T("Insufficient {0} balance for leave year {1}.", selectedLeaveType.Name, year));
             }
         }
@@ -424,8 +425,8 @@ public class LeaveModel : PageModel
                                 + $"{application.FromDate:dd/MM/yyyy} - {application.ToDate:dd/MM/yyyy}"
                         )
                     );
-                    followsFlow = request != null;
-                    if (request == null && hrManagerId == null)
+                    followsFlow = request?.FlowId != null;
+                    if (request?.FlowId == null && hrManagerId == null)
                         throw new NoLeaveApproverException();
                     if (upload.Bytes != null && upload.Ext != null)
                     {

@@ -43,10 +43,6 @@ public class LeaveType
     public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
 
     public int? ProrationFixedDays { get; set; }
-
-    [Required, MaxLength(30)]
-    public string AccrualSchedule { get; set; } = "EmploymentAnniversary";
-
     // Entitlement proration.
     // Temporary mapping to the existing database column.
     [Column("ProRateFirstYear")]

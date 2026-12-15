@@ -77,7 +77,7 @@ public class LeaveApprovalsModel : PageModel
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return;
 
-        var me = await _approvals.GetContextAsync(userId);
+        var me = await _approvals.GetContextAsync(userId, HttpContext.RequestAborted, companyId);
 
         foreach (var application in LeaveApplications)
         {
@@ -180,15 +180,24 @@ public class LeaveApprovalsModel : PageModel
 
     public bool CanApproveLeave { get; private set; }
 
-    private Task<bool> HasAccessAsync(bool decide) => PayrollPageAccess.HasAsync(
-        HttpContext.RequestServices?.GetService<INavigationPermissionService>(), User,
-        "leave-approval", access => (access.IsSystemAccount || access.DataScope is "COMPANY" or "ORGANIZATION")
-            && (!decide || access.CanApprove), HttpContext.RequestAborted,
-        "HR_MANAGER", "SUPER_ADMIN", "SYSTEM_DEVELOPER");
+    private Task<bool> HasAccessAsync(bool decide) =>
+        PayrollPageAccess.HasAsync(
+            HttpContext.RequestServices?.GetService<INavigationPermissionService>(),
+            User,
+            "leave-approval",
+            access =>
+                (access.IsSystemAccount || access.DataScope is "COMPANY" or "ORGANIZATION")
+                && (!decide || access.CanApprove),
+            HttpContext.RequestAborted,
+            "HR_MANAGER",
+            "SUPER_ADMIN",
+            "SYSTEM_DEVELOPER"
+        );
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!await HasAccessAsync(false)) return Forbid();
+        if (!await HasAccessAsync(false))
+            return Forbid();
         CanApproveLeave = await HasAccessAsync(true);
         var companyId = _currentCompanyContext.RequireCompanyId();
 
@@ -218,7 +227,9 @@ public class LeaveApprovalsModel : PageModel
 
         LeaveApplications = await _context
             .LeaveApplications.Where(x =>
-                x.Status == "Pending" && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+                x.Status == "Pending"
+                && companyUserIds.Contains(x.UserId)
+                && (x.CompanyId == null || x.CompanyId == companyId)
             )
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
@@ -294,46 +305,75 @@ public class LeaveApprovalsModel : PageModel
     private async Task LoadBalanceAfter(long companyId)
     {
         var ct = HttpContext.RequestAborted;
-        var applicantIds = LeaveApplications.Select(application => application.UserId).Distinct().ToArray();
-        if (applicantIds.Length == 0) return;
-        var employees = await (from account in _context.Users.AsNoTracking()
-            join employee in _context.Employees.AsNoTracking() on account.EmployeeId equals (long?)employee.Id
-            where applicantIds.Contains(account.Id.ToString()) && employee.CompanyId == companyId
-                && employee.IsActive && employee.DeletedAt == null
-            select new { UserId = account.Id.ToString(), EmployeeId = employee.Id })
-            .ToDictionaryAsync(row => row.UserId, row => row.EmployeeId, ct);
+        var applicantIds = LeaveApplications
+            .Select(application => application.UserId)
+            .Distinct()
+            .ToArray();
+        if (applicantIds.Length == 0)
+            return;
+        var employees = await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where
+                applicantIds.Contains(account.Id.ToString())
+                && employee.CompanyId == companyId
+                && employee.IsActive
+                && employee.DeletedAt == null
+            select new { UserId = account.Id.ToString(), EmployeeId = employee.Id }
+        ).ToDictionaryAsync(row => row.UserId, row => row.EmployeeId, ct);
 
         var employeeIds = employees.Values.Distinct().ToArray();
-        var balances = await _context.LeaveBalances.AsNoTracking().Include(row => row.LeaveType)
-            .Where(row => employeeIds.Contains(row.EmployeeID)).ToListAsync(ct);
+        var balances = await _context
+            .LeaveBalances.AsNoTracking()
+            .Include(row => row.LeaveType)
+            .Where(row => employeeIds.Contains(row.EmployeeID))
+            .ToListAsync(ct);
         foreach (var leave in LeaveApplications)
         {
-            if (!employees.TryGetValue(leave.UserId, out var employeeId)) continue;
+            if (!employees.TryGetValue(leave.UserId, out var employeeId))
+                continue;
             Dictionary<int, decimal> requested;
             try
             {
-                requested = await _years.WorkingDaysByYearAsync(_workingCalendar, companyId,
-                    employeeId, leave.FromDate, leave.ToDate,
-                    leave.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase), ct);
+                requested = await _years.WorkingDaysByYearAsync(
+                    _workingCalendar,
+                    companyId,
+                    employeeId,
+                    leave.FromDate,
+                    leave.ToDate,
+                    leave.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
+                    ct
+                );
             }
-            catch (InvalidOperationException) { continue; }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
 
             var after = new List<(int Year, decimal Remaining)>();
             foreach (var (year, days) in requested.OrderBy(pair => pair.Key))
             {
-                var balance = balances.FirstOrDefault(row => row.EmployeeID == employeeId && row.Year == year
-                    && string.Equals(row.LeaveType?.Name, leave.LeaveType, StringComparison.OrdinalIgnoreCase));
-                if (balance != null) after.Add((year, balance.TotalDays - balance.UsedDays - days));
+                var balance = balances.FirstOrDefault(row =>
+                    row.EmployeeID == employeeId
+                    && row.Year == year
+                    && string.Equals(
+                        row.LeaveType?.Name,
+                        leave.LeaveType,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                );
+                if (balance != null)
+                    after.Add((year, balance.TotalDays - balance.UsedDays - days));
             }
-            if (after.Count == requested.Count && after.Count > 0) BalancesAfter[leave.Id] = after;
+            if (after.Count == requested.Count && after.Count > 0)
+                BalancesAfter[leave.Id] = after;
         }
     }
 
     // =========================================================
     // FIND MATCHING LEAVE BALANCE
     // =========================================================
-
-
 
     // =========================================================
     // NORMALIZE LEAVE TYPE
@@ -382,8 +422,6 @@ public class LeaveApprovalsModel : PageModel
     // HELPER - GET BALANCE AFTER FOR RAZOR VIEW
     // =========================================================
 
-
-
     // =========================================================
     // LOAD APPROVAL SUMMARY
     // =========================================================
@@ -398,13 +436,16 @@ public class LeaveApprovalsModel : PageModel
 
         // 1. Pending Approval Count
         var pendingApproval = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Pending" && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+            x.Status == "Pending"
+            && companyUserIds.Contains(x.UserId)
+            && (x.CompanyId == null || x.CompanyId == companyId)
         );
 
         // 2. Approved Applications in the Current Month (Status = "Approved" AND FromDate in current month)
         var approvedCurrMonth = await _context.LeaveApplications.CountAsync(x =>
             x.Status == "Approved"
-            && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+            && companyUserIds.Contains(x.UserId)
+            && (x.CompanyId == null || x.CompanyId == companyId)
             && x.FromDate >= startOfMonth
             && x.FromDate < startOfNextMonth
         );
@@ -412,7 +453,8 @@ public class LeaveApprovalsModel : PageModel
         // 3. Employees On Leave Today
         var onLeaveToday = await _context.LeaveApplications.CountAsync(x =>
             x.Status == "Approved"
-            && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+            && companyUserIds.Contains(x.UserId)
+            && (x.CompanyId == null || x.CompanyId == companyId)
             && x.FromDate.Date <= today
             && x.ToDate.Date >= today
         );
@@ -420,7 +462,10 @@ public class LeaveApprovalsModel : PageModel
         // 4. Average Approval Time (in days)
         var approvedApplications = await _context
             .LeaveApplications.Where(x =>
-                x.Status == "Approved" && x.ApprovedAt.HasValue && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+                x.Status == "Approved"
+                && x.ApprovedAt.HasValue
+                && companyUserIds.Contains(x.UserId)
+                && (x.CompanyId == null || x.CompanyId == companyId)
             )
             .Select(x => new { x.SubmittedAt, ApprovedAt = x.ApprovedAt ?? x.SubmittedAt })
             .ToListAsync();
@@ -459,12 +504,21 @@ public class LeaveApprovalsModel : PageModel
         if (branchId.HasValue)
             employees = employees.Where(e => e.BranchId == branchId.Value);
 
-        LeaveEntries = await LeaveCoverage.ReadAsync(_context, _workingCalendar, companyId, employees,
-            (date, leave) => new LeaveEntry
-            {
-                Date = date, EmployeeName = leave.EmployeeName,
-                LeaveType = leave.LeaveType, ShortCode = GetLeaveShortCode(leave.LeaveType),
-            }, HttpContext.RequestAborted);
+        LeaveEntries = await LeaveCoverage.ReadAsync(
+            _context,
+            _workingCalendar,
+            companyId,
+            employees,
+            (date, leave) =>
+                new LeaveEntry
+                {
+                    Date = date,
+                    EmployeeName = leave.EmployeeName,
+                    LeaveType = leave.LeaveType,
+                    ShortCode = GetLeaveShortCode(leave.LeaveType),
+                },
+            HttpContext.RequestAborted
+        );
     }
 
     // =========================================================
@@ -473,27 +527,52 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostApproveAsync(int id)
     {
-        if (!await HasAccessAsync(true)) return Forbid();
+        if (!await HasAccessAsync(true))
+            return Forbid();
         var companyId = _currentCompanyContext.RequireCompanyId();
         var application = await FindApplicationAsync(companyId, id, true);
-        if (application == null) return NotFound();
+        if (application == null)
+            return NotFound();
         var viaFlow = await TryDecideViaFlowAsync(application, true, null);
-        if (viaFlow != null) return viaFlow;
+        if (viaFlow != null)
+            return viaFlow;
 
         var blocked = await BlockedDecisionAsync(application);
-        if (blocked != null) return DecisionError(blocked);
-        var employee = await (from account in _context.Users
+        if (blocked != null)
+            return DecisionError(blocked);
+        var employee = await (
+            from account in _context.Users
             join person in _context.Employees on account.EmployeeId equals (long?)person.Id
-            where account.Id.ToString() == application.UserId && person.CompanyId == companyId
-                && person.DeletedAt == null && person.IsActive
-            select person).SingleOrDefaultAsync(HttpContext.RequestAborted);
-        if (employee == null) return NotFound();
+            where
+                account.Id.ToString() == application.UserId
+                && person.CompanyId == companyId
+                && person.DeletedAt == null
+                && person.IsActive
+            select person
+        ).SingleOrDefaultAsync(HttpContext.RequestAborted);
+        if (employee == null)
+            return NotFound();
 
         var ct = HttpContext.RequestAborted;
-        foreach (var part in await _years.SplitAsync(companyId, application.FromDate, application.ToDate, ct))
+        foreach (
+            var part in await _years.SplitAsync(
+                companyId,
+                application.FromDate,
+                application.ToDate,
+                ct
+            )
+        )
             await _leaveBalances.EnsureBalancesAsync(employee.Id, part.Period.Label, ct);
-        var error = await LeaveRequestBalances.ApplyAsync(_context, _years, _workingCalendar, application, employee, ct);
-        if (error != null) return DecisionError(error);
+        var error = await LeaveRequestBalances.ApplyAsync(
+            _context,
+            _years,
+            _workingCalendar,
+            application,
+            employee,
+            ct
+        );
+        if (error != null)
+            return DecisionError(error);
 
         application.Status = "Approved";
         application.ApprovedAt = DateTime.Now;
@@ -503,19 +582,28 @@ public class LeaveApprovalsModel : PageModel
     private async Task<LeaveApplication?> FindApplicationAsync(long companyId, int id, bool pending)
     {
         var users = await GetCompanyUserIdsAsync(companyId);
-        return await _context.LeaveApplications.FirstOrDefaultAsync(row => row.Id == id
-            && (!pending || row.Status == "Pending")
-            && users.Contains(row.UserId) && (row.CompanyId == null || row.CompanyId == companyId),
-            HttpContext.RequestAborted);
+        return await _context.LeaveApplications.FirstOrDefaultAsync(
+            row =>
+                row.Id == id
+                && (!pending || row.Status == "Pending")
+                && users.Contains(row.UserId)
+                && (row.CompanyId == null || row.CompanyId == companyId),
+            HttpContext.RequestAborted
+        );
     }
 
-    public async Task<IActionResult> OnGetAttachmentAsync(int id, [FromServices] IWebHostEnvironment env)
+    public async Task<IActionResult> OnGetAttachmentAsync(
+        int id,
+        [FromServices] IWebHostEnvironment env
+    )
     {
-        if (!await HasAccessAsync(false)) return Forbid();
+        if (!await HasAccessAsync(false))
+            return Forbid();
         var companyId = _currentCompanyContext.RequireCompanyId();
         var application = await FindApplicationAsync(companyId, id, false);
         var file = LeaveAttachments.Resolve(env, companyId, application?.AttachmentPath);
-        if (file == null || !System.IO.File.Exists(file)) return NotFound();
+        if (file == null || !System.IO.File.Exists(file))
+            return NotFound();
         return PhysicalFile(file, ClaimReceipts.ContentType(file), Path.GetFileName(file));
     }
 
@@ -527,10 +615,15 @@ public class LeaveApprovalsModel : PageModel
 
     private async Task<IActionResult> SaveDecisionAsync(string success)
     {
-        try { await _context.SaveChangesAsync(HttpContext.RequestAborted); }
+        try
+        {
+            await _context.SaveChangesAsync(HttpContext.RequestAborted);
+        }
         catch (DbUpdateConcurrencyException)
         {
-            return DecisionError(Loc.T("This request or its balance changed. Refresh and try again."));
+            return DecisionError(
+                Loc.T("This request or its balance changed. Refresh and try again.")
+            );
         }
         TempData["Success"] = success;
         return RedirectToPage();
@@ -542,7 +635,8 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostRejectAsync(int id, string? comment)
     {
-        if (!await HasAccessAsync(true)) return Forbid();
+        if (!await HasAccessAsync(true))
+            return Forbid();
         var companyId = _currentCompanyContext.RequireCompanyId();
         var application = await FindApplicationAsync(companyId, id, true);
 
@@ -562,8 +656,10 @@ public class LeaveApprovalsModel : PageModel
             return RedirectToPage();
         }
 
-        if (string.IsNullOrWhiteSpace(comment)) return DecisionError(Loc.T("Enter a reason when rejecting."));
-        if (comment.Trim().Length > 1000) return DecisionError(Loc.T("The rejection reason must be at most 1000 characters."));
+        if (string.IsNullOrWhiteSpace(comment))
+            return DecisionError(Loc.T("Enter a reason when rejecting."));
+        if (comment.Trim().Length > 1000)
+            return DecisionError(Loc.T("The rejection reason must be at most 1000 characters."));
 
         application.Status = "Rejected";
         application.ApproverComment = comment.Trim();

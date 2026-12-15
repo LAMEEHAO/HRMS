@@ -125,8 +125,8 @@ public sealed class ApprovalHistoryItem
 /// Multi-level approval engine. A company defines flows (see <see cref="ApprovalFlow"/>); when a
 /// request is submitted it is matched to a flow and each level then has to approve, one after the
 /// other. Any rejection ends the request. Only when the last level approves is the item approved.
-/// A request that matches no flow is not handled here, so a process keeps its normal single-step
-/// approval.
+// A request that matches no approval flow gets a default one-level approval by the fallback
+// role (HR Manager), so it is always decided through the approval engine.
 /// </summary>
 public sealed class ApprovalFlowService
 {
@@ -218,8 +218,9 @@ public sealed class ApprovalFlowService
     // =========================================================
 
     /// <summary>
-    /// Starts the approval chain for a submitted item. Returns null when no flow applies (the caller
-    /// keeps its normal single-step approval). Adds the request to the context; the caller saves.
+    /// Starts the approval chain for a submitted item. When no flow matches, a default one-level chain
+    /// goes to the company's fallback role (HR_MANAGER, or SYSTEM_DEVELOPER if enabled) and the request
+    /// has FlowId = null. Always returns a request. Adds it to the context; the caller saves.
     /// </summary>
     public async Task<ApprovalFlowRequest?> StartAsync(
         ApprovalStartInput input,
@@ -233,8 +234,6 @@ public sealed class ApprovalFlowService
             input.Value,
             ct
         );
-        if (flow == null)
-            return null;
 
         var applicant = await _db
             .Employees.AsNoTracking()
@@ -275,11 +274,28 @@ public sealed class ApprovalFlowService
                 );
         var fallbackRoleCode = useSystemDeveloper ? "SYSTEM_DEVELOPER" : FallbackRoleCode;
 
+        var isDefault = flow == null;
+        flow ??= new ApprovalFlow
+        {
+            Id = 0,
+            Name = "Default approval",
+            Levels = new List<ApprovalFlowLevel>
+            {
+                new()
+                {
+                    LevelOrder = 1,
+                    LevelName = RoleName(fallbackRoleCode),
+                    ApproverType = ApprovalApproverType.Role,
+                    RoleCode = fallbackRoleCode,
+                },
+            },
+        };
+
         var levels = flow.Levels.OrderBy(l => l.LevelOrder).ToList();
         var request = new ApprovalFlowRequest
         {
             CompanyId = input.CompanyId,
-            FlowId = flow.Id,
+            FlowId = isDefault ? null : flow.Id,
             FlowName = flow.Name,
             ProcessCode = input.ProcessCode,
             EntityId = input.EntityId,
@@ -308,8 +324,24 @@ public sealed class ApprovalFlowService
 
             if (level.ApproverType == ApprovalApproverType.Role)
             {
-                step.RoleCode = level.RoleCode;
-                step.AssignedLabel = RoleName(level.RoleCode ?? "");
+                var code = level.RoleCode ?? "";
+                if (
+                    isDefault
+                    || await RoleHasHolderAsync(input.CompanyId, code, input.ApplicantUserId, ct)
+                )
+                {
+                    step.RoleCode = code;
+                    step.AssignedLabel = RoleName(code);
+                    step.IsFallback = isDefault;
+                }
+                else
+                {
+                    // Nobody holds the required role: the fallback role takes the level.
+                    step.IsFallback = true;
+                    step.RoleCode = fallbackRoleCode;
+                    step.AssignedLabel =
+                        $"{RoleName(fallbackRoleCode)} (no {RoleName(code)} available)";
+                }
             }
             else
             {
@@ -356,13 +388,15 @@ public sealed class ApprovalFlowService
             "ApprovalFlowRequest",
             AuditAction.Create,
             0,
-            $"Started approval flow '{flow.Name}' ({levels.Count} level(s)) for {input.ProcessCode} #{input.EntityId}.",
+            isDefault
+                ? $"Started default approval ({fallbackRoleCode}) for {input.ProcessCode} #{input.EntityId}."
+                : $"Started approval flow '{flow.Name}' ({levels.Count} level(s)) for {input.ProcessCode} #{input.EntityId}.",
             new
             {
                 input.CompanyId,
                 input.ProcessCode,
                 input.EntityId,
-                FlowId = flow.Id,
+                FlowId = isDefault ? (long?)null : flow.Id,
                 Levels = levels.Count,
             }
         );
@@ -377,18 +411,37 @@ public sealed class ApprovalFlowService
     }
 
     internal static async Task<string> ResolveFallbackRoleAsync(
-        HrmsDbContext db, long companyId, CancellationToken ct, long[]? unavailableApprovers = null)
+        HrmsDbContext db,
+        long companyId,
+        CancellationToken ct,
+        long[]? unavailableApprovers = null
+    )
     {
-        var enabled = await db.SystemSettings.AsNoTracking().AnyAsync(setting => setting.CompanyId == companyId
-            && setting.SettingKey == SystemDeveloperFallbackSetting && setting.ValueJson == "{\"enabled\":true}"
-            && setting.IsActive && setting.DeletedAt == null, ct);
-        if (!enabled) return FallbackRoleCode;
+        var enabled = await db
+            .SystemSettings.AsNoTracking()
+            .AnyAsync(
+                setting =>
+                    setting.CompanyId == companyId
+                    && setting.SettingKey == SystemDeveloperFallbackSetting
+                    && setting.ValueJson == "{\"enabled\":true}"
+                    && setting.IsActive
+                    && setting.DeletedAt == null,
+                ct
+            );
+        if (!enabled)
+            return FallbackRoleCode;
 
         const string developerRole = "SYSTEM_DEVELOPER";
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var candidates = ApprovalRoles.ForCompany(db, companyId)
-            .Where(role => role.Role.RoleCode == developerRole && role.Role.IsActive && role.Role.DeletedAt == null
-                && role.ValidFrom <= today && (role.ValidUntil == null || role.ValidUntil >= today));
+        var candidates = ApprovalRoles
+            .ForCompany(db, companyId)
+            .Where(role =>
+                role.Role.RoleCode == developerRole
+                && role.Role.IsActive
+                && role.Role.DeletedAt == null
+                && role.ValidFrom <= today
+                && (role.ValidUntil == null || role.ValidUntil >= today)
+            );
         if (unavailableApprovers is { Length: > 0 })
             candidates = candidates.Where(role => !unavailableApprovers.Contains(role.UserId));
 
@@ -400,32 +453,51 @@ public sealed class ApprovalFlowService
         IHrmsAuditWriter audit,
         ApprovalNotifier? notifier,
         long[] userIds,
-        CancellationToken ct)
+        CancellationToken ct
+    )
     {
-        if (userIds.Length == 0) return;
-        var schemaExists = await db.Database.SqlQueryRaw<int>("""
-            SELECT CASE WHEN OBJECT_ID(N'dbo.ApprovalFlowRequests', N'U') IS NOT NULL
-                         AND OBJECT_ID(N'dbo.ApprovalFlowRequestSteps', N'U') IS NOT NULL
-                        THEN 1 ELSE 0 END AS [Value]
-            """).SingleAsync(ct);
-        if (schemaExists == 0) return;
+        if (userIds.Length == 0)
+            return;
+        var schemaExists = await db
+            .Database.SqlQueryRaw<int>(
+                """
+                SELECT CASE WHEN OBJECT_ID(N'dbo.ApprovalFlowRequests', N'U') IS NOT NULL
+                             AND OBJECT_ID(N'dbo.ApprovalFlowRequestSteps', N'U') IS NOT NULL
+                            THEN 1 ELSE 0 END AS [Value]
+                """
+            )
+            .SingleAsync(ct);
+        if (schemaExists == 0)
+            return;
 
         // A login is disabled across its workspaces. Resolve each request's fallback in its own company.
         var approvals = await (
             from step in db.ApprovalFlowRequestSteps
             join request in db.ApprovalFlowRequests on step.RequestId equals request.Id
-            where request.Status == ApprovalStatuses.Pending
-                && step.AssignedUserId.HasValue && userIds.Contains(step.AssignedUserId.Value)
-                && (step.Status == ApprovalStatuses.Pending || step.Status == ApprovalStatuses.Waiting)
-            select new { Step = step, Request = request }).ToListAsync(ct);
-        if (approvals.Count == 0) return;
+            where
+                request.Status == ApprovalStatuses.Pending
+                && step.AssignedUserId.HasValue
+                && userIds.Contains(step.AssignedUserId.Value)
+                && (
+                    step.Status == ApprovalStatuses.Pending
+                    || step.Status == ApprovalStatuses.Waiting
+                )
+            select new { Step = step, Request = request }
+        ).ToListAsync(ct);
+        if (approvals.Count == 0)
+            return;
 
         foreach (var company in approvals.GroupBy(approval => approval.Request.CompanyId))
         {
             var fallback = await ResolveFallbackRoleAsync(db, company.Key, ct, userIds);
-            var roleName = await db.Roles.Where(role =>
-                    role.RoleCode == fallback && role.IsActive && role.DeletedAt == null)
-                .Select(role => role.RoleName).FirstOrDefaultAsync(ct) ?? fallback;
+            var roleName =
+                await db
+                    .Roles.Where(role =>
+                        role.RoleCode == fallback && role.IsActive && role.DeletedAt == null
+                    )
+                    .Select(role => role.RoleName)
+                    .FirstOrDefaultAsync(ct)
+                ?? fallback;
             foreach (var approval in company)
             {
                 var step = approval.Step;
@@ -434,15 +506,31 @@ public sealed class ApprovalFlowService
                 step.RoleCode = fallback;
                 step.IsFallback = true;
                 step.AssignedLabel = roleName;
-                audit.Record("ApprovalFlowRequest", AuditAction.Update, approval.Request.Id,
+                audit.Record(
+                    "ApprovalFlowRequest",
+                    AuditAction.Update,
+                    approval.Request.Id,
                     "Approval reassigned to the company fallback role after its approver became unavailable.",
-                    new { companyId = company.Key, step.Id, step.LevelOrder, fallback, previousApproverId });
+                    new
+                    {
+                        companyId = company.Key,
+                        step.Id,
+                        step.LevelOrder,
+                        fallback,
+                        previousApproverId,
+                    }
+                );
             }
         }
 
-        if (notifier is null) return;
+        if (notifier is null)
+            return;
 
-        foreach (var approval in approvals.Where(approval => approval.Step.Status == ApprovalStatuses.Pending))
+        foreach (
+            var approval in approvals.Where(approval =>
+                approval.Step.Status == ApprovalStatuses.Pending
+            )
+        )
         {
             var request = approval.Request;
             await db.Entry(request).Collection(r => r.Steps).LoadAsync(ct);
@@ -489,7 +577,8 @@ public sealed class ApprovalFlowService
             .Select(u => u.EmployeeId)
             .FirstOrDefaultAsync(ct);
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var codes = await ApprovalRoles.ForCompany(_db, companyId)
+        var codes = await ApprovalRoles
+            .ForCompany(_db, companyId)
             .Where(r =>
                 r.UserId == userId
                 && r.ValidFrom <= today
@@ -543,9 +632,34 @@ public sealed class ApprovalFlowService
             return true;
         if (step.AssignedUserId is long assigned && me.BackupForUserIds?.Contains(assigned) == true)
             return true;
+        // The assigned approver, a backup, or anyone holding the step's role may decide it
         if (step.RoleCode != null && me.RoleCodes.Contains(step.RoleCode))
             return true;
-        return me.RoleCodes.Contains(AdminRoleCode);
+        return step.IsFallback && me.RoleCodes.Contains(AdminRoleCode);
+    }
+
+    private async Task<bool> RoleHasHolderAsync(
+        long companyId,
+        string roleCode,
+        long applicantUserId,
+        CancellationToken ct
+    )
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return await ApprovalRoles
+            .ForCompany(_db, companyId)
+            .Where(r =>
+                r.Role.RoleCode == roleCode
+                && r.Role.IsActive
+                && r.Role.DeletedAt == null
+                && r.User.IsActive
+                && r.User.DeletedAt == null
+                && r.User.LockedAt == null
+                && r.UserId != applicantUserId
+                && r.ValidFrom <= today
+                && (r.ValidUntil == null || r.ValidUntil >= today)
+            )
+            .AnyAsync(ct);
     }
 
     /// <summary>True when this user already decided a lower level of the same request.</summary>
@@ -568,7 +682,12 @@ public sealed class ApprovalFlowService
         CancellationToken ct = default
     )
     {
-        if (!await _db.Users.AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct))
+        if (
+            !await _db.Users.AnyAsync(
+                u => u.Id == userId && u.IsActive && u.DeletedAt == null && u.LockedAt == null,
+                ct
+            )
+        )
             return new(false, Loc.T("Your account is unavailable for making approval decisions."));
         var me = await GetContextAsync(userId, ct, companyId);
         var request = await _db

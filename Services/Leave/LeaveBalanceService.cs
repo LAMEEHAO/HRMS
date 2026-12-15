@@ -9,7 +9,11 @@ namespace HrmsLogin.Services;
 public interface ILeaveBalanceService
 {
     Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default);
-
+    Task<int> RecalculateEntitlementsAsync(
+        long companyId,
+        int year,
+        CancellationToken ct = default
+    );
     Task EnsureBalancesForActiveEmployeesAsync(
         long companyId,
         int year,
@@ -63,7 +67,6 @@ public sealed class LeaveBalanceRecord
     public string? AccrualMethod { get; set; }
     public int? MaxCarryForwardDays { get; set; }
     public int? DefaultDays { get; set; }
-    public string? AccrualSchedule { get; set; }
     public string? ProrationBasis { get; set; }
     public int? ProrationFixedDays { get; set; }
 }
@@ -86,7 +89,8 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             .Where(e => e.Id == employeeId)
             .Select(e => (long?)e.CompanyId)
             .FirstOrDefaultAsync(ct);
-        var period = companyId != null ? await _years.EnsureLabelAsync(companyId.Value, year, ct) : null;
+        var period =
+            companyId != null ? await _years.EnsureLabelAsync(companyId.Value, year, ct) : null;
 
         await _context.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -98,10 +102,16 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         );
         // A balance generated before rollover may have provisional carry-forward.
         // Refresh the current leave year's carry from the prior period's latest balance.
-        if (companyId is long company && period is not null
-            && DateTime.Today >= period.Start && DateTime.Today <= period.End)
+        if (
+            companyId is long company
+            && period is not null
+            && DateTime.Today >= period.Start
+            && DateTime.Today <= period.End
+        )
             await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"EXEC dbo.usp_RecalculateCarryForward @Year = {year}, @CompanyId = {company}, @EmployeeId = {employeeId}", ct);
+                $"EXEC dbo.usp_RecalculateCarryForward @Year = {year}, @CompanyId = {company}, @EmployeeId = {employeeId}",
+                ct
+            );
     }
 
     public static int CompletedYears(DateOnly start, DateOnly asAt)
@@ -216,7 +226,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             var accrualMethod = reader.GetOrdinal("AccrualMethod");
             var maxCarryForwardDays = reader.GetOrdinal("MaxCarryForwardDays");
             var defaultDays = reader.GetOrdinal("DefaultDays");
-            var accrualSchedule = reader.GetOrdinal("AccrualSchedule");
             var prorationBasis = reader.GetOrdinal("ProrationBasis");
             var prorationFixedDays = reader.GetOrdinal("ProrationFixedDays");
 
@@ -277,10 +286,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                             ? null
                             : reader.GetInt32(defaultDays),
 
-                        AccrualSchedule = reader.IsDBNull(accrualSchedule)
-                            ? null
-                            : reader.GetString(accrualSchedule),
-
                         ProrationBasis = reader.IsDBNull(prorationBasis)
                             ? null
                             : reader.GetString(prorationBasis),
@@ -299,6 +304,34 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         }
 
         return results;
+    }
+
+    public async Task<int> RecalculateEntitlementsAsync(
+        long companyId,
+        int year,
+        CancellationToken ct = default
+    )
+    {
+        await _years.EnsureLabelAsync(companyId, year, ct);
+        var changed = (
+            await _context
+                .Database.SqlQuery<int>(
+                    $"EXEC dbo.usp_RecalculateEntitlements @Year = {year}, @CompanyId = {companyId}"
+                )
+                .ToListAsync(ct)
+        ).Single();
+
+        // This year's unused days feed next year's carry-forward, so refresh it if next year's balances exist.
+        var period = await _years.GetByLabelAsync(companyId, year, ct);
+        if (period != null)
+        {
+            var next = await _years.GetPeriodAsync(companyId, period.End.AddDays(1), ct);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"EXEC dbo.usp_RecalculateCarryForward @Year = {next.Label}, @CompanyId = {companyId}",
+                ct
+            );
+        }
+        return changed;
     }
 
     public async Task AdjustBalanceAsync(
