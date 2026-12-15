@@ -66,10 +66,9 @@
             const chip = event.currentTarget;
             try {
                 await navigator.clipboard.writeText(chip.dataset.msCopy);
-                const announcement = page.querySelector('[data-ms-announcement]');
-                announcement.textContent = announcement.dataset.copied;
-                chip.title = announcement.dataset.copied;
+                window.hrmsToast?.copyFeedback(chip, true, chip.dataset.copySuccess);
             } catch {
+                window.hrmsToast?.copyFeedback(chip, false, chip.dataset.copyError);
                 const selection = window.getSelection();
                 const range = document.createRange();
                 range.selectNodeContents(chip.querySelector('code'));

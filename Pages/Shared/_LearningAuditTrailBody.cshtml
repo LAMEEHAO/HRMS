@@ -233,7 +233,6 @@
     <header><h2 id="audit-drawer-title">@L["Event details"]</h2><form method="dialog"><button class="audit-icon-button" aria-label="@L["Close"]">@await Html.PartialAsync("_AuditTrailIcon", "clear")</button></form></header>
     <div class="audit-drawer-body" data-audit-drawer-body></div>
     <footer><button type="button" class="audit-control" data-audit-move="-1">@await Html.PartialAsync("_AuditTrailIcon", "arrow-left") @L["Previous event"]</button><button type="button" class="audit-control" data-audit-move="1">@L["Next event"] @await Html.PartialAsync("_AuditTrailIcon", "arrow-right")</button></footer>
-    <p class="visually-hidden" role="status" data-audit-copy-status data-copied="@L["Audit event ID copied"]" data-failed="@L["Could not copy the audit event ID"]"></p>
 </dialog>
 
 @foreach (var row in result.Rows)

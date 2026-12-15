@@ -153,13 +153,10 @@
         if (target === drawer()) drawer().close();
         const copy = target.closest('[data-audit-copy]');
         if (copy) {
-            const status = drawer().querySelector('[data-audit-copy-status]');
-            try {
-                await navigator.clipboard.writeText(copy.dataset.auditCopy);
-                status.textContent = status.dataset.copied;
-            } catch {
-                status.textContent = status.dataset.failed;
-            }
+            await window.hrmsToast?.copyText(copy, copy.dataset.auditCopy, {
+                success: copy.dataset.copySuccess,
+                error: copy.dataset.copyError
+            });
         }
     });
 

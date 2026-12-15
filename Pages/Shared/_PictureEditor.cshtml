@@ -2,14 +2,18 @@
 @{
     var company = Model.Kind == "company";
     var dialogId = $"picture-editor-{Model.Kind}-{Model.Id}";
-    var triggerLabel = company ? L["Change logo"] : Model.Compact ? L["Upload photo"] : L["Change picture"];
+    var triggerLabel = company ? L["Change logo"] : Model.Compact && !Model.Overlay ? L["Upload photo"] : L["Change picture"];
     var role = ViewContext.RouteData.Values["roleDashboard"]?.ToString();
 }
 <div class="picture-editor @(Model.Compact ? "picture-editor-compact" : null)" data-picture-editor data-picture-kind="@Model.Kind" data-picture-id="@Model.Id">
-    <button class="dashboard-button company-cancel-button picture-change-button" type="button" data-picture-open aria-haspopup="dialog" aria-controls="@dialogId" aria-label="@(Model.Compact ? triggerLabel.Value : null)" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg><span class="@(Model.Compact ? "visually-hidden" : null)">@triggerLabel</span>
+    <button class="dashboard-button company-cancel-button picture-change-button" type="button" data-picture-open aria-haspopup="dialog" aria-controls="@dialogId" aria-label="@(Model.Compact ? triggerLabel.Value : null)" title="@(Model.Overlay ? L["Pictures save immediately."].Value : null)" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+        @if (!Model.Overlay)
+        {
+            <span class="@(Model.Compact ? "visually-hidden" : null)">@triggerLabel</span>
+        }
     </button>
-    @if (Model.Compact)
+    @if (Model.Compact && !Model.Overlay)
     {
         <span class="picture-upload-tooltip" aria-hidden="true">@triggerLabel</span>
     }

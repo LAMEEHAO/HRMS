@@ -429,7 +429,7 @@
                         <div class="ms-detail-wide"><dt>@L["Route slug"]</dt><dd>
                             @if (!string.IsNullOrEmpty(selected.RouteSlug))
                             {
-                                <button type="button" class="ms-copy-route" data-ms-copy="@selected.RouteSlug" aria-label="@L["Copy route slug"]" title="@L["Copy route slug"]"><code>@selected.RouteSlug</code> @await Html.PartialAsync("_ModuleSetupIcon", "copy")</button>
+                                <button type="button" class="ms-copy-route" data-ms-copy="@selected.RouteSlug" data-copy-success="@L["Route slug copied"]" data-copy-error="@L["Could not copy. Select the text to copy it manually."]" aria-label="@L["Copy route slug"]" title="@L["Copy route slug"]"><code>@selected.RouteSlug</code> @await Html.PartialAsync("_ModuleSetupIcon", "copy")</button>
                             }
                             else { <span>—</span> }
                         </dd></div>
@@ -712,7 +712,6 @@
     <dialog class="ms-module-dialog" data-ms-editor-dialog aria-label="@L["Module editor"]"
             data-close="@L["Close"]" data-loading="@L["Loading module editor…"]" data-error="@L["Could not load the module editor."]"></dialog>
     <dialog class="ms-module-dialog ms-detail-dialog" data-ms-detail-dialog aria-label="@L["Module details"]"></dialog>
-    <span class="sr-only" role="status" data-ms-announcement data-copied="@L["Route slug copied"]"></span>
 </div>
 
 <script src="~/js/module-setup.js" asp-append-version="true"></script>

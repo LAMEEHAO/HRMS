@@ -947,48 +947,205 @@ else
         </section>
         }
 
-        @if (Model.SelectedMode == "edit")
+        @if (Model.SelectedMode == "edit" && Model.SelectedEmployee is { } editEmployee)
         {
-            <aside class="content-card company-editor" aria-label="@L["Edit employee"]">
-                <header>
-                    <div><span>@Model.Input.EmployeeNo</span><h2>@(inPopup ? Model.SelectedEmployee?.FullName ?? Model.Input.FullName : L["Edit employee"].Value)</h2></div>
-                    @if (!inPopup)
-                    {
-                        <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" aria-label="@L["Close form"]">×</a>
-                    }
-                </header>
-                @if (Model.CanEditPhoto && Model.SelectedEmployee is { IsActive: true } editEmployee)
+            var statusTone = editEmployee.EmploymentStatusCode switch
+            {
+                "PROBATION" => "probation", "CONFIRMED" => "confirmed", "NOTICE" => "notice", _ => "neutral"
+            };
+            const int PAGE_SIZE = 4;
+            var groupedHistory = new List<(EmployeeListModel.AssignmentHistoryRow Item, int Count)>();
+            foreach (var entry in Model.AssignmentHistory)
+            {
+                if (groupedHistory.Count != 0 && (groupedHistory[^1].Item with { Remarks = entry.Remarks }) == entry)
                 {
-                    <section class="company-picture-editor is-employee-avatar" aria-label="@L["Employee profile picture"]">
-                        @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(editEmployee.PhotoUrl, editEmployee.FullName, "picture-current", editEmployee.Id))
-                        <div>
-                            @await Html.PartialAsync("_PictureEditor", new HrmsLogin.Models.PictureEditorView("employee", editEmployee.Id, Convert.ToBase64String(editEmployee.RowVersion), editEmployee.PhotoUrl, editEmployee.FullName))
-                            <small>@L["Upload and crop the employee's profile picture. Pictures save immediately without discarding unsaved form edits."]</small>
-                        </div>
-                    </section>
+                    var previous = groupedHistory[^1];
+                    groupedHistory[^1] = (previous.Item, previous.Count + 1);
                 }
-                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-all-route-data="@recordRoutes" class="company-form" data-employee-form data-smooth-submit>
+                else
+                {
+                    groupedHistory.Add((entry, 1));
+                }
+            }
+            var historyPages = groupedHistory
+                .OrderByDescending(group => editEmployee.IsActive && group.Item.To is null)
+                .Chunk(PAGE_SIZE).ToArray();
+            <aside class="content-card company-editor employee-edit" aria-label="@L["Edit employee"]">
+                @if (!inPopup)
+                {
+                    <div class="employee-edit-page-title"><h2>@L["Edit employee"]</h2><a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close aria-label="@L["Close form"]">×</a></div>
+                }
+                <div class="employee-edit-summary">
+                    <div class="employee-edit-avatar">
+                        @await Html.PartialAsync("_ProfilePhoto", new ProfilePhotoView(editEmployee.PhotoUrl, editEmployee.FullName, "picture-current", editEmployee.Id))
+                        @if (Model.CanEditPhoto && editEmployee.IsActive)
+                        {
+                            @await Html.PartialAsync("_PictureEditor", new PictureEditorView("employee", editEmployee.Id, Convert.ToBase64String(editEmployee.RowVersion), editEmployee.PhotoUrl, editEmployee.FullName, Compact: true, Overlay: true))
+                        }
+                    </div>
+                    <div class="employee-edit-identity">
+                        <h2>@editEmployee.FullName</h2>
+                        <div class="employee-edit-chips">
+                            <code>@editEmployee.EmployeeNo</code><span>@editEmployee.PositionTitle</span><span>@editEmployee.DepartmentName</span>
+                            <span class="employee-edit-status @statusTone">@editEmployee.EmploymentStatusName</span>
+                        </div>
+                    </div>
+                </div>
+                <nav class="employee-edit-nav" aria-label="@L["Edit employee sections"]" data-edit-nav>
+                    <a href="#edit-information" aria-current="location">@L["Employee information"]</a>
+                    <a href="#edit-employment">@L["Employment"]</a>
+                    <a href="#edit-history">@L["Assignment history"]</a>
+                </nav>
+                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-all-route-data="@recordRoutes" class="company-form employee-edit-form" data-employee-form data-smooth-submit
+                      data-edit-error-one="@L["1 field needs attention"]" data-edit-error-many="@L["{0} fields need attention", "{count}"]">
+                    <div class="employee-edit-errors" data-edit-errors role="alert" hidden></div>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
-                    <div class="company-form-grid">
-                        <h3 class="employee-edit-group span-two">@L["Employee information"]</h3>
-                        <label><span>@L["Employee ID"] <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>@L["Assigned when the employee was added."]</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
-                        <label><span>@L["Full Name"] <b>*</b></span><input asp-for="Input.FullName" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
-                        <label class="span-two"><span>@L["Preferred Name"]</span><input asp-for="Input.PreferredName" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
-                        <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
-                        <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
-                        <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
-                        <div class="employee-readonly-note span-two"><strong>@L["Assignment fields are read-only here"]</strong><span>@L["Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged."]</span></div>
-                        <h3 class="employee-edit-group span-two">@L["Employment"]</h3>
-                        <label><span>@L["Employment Type"]</span><select asp-for="Input.EmploymentTypeId"><option value="">@L["Not assigned"]</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.Label</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
-                        <label><span>@L["Employment Status"] <b>*</b></span><select asp-for="Input.StatusId" required><option value="">@L["Select a status"]</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.Code is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.Label</option>}</select><small>@L["Choose Probation or Confirmed. Use the exit actions for notice or ended employment."]</small><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
-                        <label><span>@L["Probation end date"]</span><input asp-for="Input.ProbationEndDate" type="date" /><small>@L["Required when the employee is on probation."]</small><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
-                        <label><span>@L["Confirmation Date"]</span><input asp-for="Input.ConfirmationDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>@L["Required for Confirmed status. Use the actual confirmation date; it cannot be later than today."]</small><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
-                    </div>
-                    <div class="employee-readonly-note"><strong>@L["Status controls active employment"]</strong><span>@L["Use the exit and reactivation actions for notice or ended employment."]</span></div>
-                    @if(Model.AssignmentHistory.Count > 0) { <div class="employee-edit-history"><h3>@L["Assignment history"]</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? L["Current"].Value)</small></p>}</div> }
-                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close>@L["Cancel"]</a><button class="dashboard-button company-primary-button" type="submit">@L["Save changes"]</button></footer>
+                    <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
+                    <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
+                    <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
+                    <section id="edit-information" class="employee-edit-section" aria-labelledby="edit-information-title">
+                        <h3 id="edit-information-title">@L["Employee information"]</h3>
+                        <div class="employee-edit-grid">
+                            <div class="employee-edit-field"><label asp-for="Input.EmployeeNo">@L["Employee ID"]</label>
+                                <div class="employee-edit-id">@await Html.PartialAsync("_CorporateKpiIcon", "lock")<input asp-for="Input.EmployeeNo" readonly />
+                                    <button type="button" class="directory-copy" data-directory-copy="@editEmployee.EmployeeNo"
+                                            data-copy-success="@L["Employee ID copied."]" data-copy-error="@L["Could not copy the employee ID."]"
+                                            aria-label="@L["Copy employee ID"]" title="@L["Copy employee ID"]">
+                                        <span class="directory-copy-default">@await Html.PartialAsync("_DirectoryIcon", "copy")</span>
+                                        <span class="directory-copy-success">@await Html.PartialAsync("_DirectoryIcon", "check")</span>
+                                    </button>
+                                </div><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span>
+                            </div>
+                            <label class="employee-edit-field" data-edit-field><span>@L["Full Name"] <b>*</b><small class="employee-edit-marker">@L["Edited"]</small></span><input asp-for="Input.FullName" data-edit-original="@(Convert.ToString(editEmployee.FullName) ?? string.Empty)" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
+                            <label class="employee-edit-field" data-edit-field><span>@L["Preferred Name"]<small class="employee-edit-marker">@L["Edited"]</small></span><input asp-for="Input.PreferredName" data-edit-original="@(Convert.ToString(editEmployee.PreferredName) ?? string.Empty)" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
+                        </div>
+                    </section>
+                    <section id="edit-employment" class="employee-edit-section" aria-labelledby="edit-employment-title">
+                        <h3 id="edit-employment-title">@L["Employment"]</h3>
+                        <div class="employee-edit-grid">
+                            <label class="employee-edit-field" data-edit-field><span>@L["Employment Type"]<small class="employee-edit-marker">@L["Edited"]</small></span><select asp-for="Input.EmploymentTypeId" data-edit-original="@(Convert.ToString(editEmployee.EmploymentTypeId) ?? string.Empty)"><option value="">@L["Not assigned"]</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.Label</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
+                            <label class="employee-edit-field" data-edit-field><span>@L["Employment Status"] <b>*</b><small class="employee-edit-marker">@L["Edited"]</small></span><select asp-for="Input.StatusId" data-edit-original="@(Convert.ToString(editEmployee.StatusId) ?? string.Empty)" data-edit-status required><option value="">@L["Select a status"]</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.Code is "PROBATION" or "CONFIRMED")){<option value="@item.Id" data-status-code="@item.Code">@item.Label</option>}</select><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
+                        </div>
+                        <div class="employee-edit-date-group">
+                            <div class="employee-edit-date" data-edit-date="PROBATION"><div><label class="employee-edit-field" data-edit-field><span>@L["Probation end date"]<small class="employee-edit-marker">@L["Edited"]</small></span><input asp-for="Input.ProbationEndDate" data-edit-original="@(editEmployee.ProbationEndDate?.ToString("yyyy-MM-dd") ?? string.Empty)" type="date" /><small>@L["Required for probation"]</small><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label></div></div>
+                            <div class="employee-edit-date" data-edit-date="CONFIRMED"><div><label class="employee-edit-field" data-edit-field><span>@L["Confirmation Date"]<small class="employee-edit-marker">@L["Edited"]</small></span><input asp-for="Input.ConfirmationDate" data-edit-original="@(editEmployee.ConfirmationDate?.ToString("yyyy-MM-dd") ?? string.Empty)" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>@L["Cannot be later than today"]</small><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label></div></div>
+                        </div>
+                        <div class="employee-edit-callout">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "info")
+                            <span>@L["Use the exit actions for notice or ended employment."]</span>
+                            @if (Model.CanExit && (editEmployee.IsActive || editEmployee.CanReactivate))
+                            {
+                                <a class="@(editEmployee.IsActive ? "dashboard-button company-cancel-button employee-edit-secondary-action" : null)"
+                                   asp-page="/Dashboard/EmployeeLifecycle" target="@(inPopup ? "_top" : null)" asp-route-roleDashboard="@roleDashboard"
+                                   asp-route-action="@(editEmployee.IsActive ? "exit" : "reactivate")" asp-route-sourceModule="employee-exit" asp-route-id="@editEmployee.Id" data-edit-leave>
+                                    @if (editEmployee.IsActive)
+                                    {
+                                        @await Html.PartialAsync("_DirectoryIcon", "log-out")
+                                    }
+                                    @(editEmployee.IsActive ? L["Notice / Exit"] : L["Reactivate"])
+                                </a>
+                            }
+                        </div>
+                        <div class="employee-edit-assignment">
+                            <div class="employee-edit-assignment-header">
+                                <div class="employee-edit-assignment-title"><span class="employee-edit-tile">@await Html.PartialAsync("_DirectoryIcon", "organisation")</span><div><h4>@L["Current assignment"]</h4><small>@L["Hire date"] · @editEmployee.DateOfJoining.ToString("dd MMM yyyy")</small></div></div>
+                                @if (Model.CanChangeAssignment && editEmployee.IsActive)
+                                {
+                                    <a class="dashboard-button company-cancel-button employee-edit-secondary-action" asp-page="/Dashboard/EmployeeLifecycle"
+                                       target="@(inPopup ? "_top" : null)" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment"
+                                       asp-route-id="@editEmployee.Id" asp-fragment="assignment-form-heading" data-edit-leave>
+                                        @await Html.PartialAsync("_DirectoryIcon", "arrow-right-left") @L["Change assignment"]
+                                    </a>
+                                }
+                            </div>
+                            <dl class="employee-edit-chips employee-edit-assignment-chips">
+                                @foreach (var (label, value) in new[] { ("Branch", editEmployee.BranchName), ("Position", editEmployee.PositionTitle), ("Department", editEmployee.DepartmentName), ("Grade", editEmployee.JobGradeCode), ("Supervisor", Model.SuperiorName ?? L["No supervisor assigned"].Value) })
+                                {
+                                    <div><dt>@L[label]</dt><dd>@value</dd></div>
+                                }
+                            </dl>
+                        </div>
+                    </section>
+                    <section id="edit-history" class="employee-edit-section" aria-labelledby="edit-history-title">
+                        <h3 id="edit-history-title">@L["Assignment history"]</h3>
+                        @if (historyPages.Length == 0)
+                        {
+                            <p class="employee-edit-empty">@L["No assignment history recorded."]</p>
+                        }
+                        else
+                        {
+                            <div class="employee-edit-history-pages" data-history-pages>
+                                @for (var page = 0; page < historyPages.Length; page++)
+                                {
+                                    var entries = historyPages[page];
+                                    var first = page * PAGE_SIZE + 1;
+                                    var last = first + entries.Length - 1;
+                                    var range = first == last
+                                        ? L["Showing {0} of {1}", first, groupedHistory.Count]
+                                        : L["Showing {0}–{1} of {2}", first, last, groupedHistory.Count];
+                                    <ol class="employee-edit-timeline" data-history-page
+                                        data-history-range="@range"
+                                        data-history-label="@L["Page {0} of {1}", page + 1, historyPages.Length]">
+                                        @foreach (var (entry, count) in entries)
+                                        {
+                                            var current = editEmployee.IsActive && entry.To is null;
+                                            <li class="@(current ? "is-current" : null)">
+                                                <div class="employee-edit-timeline-title">
+                                                    <strong>@entry.Position · @entry.Grade</strong>
+                                                    @if (current)
+                                                    {
+                                                        <span class="employee-edit-status confirmed">@L["Current"]</span>
+                                                    }
+                                                    @if (count > 1)
+                                                    {
+                                                        <small title="@L["{0} matching entries", count]">×@count</small>
+                                                    }
+                                                </div>
+                                                <small>@entry.Department · @entry.Branch</small>
+                                                <small>@entry.From.ToString("dd MMM yyyy") → @(entry.To?.ToString("dd MMM yyyy") ?? L["Present"].Value)</small>
+                                            </li>
+                                        }
+                                    </ol>
+                                }
+                            </div>
+                            @if (historyPages.Length > 1)
+                            {
+                                <nav class="employee-edit-history-pagination" data-history-pagination aria-label="@L["Assignment history pagination"]" hidden>
+                                    <span data-history-range-display role="status" aria-atomic="true"></span>
+                                    <div class="employee-edit-history-controls">
+                                        <button type="button" data-history-prev aria-label="@L["Previous page"]" disabled>
+                                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+                                        </button>
+                                        <div class="employee-edit-history-numbers">
+                                            @for (var pageNumber = 1; pageNumber <= historyPages.Length; pageNumber++)
+                                            {
+                                                <span data-history-ellipsis aria-hidden="true" hidden>…</span>
+                                                <button type="button" data-history-go="@pageNumber" aria-label="@L["Page {0}", pageNumber]">@pageNumber</button>
+                                            }
+                                        </div>
+                                        <span class="employee-edit-history-compact" data-history-label-display></span>
+                                        <button type="button" data-history-next aria-label="@L["Next page"]">
+                                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                                        </button>
+                                    </div>
+                                </nav>
+                            }
+                        }
+                    </section>
+                    <footer class="employee-edit-footer">
+                        <span data-edit-dirty role="status" hidden>@L["Unsaved changes"]</span>
+                        <div>
+                            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close>@L["Cancel"]</a>
+                            <button class="dashboard-button company-primary-button" type="submit" data-edit-save><span data-edit-save-label>@L["Save changes"]</span><span data-edit-saving hidden>@L["Saving…"]</span></button>
+                        </div>
+                    </footer>
                 </form>
+                <dialog class="employee-edit-discard" data-edit-discard aria-labelledby="edit-discard-title">
+                    <h3 id="edit-discard-title">@L["Discard unsaved changes?"]</h3>
+                    <p>@L["Your edits will be lost if you leave this form."]</p>
+                    <div><button type="button" class="dashboard-button company-cancel-button" data-edit-keep autofocus>@L["Keep editing"]</button><button type="button" class="dashboard-button company-primary-button" data-edit-confirm>@L["Discard changes"]</button></div>
+                </dialog>
             </aside>
         }
     </div>
@@ -1008,6 +1165,12 @@ else
     {
         <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>
     }
+    @if (inPopup && editorOpen)
+    {
+        <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/employee-directory-copy.js" asp-append-version="true"></script>
+    <script src="~/js/employee-edit.js" asp-append-version="true"></script>
     <script src="~/js/employee-list.js" asp-append-version="true"></script>
     <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
 }

@@ -14,5 +14,5 @@ public sealed class ProfileImage
     public long CreatedBy { get; set; }
 }
 
-public sealed record PictureEditorView(string Kind, long Id, string Version, string? CurrentUrl, string Label, bool Compact = false);
+public sealed record PictureEditorView(string Kind, long Id, string Version, string? CurrentUrl, string Label, bool Compact = false, bool Overlay = false);
 public sealed record ProfilePhotoView(string? Url, string Name, string CssClass, long? EmployeeId);

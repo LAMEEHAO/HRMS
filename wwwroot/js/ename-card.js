@@ -195,13 +195,11 @@
             }
         }
 
-        async function copy(value, message) {
-            try {
-                await navigator.clipboard.writeText(value);
-                notify(message);
-            } catch {
-                notify('Could not copy to the clipboard.');
-            }
+        async function copy(button, value, message) {
+            await window.hrmsToast?.copyText(button, value, {
+                success: translate(message),
+                error: translate('Could not copy to the clipboard.')
+            });
         }
 
         modal.addEventListener('click', async event => {
@@ -215,7 +213,7 @@
                 return;
             }
             if (button?.dataset.enameCopy) {
-                await copy(button.dataset.enameCopy, 'Copied');
+                await copy(button, button.dataset.enameCopy, 'Copied');
                 return;
             }
             if (button?.dataset.enameExport) {
@@ -228,7 +226,7 @@
                     notify('Contact saved');
                     return;
                 case 'link':
-                    await copy(shareUrl(modal, vcard, colours.display), 'Link copied');
+                    await copy(button, shareUrl(modal, vcard, colours.display), 'Link copied');
                     return;
                 case 'email':
                     location.href = 'mailto:?subject=' + encodeURIComponent(owner + ' · ' + translate('Digital business card')) +

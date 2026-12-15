@@ -4,6 +4,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
         <span>@Model.Email</span>
     </div>
+    @if (!string.IsNullOrWhiteSpace(Model.ScopeLabel))
+    {
+        <div class="sb-account-email"><span>@Model.ScopeLabel</span></div>
+    }
     @if (Model.ProfileDashboardSlug is not null)
     {
         <a class="sb-account-action" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">

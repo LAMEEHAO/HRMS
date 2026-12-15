@@ -158,19 +158,23 @@
         requestAnimationFrame(animateScore);
     }
 
-    find('copy-formula').addEventListener('click', async () => {
+    find('copy-formula').addEventListener('click', async event => {
+        const button = event.currentTarget;
         const formula = find('score-formula');
         try {
             await navigator.clipboard.writeText(formula.textContent);
-            output('copy-status', guide.dataset.copySuccess);
+            window.hrmsToast?.copyFeedback(button, true, guide.dataset.copySuccess);
         } catch {
             const selection = window.getSelection();
-            if (!selection) return;
+            if (!selection) {
+                window.hrmsToast?.copyFeedback(button, false, guide.dataset.copyError);
+                return;
+            }
             const range = document.createRange();
             range.selectNodeContents(formula);
             selection.removeAllRanges();
             selection.addRange(range);
-            output('copy-status', guide.dataset.copySelected);
+            window.hrmsToast?.copyFeedback(button, false, guide.dataset.copySelected);
         }
     });
 

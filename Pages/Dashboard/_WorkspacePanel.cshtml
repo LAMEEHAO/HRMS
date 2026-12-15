@@ -1,0 +1,51 @@
+@model HrmsLogin.Pages.Dashboard.WorkspacePanel
+@{
+    var slug = ViewData["WorkspaceSlug"] as string;
+    var empty = Model.Rows.Count == 0 && Model.Bars is not { Count: > 0 } && Model.Movement is not { Count: > 0 };
+    var approval = Model.Title is "My approval queue" or "Decisions waiting for me";
+    var leaveAdmin = Model.Title == "Leave administration";
+}
+<article class="workspace-panel @(empty ? "is-empty" : null)">
+    <header>
+        <h3>@L[Model.Title]</h3>
+        @if (empty) { <span class="workspace-empty-label">@(Model.Bars is null ? L["All caught up"] : L["No records yet"])</span> }
+        <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@Model.Module">@L["View all"]</a>
+    </header>
+    @if (Model.Rows.Count > 0)
+    {
+        <ul class="workspace-rows @(leaveAdmin ? "workspace-key-values" : null)">
+            @foreach (var row in Model.Rows.Take(5))
+            {
+                <li>
+                    <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@row.Module">
+                        @if (!leaveAdmin)
+                        {
+                            <span class="workspace-icon">@await Html.PartialAsync("_DirectoryIcon", row.Icon)</span>
+                        }
+                        <span class="workspace-row-text"><strong>@row.Title</strong><small>@row.Meta</small></span>
+                        @if (!leaveAdmin && row.Status.Length > 0 && row.Status != "Info")
+                        {
+                            <span class="workspace-pill" data-status="@(approval ? "pending" : row.Status.ToLowerInvariant())">@L[row.Status]</span>
+                        }
+                        @if (approval)
+                        {
+                            <span class="workspace-review">@L["Review"]</span>
+                        }
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.Bars is { Count: > 0 } bars)
+    {
+        @await Html.PartialAsync("_WorkspaceBars", (bars, Model.Title == "Payroll trend" ? "payroll" : Model.Movement is not null ? "departments" : "pipeline"))
+    }
+    @if (Model.Movement is { Count: > 0 } movement)
+    {
+        <div class="workspace-chart-heading">
+            <h4>@L[Model.Paired ? "Joiners and exits" : "Joiners by month"]</h4>
+            <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@Model.MovementModule">@L["View all"]</a>
+        </div>
+        @await Html.PartialAsync("_WorkspaceBars", (movement, Model.Paired ? "paired" : "joiners"))
+    }
+</article>

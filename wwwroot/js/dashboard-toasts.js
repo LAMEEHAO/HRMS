@@ -1,10 +1,17 @@
 (() => {
     if (window.hrmsToast) return;
 
-    const region = document.createElement("div");
-    region.className = "hrms-toast-region";
-    region.setAttribute("aria-label", t('Status messages'));
-    document.body.appendChild(region);
+    const t = key => window.t?.(key) ?? key;
+    const createRegion = parent => {
+        const region = document.createElement("div");
+        region.className = "hrms-toast-region";
+        region.setAttribute("aria-label", t("Status messages"));
+        parent.appendChild(region);
+        return region;
+    };
+    const region = createRegion(document.body);
+    const dialogRegions = new WeakMap();
+    const copyTimers = new WeakMap();
     const activeByRegion = new WeakMap();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -126,7 +133,40 @@
             show({ message, type });
         });
     };
-    window.hrmsToast = { show, process };
+    function copyFeedback(button, copied, message) {
+        if (!button.isConnected) return;
+        const dialog = button.closest("dialog");
+        if (dialog && !dialog.open) return;
+        let target = region;
+        if (dialog) {
+            target = dialogRegions.get(dialog);
+            if (!target) {
+                target = createRegion(dialog);
+                dialogRegions.set(dialog, target);
+            }
+        }
+        clearTimeout(copyTimers.get(button));
+        button.toggleAttribute("data-copied", copied);
+        if (copied) {
+            copyTimers.set(button, setTimeout(() => {
+                button.removeAttribute("data-copied");
+                copyTimers.delete(button);
+            }, 1400));
+        }
+        show({ message, type: copied ? "success" : "error", target });
+    }
+
+    async function copyText(button, text, { success, error }) {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            copyFeedback(button, false, error);
+            return;
+        }
+        copyFeedback(button, true, success);
+    }
+
+    window.hrmsToast = { show, process, copyFeedback, copyText };
     // Hide action banners before the replacement page is measured/restored.
     process();
     document.addEventListener("DOMContentLoaded", () => process());

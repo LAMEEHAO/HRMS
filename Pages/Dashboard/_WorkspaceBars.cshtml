@@ -1,0 +1,68 @@
+@model ValueTuple<IReadOnlyList<HrmsLogin.Pages.Dashboard.WorkspaceBar>, string>
+@{
+    var (bars, kind) = Model;
+    var paired = kind == "paired";
+    var currency = kind == "payroll";
+    var columns = paired || currency || kind == "joiners";
+    var max = Math.Max(1m, bars.Max(b => Math.Max(b.First, b.Second)));
+    var maxText = max.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var total = bars.Sum(b => b.First);
+    string Label(decimal value) => currency ? $"MYR {value:N2}" : value.ToString("N0");
+    string Height(decimal value) => Math.Clamp(value * 100m / max, 0m, 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}
+@if (currency)
+{
+    var latest = bars[^1].First;
+    var previous = bars.Count > 1 ? bars[^2].First : 0m;
+    <div class="workspace-payroll-total">
+        <strong>@Label(latest)</strong>
+        @if (previous > 0)
+        {
+            var change = (latest - previous) / previous;
+            <small data-change="@(change > 0 ? "up" : change < 0 ? "down" : "flat")">@(change > 0 ? "+" : "")@change.ToString("P1") @L["vs previous month"]</small>
+        }
+    </div>
+}
+@if (paired)
+{
+    <p class="workspace-chart-key"><span>@L["Joiners"]</span><span>@L["Exits"]</span></p>
+}
+@if (columns)
+{
+    <ul class="workspace-columns">
+        @for (var index = 0; index < bars.Count; index++)
+        {
+            var bar = bars[index];
+            <li>
+                <div class="workspace-column-pair">
+                    <div class="workspace-column @(currency && index == bars.Count - 1 ? "is-latest" : null)" style="--bar-size:@Height(bar.First)"
+                         title="@(paired ? $"{L["Joiners"]}: {Label(bar.First)}" : $"{bar.Label}: {Label(bar.First)}")">
+                        @if (bar.First != 0 && !currency) { <span>@Label(bar.First)</span> }
+                    </div>
+                    @if (paired)
+                    {
+                        <div class="workspace-column exits" style="--bar-size:@Height(bar.Second)" title="@L["Exits"]: @Label(bar.Second)">
+                            @if (bar.Second != 0) { <span>@Label(bar.Second)</span> }
+                        </div>
+                    }
+                </div>
+                <span>@bar.Label</span>
+            </li>
+        }
+    </ul>
+}
+else
+{
+    <ul class="workspace-chart">
+        @foreach (var bar in bars)
+        {
+            <li class="@(bar.First == 0 ? "is-zero" : null)">
+                <span>@L[bar.Label]</span>
+                <div class="workspace-chart-series">
+                    <meter min="0" max="@maxText" value="@bar.First.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@L[bar.Label]"></meter>
+                    <strong>@Label(bar.First) @if (kind == "departments" && total > 0) { <small>· @((bar.First / total).ToString("P0"))</small> }</strong>
+                </div>
+            </li>
+        }
+    </ul>
+}

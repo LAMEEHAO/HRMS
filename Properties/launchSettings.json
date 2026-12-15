@@ -9,6 +9,7 @@
       "applicationUrl": "http://localhost:7248",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_HOSTINGSTARTUPEXCLUDEASSEMBLIES": "Microsoft.AspNetCore.Watch.BrowserRefresh",
         "DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE": "false"
       }
     }

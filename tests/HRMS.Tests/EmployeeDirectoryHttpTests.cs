@@ -56,6 +56,102 @@ public sealed partial class EmployeeDirectoryOrganizationTests
     public async Task Real_Razor_directory_HTTP_renders_filters_and_keeps_company_and_export_authorization()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE OR ALTER VIEW dbo.hrms_employee_integrity_issues AS
+            SELECT id AS employee_id, company_id, CAST(N'' AS nvarchar(50)) AS issue_code, CAST(N'' AS nvarchar(400)) AS issue
+            FROM dbo.employees WHERE 1 = 0
+            """);
+        var changeType = await db.ReferenceTypes.SingleOrDefaultAsync(type => type.TypeCode == "EMPLOYEE_CHANGE_TYPE");
+        if (changeType is null)
+        {
+            changeType = new HrmsLogin.Models.ReferenceType { TypeCode = "EMPLOYEE_CHANGE_TYPE", Name = "Employee change type", IsActive = true };
+            db.Add(changeType);
+            await db.SaveChangesAsync();
+        }
+        if (!await db.ReferenceValues.AnyAsync(value => value.ReferenceTypeId == changeType.Id && value.ValueCode == "EMPLOYMENT_UPDATE"))
+        {
+            db.Add(new HrmsLogin.Models.ReferenceValue
+            {
+                ReferenceTypeId = changeType.Id, ValueCode = "EMPLOYMENT_UPDATE", ValueName = "Employment update",
+                IsActive = true, CreatedAt = DateTimeOffset.UtcNow
+            });
+        }
+        var employmentType = await db.ReferenceTypes.SingleOrDefaultAsync(type => type.TypeCode == "EMPLOYMENT_TYPE");
+        if (employmentType is null)
+        {
+            employmentType = new HrmsLogin.Models.ReferenceType { TypeCode = "EMPLOYMENT_TYPE", Name = "Employment type", IsActive = true };
+            db.Add(employmentType);
+            await db.SaveChangesAsync();
+        }
+        var fullTime = await db.ReferenceValues.SingleOrDefaultAsync(value => value.ReferenceTypeId == employmentType.Id && value.ValueCode == "FULL_TIME");
+        if (fullTime is null)
+        {
+            fullTime = new HrmsLogin.Models.ReferenceValue
+            {
+                ReferenceTypeId = employmentType.Id, ValueCode = "FULL_TIME", ValueName = "Full time",
+                IsActive = true, CreatedAt = DateTimeOffset.UtcNow
+            };
+            db.Add(fullTime);
+            await db.SaveChangesAsync();
+        }
+        s.Current.EmploymentTypeId = fullTime.Id;
+        s.Probation.EmploymentTypeId = fullTime.Id;
+        s.Current.ConfirmationDate = s.Current.DateOfJoining.AddMonths(1);
+        var historyStart = s.Current.DateOfJoining;
+        var previousPosition = new HrmsLogin.Models.Position
+        {
+            CompanyId = s.Company.Id, DepartmentId = s.Current.DepartmentId,
+            PositionCode = "QA-" + s.Company.Id, PositionTitle = "Operations coordinator",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(previousPosition);
+        await db.SaveChangesAsync();
+
+        void AddHistory(HrmsLogin.Models.Employee employee, long positionId, DateOnly from, DateOnly? to = null)
+        {
+            db.Add(new HrmsLogin.Models.EmployeeAssignmentHistory
+            {
+                EmployeeId = employee.Id, CompanyId = s.Company.Id, BranchId = employee.BranchId,
+                DepartmentId = employee.DepartmentId, PositionId = positionId, JobGradeId = employee.JobGradeId,
+                EffectiveFrom = from, EffectiveTo = to, CreatedAt = DateTimeOffset.UtcNow
+            });
+        }
+        AddHistory(s.Probation, s.Probation.PositionId, s.Probation.DateOfJoining);
+        AddHistory(s.Current, s.Current.PositionId, historyStart.AddDays(40));
+        AddHistory(s.Current, previousPosition.Id, historyStart.AddDays(30), historyStart.AddDays(39));
+        AddHistory(s.Current, previousPosition.Id, historyStart.AddDays(30), historyStart.AddDays(39));
+        AddHistory(s.Current, s.Current.PositionId, historyStart.AddDays(20), historyStart.AddDays(29));
+        AddHistory(s.Current, previousPosition.Id, historyStart.AddDays(15), historyStart.AddDays(19));
+        AddHistory(s.Current, s.Current.PositionId, historyStart.AddDays(10), historyStart.AddDays(14));
+        AddHistory(s.Current, previousPosition.Id, historyStart, historyStart.AddDays(9));
+        await db.SaveChangesAsync();
+        var dashboardToday = DateOnly.FromDateTime(DateTime.Today);
+        var dashboardDay = dashboardToday.ToDateTime(TimeOnly.MinValue);
+        var currentLogin = await db.Users.SingleAsync(u => u.EmployeeId == s.Probation.Id && u.IsActive && u.DeletedAt == null);
+        var fromLabel = dashboardToday.Year;
+        db.Add(new HrmsLogin.Models.LeaveType { CompanyId = s.Company.Id, Name = "Annual Leave", IsActive = true, IsPaid = true, CarryForwardAllowed = true });
+        var dashboardPayroll = new HrmsLogin.Models.PayrollRun
+        {
+            CompanyId = s.Company.Id, PayPeriod = dashboardDay.ToString("yyyy-MM"), PayDate = dashboardDay,
+            Status = "Paid", TotalNetPayout = 24800m, EmployeeCount = 4
+        };
+        db.Add(dashboardPayroll);
+        s.Notice.SuperiorId = s.Current.Id;
+        await db.SaveChangesAsync();
+        var annual = await db.LeaveTypes.SingleAsync(t => t.CompanyId == s.Company.Id && t.Name == "Annual Leave");
+        db.Add(new HrmsLogin.Models.LeaveBalance { EmployeeID = s.Current.Id, LeaveTypeID = annual.LeaveTypeID, Year = fromLabel, TotalDays = 18m, UsedDays = 4m });
+        db.Add(new HrmsLogin.Models.Payslip { EmployeeID = s.Current.Id, PayrollRunID = dashboardPayroll.PayrollRunID, NetPay = 3900m });
+        db.Add(new HrmsLogin.Models.PublicHoliday { CompanyId = s.Company.Id, Name = "Company public holiday", Date = dashboardDay.AddDays(4) });
+        db.Add(new HrmsLogin.Models.ClaimApplication { EmployeeId = s.Current.Id, UserId = 987654, ClaimType = "Travel claim", ClaimDate = dashboardDay.AddDays(-2), Amount = 35m });
+        db.Add(new HrmsLogin.Models.ApprovalFlowRequest
+        {
+            CompanyId = s.Company.Id, ApplicantUserId = currentLogin.Id, ApplicantEmployeeId = s.Probation.Id,
+            ProcessCode = HrmsLogin.Models.ApprovalProcess.Claim, EntityId = 71001,
+            Summary = "Travel claim", SubmittedAt = dashboardDay.AddDays(-2),
+            Steps = [new() { LevelOrder = 1, Status = "Pending", AssignedUserId = 987654, AssignedLabel = "Dashboard reviewer" }]
+        });
+        await db.SaveChangesAsync();
+
         var root=new DirectoryInfo(AppContext.BaseDirectory);while(root!=null&&!File.Exists(Path.Combine(root.FullName,"HRMS.Login.csproj")))root=root.Parent;
         Assert.NotNull(root);Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE","false");
         var hold=int.TryParse(Environment.GetEnvironmentVariable("HRMS_DIRECTORY_BROWSER_HOLD_SECONDS"),out var seconds)?Math.Clamp(seconds,0,300):0;
@@ -72,7 +168,19 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<ISystemThemeService,DirectoryTheme>();
-        builder.Services.AddScoped<INavigationPermissionService>(sp=>new Navigation(!sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request.Headers.ContainsKey("X-Directory-Deny"),true, includeDirectoryLinks: true));
+        builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
+        builder.Services.AddScoped<LeaveYearService>();
+        builder.Services.AddScoped<WorkingCalendarService>();
+        builder.Services.AddScoped(sp => new ApprovalFlowService(sp.GetRequiredService<HrmsDbContext>(),
+            [], sp.GetRequiredService<IHrmsAuditWriter>(), null!));
+        builder.Services.AddScoped<INavigationPermissionService>(sp =>
+        {
+            var request = sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request;
+            return new Navigation(!request.Headers.ContainsKey("X-Directory-Deny"), true,
+                includeDirectoryLinks: true, edit: true, lifecycle: request.Query["mode"] == "edit",
+                dashboard: request.Path.Equals("/Dashboard/hr-manager", StringComparison.OrdinalIgnoreCase),
+                dashboardSensitive: request.Headers.ContainsKey("X-Workspace-Sensitive"));
+        });
         builder.Services.AddScoped<EmployeeLifecycleService>();builder.Services.AddScoped<AddEmployeeAccessService>();builder.Services.AddScoped<AccountAdministrationService>();
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()));
         builder.Services.AddScoped<ShiftAssignmentService>();
@@ -108,6 +216,44 @@ public sealed partial class EmployeeDirectoryOrganizationTests
             var previewUrl = path + "?mode=details&id=" + s.Current.Id;
             var preview = await client.GetStringAsync(previewUrl);
             Assert.Contains("data-directory-preview", preview);
+            foreach (var (employee, tone) in new[] { (s.Current, "confirmed"), (s.Probation, "probation") })
+            {
+                var edit = await client.GetStringAsync(path + "?mode=edit&popup=1&id=" + employee.Id);
+                Assert.Contains($"employee-edit-status {tone}", edit);
+                Assert.Contains("employee-edit-form", edit);
+                Assert.Contains("name=\"Input.FullName\"", edit);
+                Assert.Contains("data-edit-date=\"PROBATION\"", edit);
+                Assert.Contains("data-edit-date=\"CONFIRMED\"", edit);
+                Assert.Contains("Change picture", edit);
+                Assert.Contains("employee-edit-timeline", edit);
+                Assert.Contains("employee-edit-assignment-header", edit);
+                Assert.Contains("employee-edit-secondary-action", edit);
+                Assert.Contains("assignment-form-heading", edit);
+                Assert.Contains("Notice / Exit", edit);
+                if (tone == "confirmed")
+                {
+                    Assert.Contains("Showing 1", edit);
+                    Assert.Contains("Showing 5", edit);
+                    Assert.Contains("Page 2 of 2", edit);
+                    Assert.Contains("data-history-pagination", edit);
+                    Assert.Contains("matching entries", edit);
+                    var lists = System.Text.RegularExpressions.Regex.Matches(edit, """<ol class="employee-edit-timeline"[\s\S]*?</ol>""");
+                    Assert.Equal(2, lists.Count);
+                    Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(lists[0].Value, "<li").Count);
+                    Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(lists[1].Value, "<li").Count);
+                    Assert.Contains("is-current", lists[0].Value);
+                    Assert.DoesNotContain("is-current", lists[1].Value);
+                }
+                else
+                {
+                    Assert.DoesNotContain("data-history-pagination", edit);
+                }
+                Assert.Contains($"data-directory-copy=\"{employee.EmployeeNo}\"", edit);
+                Assert.Contains("Employee ID copied.", edit);
+                Assert.Contains("/js/dashboard-toasts.js", edit);
+                Assert.Contains("/js/employee-directory-copy.js", edit);
+                if (hold > 0) Console.WriteLine($"{tone}: {employee.FullName}");
+            }
             var pdf=await client.GetAsync(path+"?handler=ExportPdf&DirectoryView=former&LoginAccess=with-account");Assert.Equal(HttpStatusCode.OK,pdf.StatusCode);Assert.Equal("application/pdf",pdf.Content.Headers.ContentType!.MediaType);
             Assert.Equal("attachment",pdf.Content.Headers.ContentDisposition?.DispositionType);
             Assert.StartsWith("%PDF-",System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync()));
@@ -131,7 +277,49 @@ public sealed partial class EmployeeDirectoryOrganizationTests
             var emptyHtml=await client.GetStringAsync(reportingPath+"?Search=does-not-exist");Assert.Contains("No employees match your filters",emptyHtml);
             using var reportingDenied=new HttpRequestMessage(HttpMethod.Get,reportingPath);reportingDenied.Headers.Add("X-Directory-Deny","true");
             Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(reportingDenied)).StatusCode);
+            const string dashboardPath = "/Dashboard/hr-manager";
+            using var dashboardRequest = new HttpRequestMessage(HttpMethod.Get, dashboardPath);
+            dashboardRequest.Headers.Add("X-Workspace-Sensitive", "yes");
+            using var dashboardResponse = await client.SendAsync(dashboardRequest);
+            var dashboardHtml = await dashboardResponse.Content.ReadAsStringAsync();
+            Assert.True(dashboardResponse.IsSuccessStatusCode, dashboardHtml);
+            foreach (var widget in new[] { "Annual leave available", "Reveal payslip amount", "My approval queue",
+                "Team availability", "HR follow-ups", "Workforce movement", "Latest finalized payroll total" })
+                Assert.Contains(widget, dashboardHtml);
+            Assert.Contains("welcome-carousel", dashboardHtml);
+            Assert.DoesNotContain("workspace-role-switch", dashboardHtml);
+            Assert.True(dashboardHtml.IndexOf("My approval queue", StringComparison.Ordinal) <
+                dashboardHtml.IndexOf("Annual leave available", StringComparison.Ordinal));
+
+            var limitedDashboard = await client.GetStringAsync(dashboardPath + "?view=CEO");
+            Assert.Contains("HR follow-ups", limitedDashboard);
+            Assert.Contains("Annual leave available", limitedDashboard);
+            Assert.DoesNotContain("Latest finalized payroll total", limitedDashboard);
+            Assert.DoesNotContain("workspace-role-switch", limitedDashboard);
+
             if(hold>0){Console.WriteLine("Fictional employee-directory preview: "+host.Urls.Single()+path);await Task.Delay(TimeSpan.FromSeconds(hold));}
+            var confirmedEditUrl = path + "?mode=edit&popup=1&id=" + s.Current.Id;
+            var confirmedEdit = await client.GetStringAsync(confirmedEditUrl);
+            var token = System.Text.RegularExpressions.Regex.Match(confirmedEdit, """name="__RequestVerificationToken" type="hidden" value="([^"]+)" """.TrimEnd()).Groups[1].Value;
+            Assert.NotEmpty(token);
+            using var editPayload = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token),
+                ["Input.Id"] = s.Current.Id.ToString(),
+                ["Input.RowVersion"] = Convert.ToBase64String(s.Current.RowVersion),
+                ["Input.FullName"] = s.Current.FullName!,
+                ["Input.PreferredName"] = "Fictional QA",
+                ["Input.EmploymentTypeId"] = fullTime.Id.ToString(),
+                ["Input.StatusId"] = s.Current.StatusId!.Value.ToString(),
+                ["Input.ConfirmationDate"] = s.Current.ConfirmationDate!.Value.ToString("yyyy-MM-dd")
+            });
+            using var save = await client.PostAsync(confirmedEditUrl + "&handler=Save", editPayload);
+            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+            var savedName = await db.Employees.AsNoTracking().Where(employee => employee.Id == s.Current.Id)
+                .Select(employee => employee.PreferredName).SingleAsync();
+            var saveHtml = await save.Content.ReadAsStringAsync();
+            var errors = System.Text.RegularExpressions.Regex.Match(saveHtml, """validation-summary-errors[^>]*>([\s\S]*?)</div>""").Groups[1].Value;
+            Assert.True(savedName == "FICTIONAL QA", WebUtility.HtmlDecode(errors));
         }finally{await host.StopAsync();}
     }
 }

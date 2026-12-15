@@ -885,6 +885,7 @@
             if (form.isConnected) {
                 delete form.dataset.smoothSubmitting;
                 if (submitter) submitter.disabled = false;
+                if (form.matches(".employee-edit-form")) form.dispatchEvent(new Event("hrms:employee-edit-save-settled"));
             }
             if (sequence === navigationSequence) {
                 navigationController = null;

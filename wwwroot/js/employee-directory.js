@@ -12,7 +12,6 @@
     let timer;
     let filterRequest;
     let previewRequest;
-    const copyFeedbackTimers = new WeakMap();
     let bulkSizeObserver;
 
     function applyLayout(directory) {
@@ -195,7 +194,7 @@
         function requestClose(event) {
             event.preventDefault();
             const activeFrame = next?.frame ?? frame;
-            const form = activeFrame.contentDocument?.querySelector("[data-add-employee-form]");
+            const form = activeFrame.contentDocument?.querySelector("[data-add-employee-form], [data-employee-form]");
             if (form && !form.dispatchEvent(new Event("employee-popup-close-request", { cancelable: true }))) return;
             if (next) restoreFrame(true);
             else dialog.close();
@@ -285,7 +284,10 @@
                     requestClose(event);
                 }
             });
-            documentInFrame.addEventListener("employee-popup-discard", () => dialog.close());
+            documentInFrame.addEventListener("employee-popup-discard", () => {
+                if (next) restoreFrame(true);
+                else dialog.close();
+            });
             documentInFrame.querySelector("[data-add-employee-form]")?.addEventListener("submit", event => {
                 const form = event.currentTarget;
                 if (form.dataset.addEmployeeSubmitting === "true") {
@@ -330,7 +332,7 @@
         drawer.showModal();
     }
 
-    document.addEventListener("click", async event => {
+    document.addEventListener("click", event => {
         const directory = root();
         if (!directory) return;
         directory.querySelectorAll(":is([data-directory-header-menu], [data-directory-row-menu], .directory-columns)[open]").forEach(menu => {
@@ -404,21 +406,6 @@
         if (button.matches("[data-directory-layout]")) {
             layout = button.dataset.directoryLayout;
             applyLayout(directory);
-        }
-        if (button.matches("[data-directory-copy]")) {
-            try {
-                await navigator.clipboard.writeText(button.dataset.directoryCopy);
-                button.dataset.copied = "true";
-                clearTimeout(copyFeedbackTimers.get(button));
-                copyFeedbackTimers.set(button, setTimeout(() => {
-                    delete button.dataset.copied;
-                    copyFeedbackTimers.delete(button);
-                }, 1400));
-                window.hrmsToast?.show({ type: "success", message: directory.dataset.copySuccess });
-            } catch {
-                window.hrmsToast?.show({ type: "error", message: directory.dataset.copyError });
-            }
-            return;
         }
         if (button.matches("[data-directory-clear-selection]")) {
             const checkboxes = selected(directory).map(item => item.querySelector("[data-directory-select]"));

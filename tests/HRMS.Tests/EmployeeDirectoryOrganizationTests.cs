@@ -766,7 +766,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         return new EmployeeListModel(db,new RoleDashboardCatalog(),nav,parameters,audit,new EmployeeLifecycleService(db,audit,http,company,parameters,time),new AddEmployeeAccessService(nav),new AccountAdministrationService(db,nav,company,time,audit),PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()),null,new ShiftAssignmentService(db,audit))
             {PageContext=new PageContext{HttpContext=http.HttpContext}};
     }
-    private sealed class Navigation(bool view,bool export, bool includeDirectoryLinks = false):INavigationPermissionService
+    private sealed class Navigation(bool view,bool export, bool includeDirectoryLinks = false, bool edit = false, bool lifecycle = false, bool dashboard = false, bool dashboardSensitive = false):INavigationPermissionService
     {
         public bool IsDatabaseDriven=>true;public IReadOnlyList<string> SystemRoleCodes=>[];
         public bool IsSystemRoleCode(string? code)=>false;
@@ -779,7 +779,11 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
                     [new("Employee List", "employee-list"), new("Team Employee List", "team-employee-list")])] }
                 : definition);
         }
-        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(view&&slug is "employee-list" or "team-employee-list"?new(1,"TEST","Directory",slug!,"Employee Management",false,false,false,false,export,false,"COMPANY"):null);
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(view && (slug is "employee-list" or "team-employee-list" || lifecycle && slug is RetiredModuleSlugs.EmploymentManagementSlug or RetiredModuleSlugs.EmployeeExitSlug
+            || dashboard && slug is "my-leave" or "my-claims" or "my-payslip" or "overtime-claim" or "overtime-approval"
+                or "leave-approval" or "claim-approval" or "team-leave" or "company-calendar" or "fiscal-year-setup"
+                or "my-tasks" or "team-tasks" or "payroll-records" or RetiredModuleSlugs.EmployeeExitSlug
+                or RecruitmentModuleSlugs.Vacancies or RecruitmentModuleSlugs.Candidates) ? new(1,"TEST","Directory",slug!,"Employee Management",dashboard,edit,false,dashboard,export,dashboardSensitive,"COMPANY"):null);
         public Task<IReadOnlyDictionary<long,ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult<IReadOnlyDictionary<long,ModuleAccess>?>(null);
     }
     private sealed class TestEnvironment:IWebHostEnvironment

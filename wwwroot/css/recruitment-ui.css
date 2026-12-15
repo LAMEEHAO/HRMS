@@ -332,3 +332,13 @@
   .recruitment-page .offer-action-cards,
   .recruitment-page .offer-submit-card { width: 100%; max-width: none; }
 }
+
+
+.copy-link-button[data-copied], .recruitment-page .prehire-copy-btn[data-copied] {
+  color: light-dark(#126744, #a5ebcd);
+  border-color: currentColor;
+  background: light-dark(#eaf9f1, #273b34);
+}
+.copy-link-button[data-copied]:has(.check-icon) .copy-icon { display: none; }
+.copy-link-button .check-icon[hidden] { display: none; }
+.copy-link-button[data-copied] .check-icon[hidden] { display: inline-block; }

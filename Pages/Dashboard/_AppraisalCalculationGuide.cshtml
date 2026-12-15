@@ -1,4 +1,4 @@
-<div class="appraisal-guide" data-appraisal-guide data-copy-success="@L["Formula copied."]" data-copy-selected="@L["Formula selected. Use the copy shortcut to copy it."]">
+<div class="appraisal-guide" data-appraisal-guide data-copy-success="@L["Formula copied."]" data-copy-error="@L["Could not copy to the clipboard."]" data-copy-selected="@L["Formula selected. Use the copy shortcut to copy it."]">
     <div class="guide-info"><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "info")</span><p>@L["Try example values. Changes here never affect scores, measurements or cycle settings."]</p></div>
     <nav class="guide-sections" data-guide-nav aria-label="@L["Guide sections"]">
         <span class="guide-section-indicator" aria-hidden="true"></span>
@@ -48,7 +48,6 @@
             </table>
             <div class="guide-formula"><output data-score-formula>54 × 15% + 100 × 85% = 93.1</output>
                 <button type="button" class="dashboard-button company-cancel-button guide-icon-button" data-copy-formula aria-label="@L["Copy formula"]" title="@L["Copy formula"]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div>
-            <span data-copy-status role="status"></span>
         </div>
         </div>
     </section>

@@ -235,7 +235,6 @@
                                                 <button type="button"
                                                         class="action-icon-btn copy-career-link-btn is-copy"
                                                         data-url="@v.PublicJobUrl"
-                                                        onclick="copyCareerLink(this)"
                                                         aria-label="@L["Copy career link"]">
                                                     <svg class="copy-default-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                                                     <svg class="copy-success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;"><polyline points="20 6 9 17 4 12"/></svg>
@@ -393,10 +392,10 @@ async function copyCareerLink(btn) {
     }
 
     // 3. Fallback prompt if both clipboard methods fail
-    if (!copied) {
-        window.prompt(@Json.Serialize(L["Copy public career link:"].Value), fullUrl);
-        copied = true;
-    }
+    window.hrmsToast?.copyFeedback(btn, copied, copied
+        ? @Json.Serialize(L["Link copied."].Value)
+        : @Json.Serialize(L["Could not copy to the clipboard."].Value));
+    if (!copied) window.prompt(@Json.Serialize(L["Copy public career link:"].Value), fullUrl);
 
     // Visual feedback
     if (copied) {

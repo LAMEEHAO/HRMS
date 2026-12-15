@@ -1092,48 +1092,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 </footer>
 </form></section>
 @if(Model.Section=="job-vacancies"&&Model.Input.Id.HasValue){<section class="content-card"><header class="company-card-header"><div><span>@L["Recruitment channels"]</span><h2>@L["Job postings"]</h2></div>@if(Model.CanUseRecruitmentTools){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="job-postings">@L["Manage in Recruitment Tools"]</a>}</header><div class="company-form recruitment-posting-list">@foreach(var posting in Model.VacancyPostings){<article><div><strong>@Model.References.FirstOrDefault(r=>r.Id==posting.PlatformId)?.ValueName</strong><span class="recruitment-status-badge">@L[HrmsLogin.Services.RecruitmentRules.PostingStatus(posting.Status,posting.ExpiryDate,Model.CompanyToday)]</span></div><p>@posting.PostedDate.ToString("dd MMM yyyy") → @(posting.ExpiryDate?.ToString("dd MMM yyyy")??L["No expiry"].Value)</p>@if(!string.IsNullOrWhiteSpace(posting.AdUrl)){<a href="@posting.AdUrl" target="_blank" rel="noopener noreferrer">@L["Open posting"]</a>}</article>}@if(Model.VacancyPostings.Count==0){<div class="company-empty-state">@L["No channels have been published for this vacancy."]</div>}</div></section>}
-@if(Model.Section=="job-vacancies"&&Model.Input.Id.HasValue&&Model.PublicApplicationUrl!=null){<section class="content-card"><header class="company-card-header"><div><span>@L["Secure public application"]</span><h2>@L["Candidate application link"]</h2></div></header><div class="company-form recruitment-public-link"><p>@L["Share this protected link on approved recruitment channels. The vacancy, company and site are verified by the server; closed, expired or filled vacancies cannot accept applications."]</p><input id="public-application-url" value="@Model.PublicApplicationUrl" readonly aria-label="@L["Candidate application link"]"/><div class="recruitment-actions" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;"><a class="dashboard-button company-primary-button" href="@Model.PublicApplicationPreviewUrl" target="_blank" rel="noopener noreferrer">@L["Preview application page"]</a><button type="button" class="dashboard-button company-cancel-button copy-link-button" data-copy-target="public-application-url" title="@L["Copy candidate application link"]" aria-label="@L["Copy candidate application link"]" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;"><svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><svg class="check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;color:#16a34a;"><polyline points="20 6 9 17 4 12"></polyline></svg><span class="copy-text">@L["Copy link"]</span></button></div></div></section><script>
-(()=>{
-  const btn=document.querySelector('[data-copy-target="public-application-url"]');
-  if(!btn)return;
-  let timer=null;
-  btn.addEventListener('click',async()=>{
-    const input=document.getElementById('public-application-url');
-    const text=input?input.value:'@Model.PublicApplicationUrl';
-    if(!text)return;
-    let copied=false;
-    if(navigator.clipboard&&window.isSecureContext){
-      try{await navigator.clipboard.writeText(text);copied=true;}catch(e){}
-    }
-    if(!copied&&input){
-      try{
-        input.select();
-        input.setSelectionRange(0,99999);
-        copied=document.execCommand('copy');
-        window.getSelection()?.removeAllRanges();
-      }catch(e){}
-    }
-    if(copied){
-      const copyIcon=btn.querySelector('.copy-icon');
-      const checkIcon=btn.querySelector('.check-icon');
-      const copyText=btn.querySelector('.copy-text');
-      if(copyIcon)copyIcon.style.display='none';
-      if(checkIcon)checkIcon.style.display='inline-block';
-      if(copyText)copyText.textContent=@Json.Serialize(L["Copied!"].Value);
-      btn.style.borderColor='#16a34a';
-      btn.style.color='#16a34a';
-      if(timer)clearTimeout(timer);
-      timer=setTimeout(()=>{
-        if(copyIcon)copyIcon.style.display='inline-block';
-        if(checkIcon)checkIcon.style.display='none';
-        if(copyText)copyText.textContent=@Json.Serialize(L["Copy link"].Value);
-        btn.style.borderColor='';
-        btn.style.color='';
-      },2000);
-    }
-  });
-})();
-</script>
+@if(Model.Section=="job-vacancies"&&Model.Input.Id.HasValue&&Model.PublicApplicationUrl!=null){<section class="content-card"><header class="company-card-header"><div><span>@L["Secure public application"]</span><h2>@L["Candidate application link"]</h2></div></header><div class="company-form recruitment-public-link"><p>@L["Share this protected link on approved recruitment channels. The vacancy, company and site are verified by the server; closed, expired or filled vacancies cannot accept applications."]</p><input id="public-application-url" value="@Model.PublicApplicationUrl" readonly aria-label="@L["Candidate application link"]"/><div class="recruitment-actions" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;"><a class="dashboard-button company-primary-button" href="@Model.PublicApplicationPreviewUrl" target="_blank" rel="noopener noreferrer">@L["Preview application page"]</a><button type="button" class="dashboard-button company-cancel-button copy-link-button" data-copy-target="public-application-url" title="@L["Copy candidate application link"]" aria-label="@L["Copy candidate application link"]" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;"><svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><svg class="check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg><span class="copy-text">@L["Copy link"]</span></button></div></div></section>
 }
 @if(Model.Section=="job-offers"&&Model.Input.Id.HasValue&&Model.OfferApprovalState is {} approvalState){
 <!-- STAGE 4: Configurable Job Offer Approval Workflow & Decision Panel -->
@@ -1835,37 +1794,29 @@ else{<small class="recruitment-archive-note">@row.ArchiveBlockedReason</small>}
 </script>}
 <script>
 (()=>{
-  document.addEventListener('click', async (e) => {
-    const btn = e.target.closest('.copy-link-button');
-    if (!btn) return;
-    const targetId = btn.getAttribute('data-copy-target');
-    const input = targetId ? document.getElementById(targetId) : null;
-    const text = input ? input.value : '';
-    if (!text) return;
+  if (window.recruitmentLinkCopyInitialized) return;
+  window.recruitmentLinkCopyInitialized = true;
+
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('.copy-link-button');
+    if (!button) return;
+    const input = document.getElementById(button.dataset.copyTarget);
+    if (!input?.value) return;
+
     let copied = false;
-    if (navigator.clipboard && window.isSecureContext) {
-      try { await navigator.clipboard.writeText(text); copied = true; } catch(err) {}
-    }
-    if (!copied && input) {
+    try {
+      await navigator.clipboard.writeText(input.value);
+      copied = true;
+    } catch {
       try {
         input.select();
-        input.setSelectionRange(0, 99999);
         copied = document.execCommand('copy');
         window.getSelection()?.removeAllRanges();
-      } catch(err) {}
+      } catch {}
     }
-    if (copied) {
-      const copyText = btn.querySelector('.copy-text') || btn;
-      const origText = copyText.textContent;
-      copyText.textContent = @Json.Serialize(L["Copied!"].Value);
-      btn.style.borderColor = '#16a34a';
-      btn.style.color = '#16a34a';
-      setTimeout(() => {
-        copyText.textContent = origText;
-        btn.style.borderColor = '';
-        btn.style.color = '';
-      }, 2000);
-    }
+    window.hrmsToast?.copyFeedback(button, copied, copied
+      ? @Json.Serialize(L["Link copied."].Value)
+      : @Json.Serialize(L["Could not copy. Select the text to copy it manually."].Value));
   });
 })();
 </script>
@@ -2199,10 +2150,9 @@ function copyPrehireText(btn) {
   copyToClipboardWithFeedback(btn, val);
 }
 function copyToClipboardWithFeedback(btn, val) {
-  navigator.clipboard.writeText(val).then(function() {
-    var old = btn.innerHTML;
-    btn.innerText = '✓';
-    setTimeout(function() { btn.innerHTML = old; }, 1500);
+  void window.hrmsToast?.copyText(btn, val, {
+    success: @Json.Serialize(L["Copied to clipboard"].Value),
+    error: @Json.Serialize(L["Could not copy to the clipboard."].Value)
   });
 }
 (function() {

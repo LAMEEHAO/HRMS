@@ -283,14 +283,7 @@ public sealed class EmployeeListModel(
             SelectedEmployee = await FindRowAsync(id, cancellationToken);
             if (SelectedEmployee is null) return NotFound();
             Input = EmployeeInput.From(SelectedEmployee);
-            AssignmentHistory = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()
-                join b in db.BranchSites on h.BranchId equals b.Id
-                join d in db.Departments on h.DepartmentId equals d.Id
-                join p in db.Positions on h.PositionId equals p.Id
-                join g in db.JobGrades on h.JobGradeId equals g.Id
-                where h.EmployeeId == id && h.CompanyId == _companyId && h.DeletedAt == null
-                orderby h.EffectiveFrom descending
-                select new AssignmentHistoryRow(h.EffectiveFrom, h.EffectiveTo, b.SiteName, d.DepartmentName, p.PositionTitle, g.GradeCode, h.Remarks)).ToListAsync(cancellationToken);
+            await LoadAssignmentSummaryAsync(SelectedEmployee, cancellationToken);
             if(CanViewSensitive&&!IsTeamScope)
             {
                 Education=await db.Set<EmployeeEducation>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndYear).ToListAsync(cancellationToken);
@@ -410,6 +403,8 @@ public sealed class EmployeeListModel(
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedEmployee = await FindRowAsync(Input.Id, cancellationToken);
+            if (SelectedEmployee is { } selected)
+                await LoadAssignmentSummaryAsync(selected, cancellationToken);
             return Page();
         }
         if (InPopup)
@@ -867,6 +862,22 @@ public sealed class EmployeeListModel(
         EmploymentStatuses = options["EMPLOYMENT_STATUS"].ToList();
     }
 
+    private async Task LoadAssignmentSummaryAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
+    {
+        AssignmentHistory = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()
+            join b in db.BranchSites on h.BranchId equals b.Id
+            join d in db.Departments on h.DepartmentId equals d.Id
+            join p in db.Positions on h.PositionId equals p.Id
+            join g in db.JobGrades on h.JobGradeId equals g.Id
+            where h.EmployeeId == employee.Id && h.CompanyId == _companyId && h.DeletedAt == null
+            orderby h.EffectiveFrom descending, h.Id descending
+            select new AssignmentHistoryRow(h.EffectiveFrom, h.EffectiveTo, b.SiteName, d.DepartmentName, p.PositionTitle, g.GradeCode, h.Remarks)).ToListAsync(cancellationToken);
+        if (employee.SuperiorId is { } superiorId)
+            SuperiorName = await db.Employees.AsNoTracking()
+                .Where(e => e.Id == superiorId && e.CompanyId == _companyId && e.DeletedAt == null)
+                .Select(e => e.EmployeeNo + " · " + e.FullName).SingleOrDefaultAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Loads every profile section for the details view. The employee was already found
     /// through <see cref="ScopedEmployees"/>, so it belongs to the session company (and to
@@ -877,11 +888,6 @@ public sealed class EmployeeListModel(
     private async Task LoadProfileAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
     {
         var id = employee.Id;
-        if (employee.SuperiorId is { } superiorId)
-            SuperiorName = await db.Employees.AsNoTracking()
-                .Where(e => e.Id == superiorId && e.CompanyId == _companyId && e.DeletedAt == null)
-                .Select(e => e.EmployeeNo + " · " + e.FullName).SingleOrDefaultAsync(cancellationToken);
-
         if (!ShowProfileCards) return;
 
         PersonalProfile = await db.EmployeePersonalProfiles.AsNoTracking()

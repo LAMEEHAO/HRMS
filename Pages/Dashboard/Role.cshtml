@@ -6,6 +6,8 @@
     ViewData["DashboardDefinition"] = Model.Definition;
 }
 
+<link rel="stylesheet" href="~/css/workspace-dashboard.css" asp-append-version="true" />
+
 <div class="dashboard-enter">
     @await Html.PartialAsync("_CommunicationBanners", Model.Definition.Slug)
 
@@ -131,45 +133,73 @@
         </nav>
     </section>
 
-        <section class="metric-grid" aria-label="@L["Workspace summary"]">
-            <article class="metric-card hoverable blue"><span class="metric-icon">▦</span><div><strong>@Model.ModuleCount</strong><span>@L["Module groups"]</span></div></article>
-            <article class="metric-card hoverable green"><span class="metric-icon">✓</span><div><strong>@Model.PageCount</strong><span>@L["Available pages"]</span></div></article>
-            <article class="metric-card hoverable amber scope-card"><span class="metric-icon">◎</span><div><strong>@L[Model.Definition.ScopeLabel]</strong><span>@L["Primary data scope"]</span></div></article>
-            <article class="metric-card hoverable cyan"><span class="metric-icon session-pulse">◷</span><div><strong>@L["Active"]</strong><span>@L["Secure session"]</span></div></article>
-        </section>
-
-    <section class="dashboard-content-grid" id="module-overview">
-        <div class="content-card module-overview-card">
-            <header class="card-heading">
-                <div><span>@L["Access overview"]</span><h2>@L["Your HRMS modules"]</h2></div>
-                <small>@L["Based on {0} access", Model.Definition.RoleName]</small>
-            </header>
-            <div class="module-card-grid" data-module-results>
-                @foreach (var summary in Model.ModuleSummaries)
+    <section class="workspace-dashboard" id="module-overview" aria-labelledby="workspace-title" data-workspace-dashboard>
+        <header class="workspace-dashboard-heading" id="access-details">
+            <div>
+                <h2 id="workspace-title">@(string.IsNullOrWhiteSpace(Model.GreetingName) ? L["Your dashboard"] : L["Hello, {0}", Model.GreetingName])</h2>
+                <p>@L[Model.Definition.RoleName] @if (Model.DashboardDate is { } date) { <span>· @date.ToString("d MMM yyyy")</span> }</p>
+            </div>
+        </header>
+        @if (Model.AttentionPanels.Count > 0)
+        {
+            <div class="workspace-panels">
+                @foreach (var panel in Model.AttentionPanels)
                 {
-                    <article class="module-summary-card" data-module-card data-search-text="@summary.SearchText">
-                        <span class="module-summary-icon">@summary.Initial</span>
-                        <div>
-                            <h3>@summary.Title</h3>
-                            <p>@L["{0} pages available", summary.PageCount]</p>
-                        </div>
-                        <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug"
-                           asp-route-moduleSlug="@summary.FirstPageSlug" aria-label="@L["Open {0}", summary.Title]">→</a>
+                    @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug })
+                }
+            </div>
+        }
+        @if (Model.Actions.Count > 0)
+        {
+            <nav class="workspace-actions" aria-label="@L["Quick actions"]">
+                @foreach (var action in Model.Actions)
+                {
+                    <a class="dashboard-button @(action.Module == "my-leave" ? "company-primary-button" : "company-cancel-button")"
+                       asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@action.Module">
+                        @await Html.PartialAsync("_DirectoryIcon", action.Icon) @L[action.Title]
+                    </a>
+                }
+            </nav>
+        }
+        @if (Model.Metrics.Count > 0)
+        {
+            <div class="workspace-metrics" aria-label="@L["Workspace summary"]">
+                @foreach (var item in Model.Metrics)
+                {
+                    <article class="workspace-stat" data-tone="@item.Status.ToLowerInvariant()">
+                        <a class="workspace-stat-link" asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@item.Module">
+                            <span class="workspace-stat-top"><span class="workspace-icon">@await Html.PartialAsync("_DirectoryIcon", item.Icon)</span>
+                                @if (item.Status.Length > 0) { <span class="workspace-pill" data-status="@item.Status.ToLowerInvariant()">@L[item.Status]</span> }
+                            </span>
+                            <span class="workspace-stat-label">@L[item.Title]</span>
+                            <strong data-pay-mask="@(item.Module == "my-payslip" && item.Value != "—" ? "true" : null)"
+                                    data-count-up="@(int.TryParse(item.Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.CurrentCulture, out _) ? item.Value : null)">
+                                @(item.Module == "my-payslip" && item.Value != "—" ? "••••••" : item.Value)
+                            </strong>
+                            <small>@L[item.Meta]</small>
+                        </a>
+                        @if (item.Module == "my-payslip" && item.Value != "—")
+                        {
+                            <button type="button" class="workspace-reveal" data-pay-amount="@item.Value" data-hide-label="@L["Hide"]"
+                                    aria-label="@L["Reveal payslip amount"]" aria-pressed="false">@L["Reveal"]</button>
+                        }
                     </article>
                 }
             </div>
+        }
+        <div class="workspace-panels">
+            @foreach (var panel in Model.Panels.Concat(Model.MorePanels))
+            {
+                @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug })
+            }
         </div>
-
-        <aside class="content-card access-card" id="access-details">
-            <header class="card-heading"><div><span>@L["Signed-in profile"]</span><h2>@L["Access details"]</h2></div></header>
-            <dl class="access-details">
-                <div><dt>@L["Email"]</dt><dd>@Model.Email</dd></div>
-                <div><dt>@L["User ID"]</dt><dd>@Model.UserId</dd></div>
-                <div><dt>@L["Employee ID"]</dt><dd>@(Model.EmployeeId?.ToString() ?? L["Not linked"].Value)</dd></div>
-                <div><dt>@L["Role"]</dt><dd>@Model.Definition.RoleName</dd></div>
-                <div><dt>@L["Scope"]</dt><dd>@L[Model.Definition.ScopeLabel]</dd></div>
-            </dl>
-            <p class="access-note"><span>i</span> @L["Menu visibility and page access come from your user group's permissions in Access Right Setup."]</p>
-        </aside>
+        @if (Model.Metrics.Count == 0 && Model.AttentionPanels.Count == 0 && Model.Panels.Count == 0 && Model.MorePanels.Count == 0)
+        {
+            <p class="workspace-empty">@L["Open an available module from the sidebar."]</p>
+        }
     </section>
 </div>
+
+@section Scripts {
+    <script src="~/js/workspace-dashboard.js" asp-append-version="true"></script>
+}
