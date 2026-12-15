@@ -1,15 +1,15 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@using Microsoft.Extensions.Options
+@using Microsoft.Extensions.Caching.Memory
 @using System.Security.Claims
 @using HrmsLogin.Options
 @using HrmsLogin.Services
 @using Microsoft.EntityFrameworkCore
-@using Microsoft.Extensions.Caching.Memory
-@using Microsoft.Extensions.Options
 @inject IRoleDashboardCatalog DashboardCatalog
 @inject INavigationPermissionService Navigation
 @inject ISystemThemeService ThemeService
 @inject ISystemParameterService SystemParameters
-@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject HrmsLogin.Data.HrmsDbContext PictureDb
 @{
     var isEmbeddedForm = ViewData["EmbeddedForm"] is true;
@@ -83,6 +83,8 @@
         {
             RetiredModuleSlugs.EmploymentManagementSlug => item with { Title = "Assignment" },
             RetiredModuleSlugs.EmployeeExitSlug => item with { Title = "Exits" },
+            "allowance-deductions" => item with { Title = "My Pay Adjustments" },
+            "allowance-deduction-admin" => item with { Title = "Pay Adjustments" },
             _ => item
         };
         static string? EmployeeDirectoryScope(string slug) => slug switch
@@ -93,7 +95,12 @@
         };
         static string SidebarPage(string slug) => EmployeeDirectoryScope(slug) is not null
             ? "/Dashboard/EmployeeList"
-            : slug == "calculation-guide" ? "/Dashboard/CalculationGuide" : "/Dashboard/Module";
+            : slug switch
+            {
+                "calculation-guide" => "/Dashboard/CalculationGuide",
+                "leave-setup-audit" => "/Leave/LeaveSetupAudit",
+                _ => "/Dashboard/Module"
+            };
         var currentModule = ViewData["CurrentModule"]?.ToString()
             ?? ViewContext.RouteData.Values["moduleSlug"]?.ToString();
         var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
@@ -176,6 +183,7 @@
             profileSection is not null && isCurrentCompanyEmployee);
         var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
         var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
+
         var returnUrl = Context.Request.Path + Context.Request.QueryString;
         var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
         var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
@@ -269,16 +277,32 @@
                             <span class="nav-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
                         </summary>
                         <div class="nav-submenu">
+                            @{ var inSettingsSection = false; }
                             @foreach (var item in group.Items.Select(WithSidebarTitle))
                             {
                                 if (item.IsSection)
                                 {
+                                    if (inSettingsSection)
+                                    {
+                                        @:</details>
+                                        inSettingsSection = false;
+                                    }
+                                    if (item.Slug is "LEAVE_SETTINGS" or "PAYSLIP_SETTINGS")
+                                    {
+                                        var settingsActive = group.Items.SkipWhile(i => i != item).Skip(1)
+                                            .TakeWhile(i => !i.IsSection).Any(i => i.Slug == currentModule);
+                                        var openAttribute = settingsActive ? "open" : null;
+                                        @:<details class="nav-settings" data-nav-section @openAttribute>
+                                        <summary class="nav-subheading nav-settings-toggle">@L[item.Title]<span aria-hidden="true">›</span></summary>
+                                        inSettingsSection = true;
+                                        continue;
+                                    }
                                     <span class="nav-subheading" data-my-space-section="@(group.IsWorkspace ? item.Title : null)">@L[item.Title]</span>
                                 }
                                 else
                                 {
                                         <div class="nav-menu-row" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
-                                            <a class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@L["{0} pending reviews", feedbackPending]">@feedbackPending</span> } }</a>
+                                            <a class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@L["{0} pending reviews", feedbackPending]">@feedbackPending</span> } }</a>
                                             @await Html.PartialAsync("_SidebarPageInformation", item)
                                         </div>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>
@@ -295,6 +319,10 @@
                                         </div>
                                     }
                                 }
+                            }
+                            @if (inSettingsSection)
+                            {
+                                @:</details>
                             }
                         </div>
                     </details>
@@ -333,11 +361,6 @@
                 <button class="mobile-menu-button" type="button" data-sidebar-open aria-label="@L["Open navigation"]">
                     <span></span><span></span><span></span>
                 </button>
-                <a class="dashboard-history-back" asp-page="/Dashboard/Role" asp-route-roleDashboard="@definition?.Slug"
-                   data-dashboard-back data-dashboard-back-fallback="@L["Back to dashboard"]" aria-label="@L["Back to previous page"]" title="@L["Back to previous page"]" hidden>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7m-7-7h14" /></svg>
-                    <span>@L["Back"]</span>
-                </a>
                 <label class="dashboard-search">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="11" cy="11" r="7" />
@@ -445,15 +468,15 @@
                             </div>
                         </header>
 
-                        <div class="dashboard-page-content">
-                            <template data-sidebar-current-module="@currentModule"
-                                      data-sidebar-is-dashboard="@(string.Equals(ViewContext.RouteData.Values["page"]?.ToString(), "/Dashboard/Role", StringComparison.OrdinalIgnoreCase) ? "true" : "false")"></template>
-                            <template data-dashboard-help-content>
-                                @await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, ViewData["HelpModule"]?.ToString() ?? currentModule ?? (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))
-                                </template>
-                                @RenderBody()
-                            </div>
-                        </main>
+        <div class="dashboard-page-content">
+            <template data-sidebar-current-module="@currentModule"
+                      data-sidebar-is-dashboard="@(string.Equals(ViewContext.RouteData.Values["page"]?.ToString(), "/Dashboard/Role", StringComparison.OrdinalIgnoreCase) ? "true" : "false")"></template>
+            <template data-dashboard-help-content>
+                @await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, ViewData["HelpModule"]?.ToString() ?? currentModule ?? (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))
+            </template>
+            @RenderBody()
+        </div>
+    </main>
                     </div>
                     <button class="dashboard-back-to-top" type="button" data-back-to-top disabled tabindex="-1" aria-hidden="true"
                             aria-label="@L["Back to top"]" title="@L["Back to top"]">

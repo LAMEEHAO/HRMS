@@ -776,7 +776,8 @@ public sealed class NavigationPermissionService(
                 continue;
             }
 
-            items.Add(new DashboardNavItem(child.ModuleName, string.Empty, string.Empty, true));
+            var sectionKey = child.ModuleCode is "LEAVE_SETTINGS" or "PAYSLIP_SETTINGS" ? child.ModuleCode : string.Empty;
+            items.Add(new DashboardNavItem(child.ModuleName, sectionKey, string.Empty, true));
             items.AddRange(nested);
         }
     }

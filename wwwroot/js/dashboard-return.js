@@ -1,10 +1,10 @@
 (() => {
     const shell = document.querySelector("[data-dashboard-shell]");
     const button = shell?.querySelector("[data-dashboard-back]");
-    if (!button || window.hrmsReturn) return;
+    if (!shell || window.hrmsReturn) return;
     const context = shell.dataset.navigationContext;
-    const fallback = button.href || location.href;
-    const backLabel = button.getAttribute("aria-label");
+    const fallback = button?.href || location.href;
+    const backLabel = button?.getAttribute("aria-label");
     const key = "hrms-dashboard-departure";
     let previous = null;
     let returnInProgress;
@@ -52,6 +52,7 @@
     }
 
     function updateLink() {
+        if (!button) return;
         const pageBack = [...shell.querySelectorAll(".dashboard-page-content a[data-dashboard-return]")]
             .find(link => !link.closest("dialog, [hidden]") && link.getClientRects().length && workspaceUrl(link.href));
         button.href = previous?.url ?? pageBack?.href ?? fallback;

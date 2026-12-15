@@ -28,6 +28,14 @@
             <small data-appearance-mode-label>@(appearance.Mode == "dark" ? L["Dark"] : appearance.Mode == "system" ? L["Follow system"] : L["Light"])</small>
         </button>
     }
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <a class="sb-account-action" asp-page="/ChooseCompany"
+           asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)" data-smooth-navigation="off">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/></svg>
+            <span>@L["Switch company"]</span>
+        </a>
+    }
     <partial name="_LanguageSwitcher" view-data='@(new ViewDataDictionary(ViewData) { ["LanguageSwitcherClass"] = "language-switcher--menu" })' />
     <form method="post" asp-page="/Logout" data-signout-form>
         <button class="sb-account-action" type="submit" data-signout-trigger>

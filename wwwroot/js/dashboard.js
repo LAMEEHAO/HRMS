@@ -441,6 +441,8 @@
             if (active) link.setAttribute("aria-current", "page");
             else link.removeAttribute("aria-current");
         });
+        const activeSection = activeLink?.closest("[data-nav-section]");
+        if (activeSection) activeSection.open = true;
         const activeGroup = activeLink?.closest(".nav-group");
         shell.querySelectorAll(".nav-group-summary").forEach(summary => {
             const active = summary.closest(".nav-group") === activeGroup;

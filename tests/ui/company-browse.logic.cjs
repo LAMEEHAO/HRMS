@@ -18,13 +18,14 @@ test('company cards show access context without duplicating the header workspace
   assert.match(read('wwwroot/css/company-browse.css'),/object-fit:\s*contain/);
   assert.match(read('wwwroot/css/company-browse.css'),/@media\(max-width:650px\)/);
 });
-test('company chip opens the original selector and authorized management is consolidated into My Companies',()=>{
+test('sidebar profile menu opens the original selector and authorized management is consolidated into My Companies',()=>{
   const layout=read('Pages/Shared/_DashboardLayout.cshtml');
-  assert.match(layout, /class="company-context-chip interactive"\s+asp-page="\/ChooseCompany"\s+asp-route-returnUrl="@returnUrl"/);
+  const profile=read('Pages/Shared/_DashboardProfileDropdown.cshtml');
+  assert.match(profile, /class="sb-account-action"\s+asp-page="\/ChooseCompany"\s+asp-route-returnUrl=/);
   assert.doesNotMatch(layout,/myCompaniesAvailable/);
   const mine=read('Pages/Dashboard/MyCompanies.cshtml');
   assert.doesNotMatch(mine,/Switch company|asp-page="\/ChooseCompany"/);
-  assert.match(mine,/company chip in the header to switch/);
+  assert.doesNotMatch(mine,/company chip in the header/);
   assert.match(mine,/Model.CanCreateCompany/);
   assert.match(mine,/asp-route-mode="add"/);
   const cards=read('Pages/Shared/_CompanyBrowse.cshtml');

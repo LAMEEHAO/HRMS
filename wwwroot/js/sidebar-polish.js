@@ -160,7 +160,7 @@
    }else{const open=!g.classList.contains('sb-expanded');if(open&&sidebar.dataset.accordion==='true')groups.forEach(other=>{if(other!==g)setGroup(other,false);});setGroup(g,open);}
   });
  });
- sidebar.querySelectorAll('.nav-subheading').forEach(heading=>{const text=document.createElement('span');text.className='sb-heading-text';text.textContent=heading.textContent;heading.title=text.textContent;heading.replaceChildren(text);});
+ sidebar.querySelectorAll('.nav-subheading:not(.nav-settings-toggle)').forEach(heading=>{const text=document.createElement('span');text.className='sb-heading-text';text.textContent=heading.textContent;heading.title=text.textContent;heading.replaceChildren(text);});
  const tooltip=document.createElement('div');tooltip.className='sb-nav-tooltip';tooltip.setAttribute('popover','manual');sidebar.append(tooltip);let tipTimer;
  const hideTip=()=>{clearTimeout(tipTimer);if(tooltip.matches(':popover-open'))tooltip.hidePopover();};
  sidebar.querySelectorAll('.nav-group-summary,.sidebar-dashboard-link').forEach(item=>{

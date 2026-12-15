@@ -25,7 +25,7 @@ BEGIN
     DECLARE @defs TABLE (code nvarchar(60), name nvarchar(100), slug nvarchar(60), parent bigint);
     INSERT @defs VALUES
         ('LEAVE_APPROVAL_SETUP',   N'Leave Approval Setup',   'leave-approval-setup',   @leave),
-        ('PAYROLL_APPROVAL_SETUP', N'Payroll Approval Setup', 'payroll-approval-setup', @payroll);
+        ('PAYROLL_APPROVAL_SETUP', N'Approval Flows',          'payroll-approval-setup', @payroll);
 
     INSERT dbo.modules(module_code, module_name, parent_module_id, sort_order, is_active, created_at,
                        module_type, route_slug, supports_create, supports_edit, supports_delete,

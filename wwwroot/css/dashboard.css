@@ -1229,6 +1229,22 @@ summary {
 .nav-menu-details-chip{display:inline-block;padding:4px 9px;border-radius:7px;background:var(--dash-blue-soft);color:var(--dash-blue-dark);border:1px solid var(--dash-accent-border);font-size:11px;font-weight:650;line-height:1.4}
 .nav-menu-details-empty{font-size:12px;color:var(--dash-muted)}
 .nav-menu-details .nav-menu-details-note{font-size:11px;line-height:1.6;color:var(--dash-muted);margin:14px 0 0;padding:10px 12px;border-radius:9px;background:var(--dash-blue-soft)}
+.nav-settings-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+}
+.nav-settings-toggle::-webkit-details-marker { display: none; }
+.nav-settings-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.nav-settings[open] > summary span { transform: rotate(90deg); }
+.nav-settings > .nav-menu-row { margin-inline-start: 8px; }
+
 .nav-submenu a {
   min-width: 0;
   display: flex;
