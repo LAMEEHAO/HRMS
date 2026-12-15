@@ -5,9 +5,18 @@
     ViewData["Title"] = "EA Forms";
     ViewData["CurrentModule"] = "payroll-ea-form";
     var year = Model.Year;
+
+    string StatusClass(string? status) => status switch
+    {
+        "Draft" => "pending",
+        "Confirmed" => "info",
+        "Issued" => "approved",
+        "Superseded" => "cancelled",
+        _ => "default",
+    };
 }
 
-<div class="dashboard-enter company-page module-page ea-page">
+<div class="dashboard-enter company-page setup-page module-page ea-page">
     @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, "EA Forms"))
 
     <header class="page-heading company-page-heading">
@@ -25,132 +34,85 @@
 
     @if (!string.IsNullOrEmpty(Model.StatusMessage))
     {
-        <div class="company-alert success" role="status">
-            <span>✓</span>
+        <div class="company-alert success" role="status"><span>✓</span>
             <p>@Model.StatusMessage</p>
         </div>
     }
 
     @if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
-        <div class="company-alert error" role="alert">
-            <span>!</span>
+        <div class="company-alert error" role="alert"><span>!</span>
             <p>@Model.ErrorMessage</p>
         </div>
     }
 
     @if (Model.EmployerIncomplete)
     {
-        <div class="company-alert warning" role="alert">
-            <span>!</span>
+        <div class="company-support-note">
+            <span aria-hidden="true">!</span>
             <p>
-                Employer TIN is not set. Forms cannot be confirmed until it is filled in under
-                <a href="#employer">Employer details</a>.
+                <strong>Employer TIN is not set.</strong>
+                Forms cannot be confirmed until it is filled in under
+                <a href="#employer" class="module-link">Employer details</a>.
             </p>
         </div>
     }
 
-    <!-- FILTERS -->
-    <form method="get" class="company-filter-bar module-filter-bar">
-        <label>
-            <span>@L["Tax year"]</span>
-            <input type="number" name="Year" value="@year" min="2000" max="2100" />
-        </label>
-
-        <label>
-            <span>@L["Show"]</span>
-            <select name="Filter">
-                <option value="" selected="@(string.IsNullOrEmpty(Model.Filter))">@L["All forms"]</option>
-                <option value="review" selected="@(Model.Filter == "review")">@L["Needs review"]</option>
-                <option value="ready" selected="@(Model.Filter == "ready")">@L["Ready to confirm"]</option>
-                <option value="Confirmed" selected="@(Model.Filter == "Confirmed")">@L["Confirmed"]</option>
-                <option value="Issued" selected="@(Model.Filter == "Issued")">@L["Issued"]</option>
-            </select>
-        </label>
-
-        <label class="company-search-field">
-            <span>@L["Employee"]</span>
-            <input type="search" name="Search" value="@Model.Search" placeholder="@L["Name or staff no."]" />
-        </label>
-
-        <div class="company-filter-actions">
-            <button type="submit" class="company-filter-button">@L["Apply"]</button>
-        </div>
-    </form>
-
     <!-- SUMMARY -->
     <section class="company-metric-grid" aria-label="@L["EA form summary"]">
-        <article>
-            <span class="company-metric-icon total">EA</span>
-            <div>
-                <strong>@Model.Total</strong>
-                <small>@L["Forms"]</small>
-            </div>
+        <article><span class="company-metric-icon total">EA</span>
+            <div><strong>@Model.Total</strong><small>@L["Forms"]</small></div>
         </article>
-
-        <article>
-            <span class="company-metric-icon inactive">!</span>
-            <div>
-                <strong>@Model.NeedReview</strong>
-                <small>@L["Drafts needing review"]</small>
-            </div>
+        <article><span class="company-metric-icon inactive">!</span>
+            <div><strong>@Model.NeedReview</strong><small>@L["Drafts needing review"]</small></div>
         </article>
-
-        <article>
-            <span class="company-metric-icon info">✓</span>
-            <div>
-                <strong>@Model.Ready</strong>
-                <small>@L["Drafts ready to confirm"]</small>
-            </div>
+        <article><span class="company-metric-icon info">✓</span>
+            <div><strong>@Model.Ready</strong><small>@L["Drafts ready to confirm"]</small></div>
         </article>
-
-        <article>
-            <span class="company-metric-icon active">✓</span>
-            <div>
-                <strong>@Model.Confirmed</strong>
-                <small>@L["Confirmed"]</small>
-            </div>
+        <article><span class="company-metric-icon active">✓</span>
+            <div><strong>@Model.Confirmed</strong><small>@L["Confirmed"]</small></div>
         </article>
-
-        <article>
-            <span class="company-metric-icon active">↑</span>
-            <div>
-                <strong>@Model.Issued</strong>
-                <small>@L["Issued to employees"]</small>
-            </div>
+        <article><span class="company-metric-icon active">↑</span>
+            <div><strong>@Model.Issued</strong><small>@L["Issued to employees"]</small></div>
         </article>
     </section>
 
     <!-- BULK ACTIONS -->
-    <div class="module-card-actions">
-        @if (Model.Rights.CanEdit)
-        {
-            <form method="post" asp-page-handler="Generate" class="module-inline-form">
-                <input type="hidden" name="Year" value="@year" />
-                <button type="submit" class="dashboard-button company-primary-button">
-                    @(Model.Total == 0 ? L["Generate from payroll"] : L["Refresh from payroll"])
-                </button>
-            </form>
-        }
+    <div class="module-action-bar">
+        <div>
+            <small>@L["Bulk actions"]</small>
+            <strong>@L["Tax year {0}", year]</strong>
+        </div>
+        <div class="module-actions">
+            @if (Model.Rights.CanEdit)
+            {
+                <form method="post" asp-page-handler="Generate">
+                    <input type="hidden" name="Year" value="@year" />
+                    <button type="submit" class="dashboard-button company-primary-button">
+                        @(Model.Total == 0 ? L["Generate from payroll"] : L["Refresh from payroll"])
+                    </button>
+                </form>
+            }
 
-        @if (Model.Rights.CanApprove)
-        {
-            <form method="post" asp-page-handler="ConfirmClean" class="module-inline-form"
-                  onsubmit="return confirm('Confirm every draft that has no errors and no warnings?');">
-                <input type="hidden" name="Year" value="@year" />
-                <button type="submit" class="dashboard-button company-cancel-button" disabled="@(Model.Ready == 0)">
-                    @L["Confirm all clean drafts ({0})", Model.Ready]
-                </button>
-            </form>
+            @if (Model.Rights.CanApprove)
+            {
+                <form method="post" asp-page-handler="ConfirmClean"
+                      onsubmit="return confirm('Confirm every draft that has no errors and no warnings?');">
+                    <input type="hidden" name="Year" value="@year" />
+                    <button type="submit" class="dashboard-button company-cancel-button" disabled="@(Model.Ready == 0)">
+                        @L["Confirm all clean drafts ({0})", Model.Ready]
+                    </button>
+                </form>
 
-            <form method="post" asp-page-handler="IssueAll" class="module-inline-form"
-                  onsubmit="return confirm('Issue all confirmed forms to employees? They will be able to download them.');">
-                <input type="hidden" name="Year" value="@year" />
-                <button type="submit" class="dashboard-button company-cancel-button" disabled="@(Model.Confirmed == 0)">
-                    @L["Issue all confirmed ({0})", Model.Confirmed]
-                </button>
-            </form>
-        }
+                <form method="post" asp-page-handler="IssueAll"
+                      onsubmit="return confirm('Issue all confirmed forms to employees? They will be able to download them.');">
+                    <input type="hidden" name="Year" value="@year" />
+                    <button type="submit" class="dashboard-button company-cancel-button" disabled="@(Model.Confirmed == 0)">
+                        @L["Issue all confirmed ({0})", Model.Confirmed]
+                    </button>
+                </form>
+            }
+        </div>
     </div>
 
     <!-- EA FORMS LIST -->
@@ -162,6 +124,39 @@
             </div>
             <small>@L["{0} forms", Model.Total]</small>
         </header>
+
+        <!-- FILTERS -->
+        <form method="get" class="company-filter-bar module-filter-bar employee-search-form">
+            <label>
+                <span class="sr-only">@L["Tax year"]</span>
+                <input type="number" name="Year" value="@year" min="2000" max="2100" placeholder="@L["Tax year"]" />
+            </label>
+
+            <label>
+                <span class="sr-only">@L["Show"]</span>
+                <select name="Filter">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.Filter))">@L["All forms"]</option>
+                    <option value="review" selected="@(Model.Filter == "review")">@L["Needs review"]</option>
+                    <option value="ready" selected="@(Model.Filter == "ready")">@L["Ready to confirm"]</option>
+                    <option value="Confirmed" selected="@(Model.Filter == "Confirmed")">@L["Confirmed"]</option>
+                    <option value="Issued" selected="@(Model.Filter == "Issued")">@L["Issued"]</option>
+                </select>
+            </label>
+
+            <label class="company-search-field span-2">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-4-4" />
+                </svg>
+                <span class="sr-only">@L["Employee"]</span>
+                <input type="search" name="Search" value="@Model.Search" placeholder="@L["Name or staff no."]" />
+            </label>
+
+            <div class="company-filter-actions" style="flex-direction: row; justify-content: right;">
+                <button type="submit" class="company-filter-button">@L["Apply"]</button>
+                <a asp-page="./EaForms" asp-route-year="@year" class="company-clear-filter">@L["Clear"]</a>
+            </div>
+        </form>
 
         @if (Model.Total == 0)
         {
@@ -194,13 +189,11 @@
                             <tr>
                                 <td>
                                     <strong class="company-cell-primary">@s.EmployeeName</strong>
-                                    <small>
-                                        @s.StaffNo · @s.SerialNo@(s.Version > 1 ? $" v{s.Version}" : "")
-                                    </small>
+                                    <small>@s.StaffNo · @s.SerialNo@(s.Version > 1 ? $" v{s.Version}" : "")</small>
                                 </td>
 
                                 <td>
-                                    <span class="ea-badge @s.Status.ToLowerInvariant()">@s.Status</span>
+                                    <span class="company-status @StatusClass(s.Status)"><i></i>@s.Status</span>
                                 </td>
 
                                 <td class="num">@s.TotalIncome.ToString("N2")</td>
@@ -210,34 +203,27 @@
                                 <td>
                                     @if (row.Errors > 0)
                                     {
-                                        <span class="ea-badge err">
-                                            @row.Errors @L["error(s)"]
-                                        </span>
+                                        <span class="company-status rejected"><i></i>@row.Errors @L["error(s)"]</span>
                                     }
 
                                     @if (row.Warnings > 0)
                                     {
-                                        <span class="ea-badge warn">
-                                            @row.Warnings @L["warning(s)"]
-                                        </span>
+                                        <span class="company-status pending"><i></i>@row.Warnings @L["warning(s)"]</span>
                                     }
 
                                     @if (row.Edited > 0)
                                     {
-                                        <span class="ea-badge edit">
-                                            @row.Edited @L["edited"]
-                                        </span>
+                                        <span class="company-status info"><i></i>@row.Edited @L["edited"]</span>
                                     }
 
                                     @if (s.SourceChanged)
                                     {
-                                        <span class="ea-badge warn">@L["Payroll changed"]</span>
+                                        <span class="company-status pending"><i></i>@L["Payroll changed"]</span>
                                     }
 
-                                    @if (row.Errors == 0 && row.Warnings == 0 &&
-                                         row.Edited == 0 && !s.SourceChanged)
+                                    @if (row.Errors == 0 && row.Warnings == 0 && row.Edited == 0 && !s.SourceChanged)
                                     {
-                                        <small>@L["OK"]</small>
+                                        <small class="module-muted">@L["OK"]</small>
                                     }
                                 </td>
 
@@ -260,60 +246,59 @@
             <div>
                 <span>@L["EA form settings"]</span>
                 <h2>@L["Employer details"]</h2>
-                <small>@L["These details are printed on every form."]</small>
             </div>
+            <small>@L["These details are printed on every form."]</small>
         </header>
 
-        <div class="module-panel-body">
-            <form method="post" asp-page-handler="SaveEmployer" class="company-form">
-                <input type="hidden" name="Year" value="@year" />
+        <form method="post" asp-page-handler="SaveEmployer" class="company-form">
+            <input type="hidden" name="Year" value="@year" />
 
-                <div class="company-form-grid">
-                    <div class="module-field">
-                        <label for="emp-tin">@L["Employer TIN"]</label>
-                        <input id="emp-tin" name="Employer.EmployerTin" value="@Model.Employer.EmployerTin"
-                               maxlength="60" disabled="@(!Model.Rights.CanEdit)" />
-                    </div>
-
-                    <div class="module-field">
-                        <label for="emp-eno">@L["Employer E number"]</label>
-                        <input id="emp-eno" name="Employer.EmployerENo" value="@Model.Employer.EmployerENo"
-                               maxlength="60" disabled="@(!Model.Rights.CanEdit)" />
-                    </div>
-
-                    <div class="module-field">
-                        <label for="emp-off">@L["Name of officer"]</label>
-                        <input id="emp-off" name="Employer.OfficerName" value="@Model.Employer.OfficerName"
-                               maxlength="200" disabled="@(!Model.Rights.CanEdit)" />
-                    </div>
-
-                    <div class="module-field">
-                        <label for="emp-des">@L["Officer designation"]</label>
-                        <input id="emp-des" name="Employer.OfficerDesignation"
-                               value="@Model.Employer.OfficerDesignation" maxlength="200"
-                               disabled="@(!Model.Rights.CanEdit)" />
-                    </div>
-
-                    <div class="module-field">
-                        <label for="emp-br">@L["LHDNM state / branch"]</label>
-                        <input id="emp-br" name="Employer.LhdnBranch" value="@Model.Employer.LhdnBranch" maxlength="100"
-                               disabled="@(!Model.Rights.CanEdit)" />
-                    </div>
+            <div class="company-form-grid">
+                <div class="module-field">
+                    <label for="emp-tin">@L["Employer TIN"]</label>
+                    <input id="emp-tin" name="Employer.EmployerTin" value="@Model.Employer.EmployerTin" maxlength="60"
+                           disabled="@(!Model.Rights.CanEdit)" />
                 </div>
 
-                @if (Model.Rights.CanEdit)
-                {
-                    <footer>
-                        <button type="submit" class="dashboard-button company-primary-button">
-                            @L["Save employer details"]
-                        </button>
-                    </footer>
-                }
-            </form>
+                <div class="module-field">
+                    <label for="emp-eno">@L["Employer E number"]</label>
+                    <input id="emp-eno" name="Employer.EmployerENo" value="@Model.Employer.EmployerENo" maxlength="60"
+                           disabled="@(!Model.Rights.CanEdit)" />
+                </div>
 
-            <p class="module-note">
-                @L["Company name, address and telephone come from the company record. After saving, use Refresh from payroll so draft forms pick up the new details."]
-            </p>
-        </div>
+                <div class="module-field">
+                    <label for="emp-off">@L["Name of officer"]</label>
+                    <input id="emp-off" name="Employer.OfficerName" value="@Model.Employer.OfficerName" maxlength="200"
+                           disabled="@(!Model.Rights.CanEdit)" />
+                </div>
+
+                <div class="module-field">
+                    <label for="emp-des">@L["Officer designation"]</label>
+                    <input id="emp-des" name="Employer.OfficerDesignation" value="@Model.Employer.OfficerDesignation"
+                           maxlength="200" disabled="@(!Model.Rights.CanEdit)" />
+                </div>
+
+                <div class="module-field">
+                    <label for="emp-br">@L["LHDNM state / branch"]</label>
+                    <input id="emp-br" name="Employer.LhdnBranch" value="@Model.Employer.LhdnBranch" maxlength="100"
+                           disabled="@(!Model.Rights.CanEdit)" />
+                </div>
+
+                <div class="module-field span-two">
+                    <small class="form-text module-muted">
+                        @L["Company name, address and telephone come from the company record. After saving, use Refresh from payroll so draft forms pick up the new details."]
+                    </small>
+                </div>
+            </div>
+
+            @if (Model.Rights.CanEdit)
+            {
+                <footer>
+                    <button type="submit" class="dashboard-button company-primary-button">
+                        @L["Save employer details"]
+                    </button>
+                </footer>
+            }
+        </form>
     </section>
 </div>
