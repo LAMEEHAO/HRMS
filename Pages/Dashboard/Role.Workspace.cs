@@ -3,17 +3,20 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-public sealed record WorkspaceItem(string Title, string Meta, string Status, string Module, string Icon = "calendar", string? Value = null);
+public sealed record WorkspaceTab(string Key, string Label, int Count);
+public sealed record WorkspaceItem(string Title, string Meta, string Status, string Module, string Icon = "calendar", string? Value = null, string Section = "overview");
 public sealed record WorkspaceBar(string Label, decimal First, decimal Second = 0);
-public sealed record WorkspacePanel(string Title, string Module, IReadOnlyList<WorkspaceItem> Rows, IReadOnlyList<WorkspaceBar>? Bars = null, bool Paired = false, IReadOnlyList<WorkspaceBar>? Movement = null, string? MovementModule = null);
+public sealed record WorkspacePanel(string Title, string Module, IReadOnlyList<WorkspaceItem> Rows, IReadOnlyList<WorkspaceBar>? Bars = null, bool Paired = false, IReadOnlyList<WorkspaceBar>? Movement = null, string? MovementModule = null, string Section = "overview");
 
 public sealed partial class RoleModel
 {
     public string GreetingName { get; private set; } = "";
     public DateOnly? DashboardDate { get; private set; }
+    public List<WorkspaceTab> Tabs { get; } = [];
     public List<WorkspacePanel> AttentionPanels { get; } = [];
     public List<WorkspaceItem> Metrics { get; } = [];
     public List<WorkspaceItem> Actions { get; } = [];
@@ -24,12 +27,38 @@ public sealed partial class RoleModel
     {
         var company = companyContext.CompanyId;
         if (company is not long companyId) return;
+        ActiveCompanyId = companyId;
         var today = await companyTime.GetTodayAsync(ct);
         DashboardDate = today;
         var day = today.ToDateTime(TimeOnly.MinValue);
         var horizon = day.AddDays(60);
+        var dayStart = new DateTimeOffset(day, TimeSpan.Zero);
+        var horizonEnd = new DateTimeOffset(horizon, TimeSpan.Zero);
         var month = new DateOnly(today.Year, today.Month, 1);
         var nextMonth = month.AddMonths(1);
+        if (systemParameters is not null)
+        {
+            try
+            {
+                var runtime = await systemParameters.GetRuntimeValuesAsync(ct);
+                if (!string.IsNullOrWhiteSpace(runtime.DefaultCurrency))
+                    CurrencyCode = runtime.DefaultCurrency.Trim().ToUpperInvariant();
+            }
+            catch
+            {
+                // Keep default currency if system parameter lookup fails.
+            }
+        }
+        var cacheTtl = Math.Clamp(navigationOptions?.Value.CacheSeconds ?? 60, 0, 300);
+        async Task<T> CachedCompanyAsync<T>(string key, Func<Task<T>> loader)
+        {
+            if (cache is null || cacheTtl <= 0) return await loader();
+            var cacheKey = $"hrms:dashboard:company:{companyId}:{key}";
+            if (cache.TryGetValue(cacheKey, out T? cached) && cached is not null) return cached;
+            var value = await loader();
+            cache.Set(cacheKey, value, TimeSpan.FromSeconds(cacheTtl));
+            return value;
+        }
         var employees = db.Employees.AsNoTracking().Where(e => e.CompanyId == companyId && e.DeletedAt == null);
         var me = await employees.FirstOrDefaultAsync(e => e.Id == EmployeeId, ct);
         GreetingName = me?.PreferredName ?? me?.FullName ?? "";
@@ -42,11 +71,11 @@ public sealed partial class RoleModel
         }
 
         static bool Company(ModuleAccess? grant) => grant?.DataScope is "COMPANY" or "ORGANIZATION";
-        void Metric(string title, string value, string meta, string module, string icon, string status = "") =>
-            Metrics.Add(new(title, meta, status, module, icon, value));
+        void Metric(string title, string value, string meta, string module, string icon, string status = "", string section = "overview") =>
+            Metrics.Add(new(title, meta, status, module, icon, value, section));
         static string Number(int value) => value.ToString("N0");
         static string Date(DateOnly value) => value.ToString("d MMM yyyy");
-        static string Money(decimal value) => "MYR " + value.ToString("N2");
+        string Money(decimal value) => $"{CurrencyCode} {value:N2}";
         var mine = employees.Where(e => e.Id == (me == null ? 0 : me.Id));
         var team = employees.Where(e => me != null && e.SuperiorId == me.Id && e.IsActive);
         var companyActive = EmployeeDirectoryFilters.ApplyView(employees, "current", today);
@@ -65,33 +94,163 @@ public sealed partial class RoleModel
                 var grant = await Access(target.Slug);
                 if (companyQueue ? Company(grant) : grant?.CanApprove == true) allowed.Add(process);
             }
-            if (allowed.Count == 0) return [];
-            var requests = db.ApprovalFlowRequests.AsNoTracking().Where(r => r.CompanyId == companyId &&
-                r.Status == ApprovalStatuses.Pending && allowed.Contains(r.ProcessCode));
+            var rows = new List<WorkspaceItem>();
             if (companyQueue)
             {
-                var counts = await requests.GroupBy(r => r.ProcessCode)
-                    .Select(g => new { Process = g.Key, Count = g.Count() }).ToDictionaryAsync(r => r.Process, r => r.Count, ct);
-                return allowed.Select(p => new WorkspaceItem(approvalModules[p].Name,
-                    $"{counts.GetValueOrDefault(p)} pending", counts.GetValueOrDefault(p) > 0 ? "Pending" : "", approvalModules[p].Slug, "clock")).ToList();
-            }
-            var account = await approvals.GetContextAsync(UserId, ct, companyId);
-            var inbox = await approvals.GetInboxAsync(companyId, account, ct,
-                approvalModules.Keys.Append(ApprovalProcess.Bonus).Except(allowed).ToArray());
-            return inbox.Where(item => allowed.Contains(item.Request.ProcessCode))
-                .OrderBy(item => item.Request.SubmittedAt).ThenBy(item => item.Request.Id)
-                .Select(item =>
+                var offerQueueAccess = Company(await Access(RecruitmentModuleSlugs.Offers));
+                var reqQueueAccess = Company(await Access(RecruitmentModuleSlugs.Requisitions));
+                var courseQueueAccess = Company(await Access("courses-training"));
+                var exitClearanceAccess = Company(await Access(AssetExitClearanceService.Slug));
+                if (allowed.Count > 0)
                 {
-                    var days = Math.Max(0, (day - item.Request.SubmittedAt.Date).Days);
+                    var processKey = string.Join(",", allowed.OrderBy(x => x, StringComparer.Ordinal));
+                    var counts = await CachedCompanyAsync($"queues:{processKey}", () =>
+                        db.ApprovalFlowRequests.AsNoTracking()
+                            .Where(r => r.CompanyId == companyId && r.Status == ApprovalStatuses.Pending && allowed.Contains(r.ProcessCode))
+                            .GroupBy(r => r.ProcessCode)
+                            .Select(g => new { Process = g.Key, Count = g.Count() })
+                            .ToDictionaryAsync(r => r.Process, r => r.Count, ct));
+                    rows.AddRange(allowed.Select(p => new WorkspaceItem(approvalModules[p].Name,
+                        $"{counts.GetValueOrDefault(p)} pending", counts.GetValueOrDefault(p) > 0 ? "Pending" : "", approvalModules[p].Slug, "clock", Section: "hr")));
+                }
+                if (offerQueueAccess)
+                {
+                    var offerCount = await CachedCompanyAsync("queue-offers", () =>
+                        db.Set<ApprovalRequest>().AsNoTracking()
+                            .CountAsync(r => r.CompanyId == companyId && r.ProcessCode == "JOB_OFFER" && r.Status == "PENDING" && r.DeletedAt == null, ct));
+                    rows.Add(new("Recruitment offers", $"{offerCount} pending", offerCount > 0 ? "Pending" : "", RecruitmentModuleSlugs.Offers, "briefcase", Section: "hr"));
+                }
+                if (reqQueueAccess)
+                {
+                    var reqCount = await CachedCompanyAsync("queue-requisitions", () =>
+                        (from route in db.Set<RequisitionHrRoute>().AsNoTracking()
+                         join req in db.Set<JobRequisition>().AsNoTracking() on route.RequisitionId equals req.Id
+                         where route.CompanyId == companyId && route.DeletedAt == null && req.DeletedAt == null &&
+                             (route.Stage == "PENDING_HR" || route.Stage == "PENDING_MANAGEMENT")
+                         select route.Id).CountAsync(ct));
+                    rows.Add(new("Job requisitions", $"{reqCount} pending", reqCount > 0 ? "Pending" : "", RecruitmentModuleSlugs.Requisitions, "briefcase", Section: "hr"));
+                }
+                if (courseQueueAccess)
+                {
+                    var courseApprovalCount = await CachedCompanyAsync("queue-course-approvals", () =>
+                        (from version in db.CourseVersions.AsNoTracking()
+                         join course in db.Courses.AsNoTracking() on version.CourseId equals course.Id
+                         where course.CompanyId == companyId && course.DeletedAt == null && version.DeletedAt == null && version.Status == "PendingApproval"
+                         select version.Id).CountAsync(ct));
+                    rows.Add(new("Course approvals", $"{courseApprovalCount} pending", courseApprovalCount > 0 ? "Pending" : "", "courses-training", "layers", Section: "hr"));
+                }
+                if (exitClearanceAccess)
+                {
+                    var clearanceCount = await CachedCompanyAsync("queue-asset-clearances", () =>
+                        db.Set<AssetExitClearance>().AsNoTracking()
+                            .CountAsync(c => c.CompanyId == companyId && c.Status == "OPEN", ct));
+                    rows.Add(new("Asset exit clearances", $"{clearanceCount} pending", clearanceCount > 0 ? "Pending" : "", AssetExitClearanceService.Slug, "shield-check", Section: "hr"));
+                }
+                return rows;
+            }
+            if (allowed.Count > 0)
+            {
+                var account = await approvals.GetContextAsync(UserId, ct, companyId);
+                var inbox = await approvals.GetInboxAsync(companyId, account, ct,
+                    approvalModules.Keys.Append(ApprovalProcess.Bonus).Except(allowed).ToArray());
+                rows.AddRange(inbox.Where(item => allowed.Contains(item.Request.ProcessCode))
+                    .OrderBy(item => item.Request.SubmittedAt).ThenBy(item => item.Request.Id)
+                    .Select(item =>
+                    {
+                        var days = Math.Max(0, (day - item.Request.SubmittedAt.Date).Days);
+                        var status = days switch { 0 => "Submitted today", 1 => "1 day waiting", _ => $"{days} days waiting" };
+                        var detail = System.Text.RegularExpressions.Regex.Replace(item.Request.Summary, @"\b\d{1,2}/\d{1,2}/\d{4}\b",
+                            match => DateOnly.TryParseExact(match.Value, ["d/M/yyyy", "dd/MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                                ? Date(date) : match.Value);
+                        return new WorkspaceItem(item.ApplicantName, detail, status, approvalModules[item.Request.ProcessCode].Slug, "clock", Section: "my-team");
+                    }));
+            }
+            if ((await Access(RecruitmentModuleSlugs.Offers))?.CanApprove == true)
+            {
+                var offerTasks = await (from task in db.Set<ApprovalTask>().AsNoTracking()
+                                        join req in db.Set<ApprovalRequest>().AsNoTracking() on task.ApprovalRequestId equals req.Id
+                                        join offer in db.Set<JobOffer>().AsNoTracking() on req.EntityId equals offer.Id
+                                        where req.CompanyId == companyId && req.ProcessCode == "JOB_OFFER" &&
+                                            req.Status == "PENDING" && req.DeletedAt == null &&
+                                            task.DeletedAt == null && task.Status == "PENDING" &&
+                                            task.AssignedUserId == UserId && offer.DeletedAt == null
+                                        orderby req.SubmittedAt, task.Id
+                                        select new { offer.OfferNo, task.StepName, req.SubmittedAt })
+                    .Take(5).ToListAsync(ct);
+                rows.AddRange(offerTasks.Select(o =>
+                {
+                    var days = Math.Max(0, (day - o.SubmittedAt.Date).Days);
                     var status = days switch { 0 => "Submitted today", 1 => "1 day waiting", _ => $"{days} days waiting" };
-                    var detail = System.Text.RegularExpressions.Regex.Replace(item.Request.Summary, @"\b\d{1,2}/\d{1,2}/\d{4}\b",
-                        match => DateOnly.TryParseExact(match.Value, ["d/M/yyyy", "dd/MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                            ? Date(date) : match.Value);
-                    return new WorkspaceItem(item.ApplicantName, detail, status, approvalModules[item.Request.ProcessCode].Slug, "clock");
-                }).ToList();
+                    return new WorkspaceItem(o.OfferNo,
+                        string.IsNullOrWhiteSpace(o.StepName) ? "Recruitment offer approval" : o.StepName,
+                        status, RecruitmentModuleSlugs.Offers, "briefcase", Section: "my-team");
+                }));
+            }
+            if (await Access(RecruitmentModuleSlugs.Requisitions) is { } reqAccess)
+            {
+                var reqTasks = await (from route in db.Set<RequisitionHrRoute>().AsNoTracking()
+                                      join req in db.Set<JobRequisition>().AsNoTracking() on route.RequisitionId equals req.Id
+                                      where route.CompanyId == companyId && route.DeletedAt == null && req.DeletedAt == null &&
+                                          req.CreatedBy != UserId &&
+                                          ((route.Stage == "PENDING_HR" && route.ReviewerUserId == UserId) ||
+                                           (route.Stage == "PENDING_MANAGEMENT" && reqAccess.CanApprove && route.ManagementUserId == UserId && route.ReviewedBy != UserId))
+                                      orderby req.CreatedAt, req.Id
+                                      select new { req.RequisitionNo, route.Stage, req.CreatedAt })
+                    .Take(5).ToListAsync(ct);
+                rows.AddRange(reqTasks.Select(r =>
+                {
+                    var days = Math.Max(0, (day - r.CreatedAt.Date).Days);
+                    var status = days switch { 0 => "Submitted today", 1 => "1 day waiting", _ => $"{days} days waiting" };
+                    var stageText = r.Stage == "PENDING_HR" ? "HR requisition review" : "Management requisition approval";
+                    return new WorkspaceItem(r.RequisitionNo, stageText, status, RecruitmentModuleSlugs.Requisitions, "briefcase", Section: "my-team");
+                }));
+            }
+            if ((await Access("courses-training"))?.CanApprove == true)
+            {
+                var pendingCourses = await (from version in db.CourseVersions.AsNoTracking()
+                                            join course in db.Courses.AsNoTracking() on version.CourseId equals course.Id
+                                            where course.CompanyId == companyId && course.DeletedAt == null &&
+                                                version.DeletedAt == null && version.Status == "PendingApproval"
+                                            orderby version.Id descending
+                                            select new { version.Title, CourseTitle = course.Title, version.VersionNo })
+                    .Take(5).ToListAsync(ct);
+                rows.AddRange(pendingCourses.Select(c => new WorkspaceItem(
+                    string.IsNullOrWhiteSpace(c.Title) ? c.CourseTitle : c.Title,
+                    $"Course version v{c.VersionNo}",
+                    "Pending",
+                    "courses-training",
+                    "layers",
+                    Section: "my-team")));
+            }
+            if (me is not null && feedbackService is not null)
+            {
+                var feedbackKinds = new List<string>();
+                if (await Access("assigned-peer-reviews") is not null) feedbackKinds.Add("PEER");
+                if (await Access("assigned-360-reviews") is not null) feedbackKinds.Add("360");
+                if (feedbackKinds.Count > 0 && await feedbackService.Ready(ct))
+                {
+                    var pendingFeedback = await (from assignment in db.Set<FeedbackAssignment>().AsNoTracking()
+                                                 join round in db.Set<FeedbackRound>().AsNoTracking() on assignment.RoundId equals round.Id
+                                                 join subject in employees on assignment.EmployeeId equals subject.Id
+                                                 where round.CompanyId == companyId && round.State == "OPEN" &&
+                                                     feedbackKinds.Contains(round.Kind) &&
+                                                     assignment.ReviewerId == me.Id && assignment.SubmittedAt == null
+                                                 orderby round.DueDate, assignment.Id
+                                                 select new { round.Name, round.Kind, round.DueDate, Subject = subject.FullName })
+                        .Take(5).ToListAsync(ct);
+                    rows.AddRange(pendingFeedback.Select(f => new WorkspaceItem(
+                        f.Subject ?? f.Name,
+                        $"{f.Name} · Due {Date(f.DueDate)}",
+                        f.DueDate < today ? "Overdue" : "Pending",
+                        f.Kind == "PEER" ? "assigned-peer-reviews" : "assigned-360-reviews",
+                        "check",
+                        Section: "my-team")));
+                }
+            }
+            return rows;
         }
 
-        async Task<List<(DateOnly Due, WorkspaceItem Row)>> Appraisals(string module, IQueryable<Employee> scope)
+        async Task<List<(DateOnly Due, WorkspaceItem Row)>> Appraisals(string module, IQueryable<Employee> scope, string section)
         {
             var ids = scope.Select(e => e.Id);
             var tasks = await db.Set<AppraisalTask>().AsNoTracking()
@@ -99,19 +258,29 @@ public sealed partial class RoleModel
                     t.Status != "CANCELLED" && t.Status != "COMPLETED" && t.FirstSubmittedAt == null)
                 .OrderBy(t => t.DueDate).Take(5).Select(t => new { t.Title, t.DueDate }).ToListAsync(ct);
             return tasks.Select(t => (t.DueDate, new WorkspaceItem(t.Title, Date(t.DueDate),
-                t.DueDate < today ? "Overdue" : "Pending", module, "check"))).ToList();
+                t.DueDate < today ? "Overdue" : "Pending", module, "check", Section: section))).ToList();
         }
 
         {
             var queue = await ApprovalRows();
             string? queueModule = queue.FirstOrDefault()?.Module;
             if (queueModule is null)
+            {
                 foreach (var target in approvalModules.Values)
                     if ((await Access(target.Slug))?.CanApprove == true) { queueModule = target.Slug; break; }
+                if (queueModule is null && (await Access(RecruitmentModuleSlugs.Offers))?.CanApprove == true)
+                    queueModule = RecruitmentModuleSlugs.Offers;
+                if (queueModule is null && (await Access(RecruitmentModuleSlugs.Requisitions))?.CanApprove == true)
+                    queueModule = RecruitmentModuleSlugs.Requisitions;
+                if (queueModule is null && (await Access("courses-training"))?.CanApprove == true)
+                    queueModule = "courses-training";
+                if (queueModule is null && (await Access("assigned-peer-reviews") ?? await Access("assigned-360-reviews")) is not null)
+                    queueModule = await Access("assigned-peer-reviews") is not null ? "assigned-peer-reviews" : "assigned-360-reviews";
+            }
             if (queueModule is not null)
             {
-                Metric("Approvals waiting for me", Number(queue.Count), queue.FirstOrDefault()?.Status ?? "No approvals waiting", queueModule, "clock", queue.Count > 0 ? "Pending" : "");
-                AttentionPanels.Add(new("My approval queue", queueModule, queue.Take(5).ToArray()));
+                Metric("Approvals waiting for me", Number(queue.Count), queue.FirstOrDefault()?.Status ?? "No approvals waiting", queueModule, "clock", queue.Count > 0 ? "Pending" : "", "my-team");
+                AttentionPanels.Add(new("My approval queue", queueModule, queue.Take(5).ToArray(), Section: "my-team"));
             }
         }
 
@@ -125,7 +294,7 @@ public sealed partial class RoleModel
             {
                 if (await Access(module) is not { } grant) continue;
                 pendingModule ??= module;
-                if (grant.CanCreate) Actions.Add(new(label, "", "", module, icon));
+                if (grant.CanCreate) Actions.Add(new(label, "", "", module, icon, Section: "my-space"));
                 IQueryable<RequestRow> query = module switch
                 {
                     "my-leave" => db.LeaveApplications.AsNoTracking().Where(x => x.UserId == UserId.ToString() &&
@@ -148,40 +317,47 @@ public sealed partial class RoleModel
                     var step = chain?.Steps.FirstOrDefault(s => s.LevelOrder == chain.CurrentLevel && s.Status == ApprovalStatuses.Pending);
                     var metadata = request.Submitted.ToString("d MMM yyyy");
                     if (request.Status == "Pending" && !string.IsNullOrWhiteSpace(step?.AssignedLabel)) metadata += " · " + step.AssignedLabel;
-                    recent.Add((request.Submitted, request.Id, new(request.Title, metadata, request.Status ?? "", module, icon)));
+                    recent.Add((request.Submitted, request.Id, new(request.Title, metadata, request.Status ?? "", module, icon, Section: "my-space")));
                 }
             }
             if (await Access("my-leave") is not null)
             {
                 var period = await years.GetPeriodAsync(companyId, day, ct);
-                var annual = await (from balance in db.LeaveBalances.AsNoTracking()
-                                    join type in db.LeaveTypes.AsNoTracking() on balance.LeaveTypeID equals type.LeaveTypeID
-                                    where balance.EmployeeID == me.Id && balance.Year == period.Label &&
-                                        type.CompanyId == companyId && type.IsActive && type.Name == "Annual Leave"
-                                    select (decimal?)(balance.TotalDays - balance.UsedDays)).FirstOrDefaultAsync(ct);
-                Metric("Annual leave available", annual is decimal amount ? Math.Max(0, amount).ToString("0.##") : "—", $"Leave year {period.Label}", "my-leave", "calendar");
+                var leaveBalances = await (from balance in db.LeaveBalances.AsNoTracking()
+                                           join type in db.LeaveTypes.AsNoTracking() on balance.LeaveTypeID equals type.LeaveTypeID
+                                           where balance.EmployeeID == me.Id && balance.Year == period.Label &&
+                                               type.CompanyId == companyId && type.IsActive
+                                           select new { type.Name, type.IsPaid, Remaining = (decimal)(balance.TotalDays - balance.UsedDays) })
+                    .ToListAsync(ct);
+                var annual = leaveBalances.FirstOrDefault(x => string.Equals(x.Name, "Annual Leave", StringComparison.OrdinalIgnoreCase))?.Remaining
+                    ?? leaveBalances.Where(x => x.IsPaid)
+                        .OrderByDescending(x => x.Name.Contains("Annual", StringComparison.OrdinalIgnoreCase))
+                        .ThenByDescending(x => x.Remaining)
+                        .Select(x => (decimal?)x.Remaining)
+                        .FirstOrDefault();
+                Metric("Annual leave available", annual is decimal amount ? Math.Max(0, amount).ToString("0.##") : "—", $"Leave year {period.Label}", "my-leave", "calendar", "", "my-space");
                 var approved = await db.LeaveApplications.AsNoTracking().Where(x => x.UserId == UserId.ToString() &&
                     (x.CompanyId == companyId || x.CompanyId == null) && x.Status == "Approved" && x.ToDate >= day && x.FromDate <= horizon)
                     .OrderBy(x => x.FromDate).Take(5).ToListAsync(ct);
                 upcoming.AddRange(approved.Select(x => (x.FromDate < day ? day : x.FromDate, new WorkspaceItem(x.LeaveType,
                     x.FromDate < day ? $"Through {x.ToDate:d MMM yyyy}" : $"Starts {x.FromDate:d MMM yyyy}",
-                    "Approved", "my-leave"))));
+                    "Approved", "my-leave", Section: "my-space"))));
             }
             if (pendingModule is not null)
             {
-                Metric("My pending requests", Number(pending), $"{recent.Select(x => x.Row.Module).Distinct().Count()} request types with recent activity", pendingModule, "clock", pending > 0 ? "Pending" : "");
-                Panels.Add(new("My requests", pendingModule, recent.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(5).Select(x => x.Row).ToArray()));
+                Metric("My pending requests", Number(pending), $"{recent.Select(x => x.Row.Module).Distinct().Count()} request types with recent activity", pendingModule, "clock", pending > 0 ? "Pending" : "", "my-space");
+                Panels.Add(new("My requests", pendingModule, recent.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(5).Select(x => x.Row).ToArray(), Section: "my-space"));
             }
             if (await Access("my-payslip") is not null)
             {
-                Actions.Add(new("View payslip", "", "", "my-payslip", "download"));
+                Actions.Add(new("View payslip", "", "", "my-payslip", "download", Section: "my-space"));
                 var pay = await (from p in db.Payslips.AsNoTracking()
                                  join r in db.PayrollRuns.AsNoTracking() on p.PayrollRunID equals r.PayrollRunID
                                  where p.EmployeeID == me.Id && r.CompanyId == companyId &&
                                      (r.Status == "Approved" || r.Status == "Paid" || r.Status == "Bank File Sent" || r.Status == "Bank File Generated")
                                  orderby r.PayDate descending, r.PayrollRunID descending
                                  select new { p.NetPay, r.PayPeriod }).FirstOrDefaultAsync(ct);
-                Metric("Latest payslip", pay is null ? "—" : Money(pay.NetPay), pay?.PayPeriod ?? "No payslip available", "my-payslip", "download");
+                Metric("Latest payslip", pay is null ? "—" : Money(pay.NetPay), pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space");
             }
             if (await Access("company-calendar") is not null)
             {
@@ -195,11 +371,11 @@ public sealed partial class RoleModel
                         date = new DateTime(day.Year, date.Month, 1).AddDays(Math.Min(date.Day, DateTime.DaysInMonth(day.Year, date.Month)) - 1);
                         if (date < day) date = date.AddYears(1);
                     }
-                    upcoming.Add((date, new(holiday.Name.Length > 0 ? char.ToUpper(holiday.Name[0]) + holiday.Name[1..] : holiday.Name, date.ToString("d MMM yyyy"), "Holiday", "company-calendar")));
+                    upcoming.Add((date, new(holiday.Name.Length > 0 ? char.ToUpper(holiday.Name[0]) + holiday.Name[1..] : holiday.Name, date.ToString("d MMM yyyy"), "Holiday", "company-calendar", Section: "my-space")));
                 }
             }
             if (await Access(AppraisalTaskService.PersonalSlug) is not null)
-                upcoming.AddRange((await Appraisals(AppraisalTaskService.PersonalSlug, mine)).Select(x =>
+                upcoming.AddRange((await Appraisals(AppraisalTaskService.PersonalSlug, mine, "my-space")).Select(x =>
                     (x.Due.ToDateTime(TimeOnly.MinValue), x.Row)));
             var comingUp = upcoming.Where(x => x.Date >= day && x.Date <= horizon &&
                     !System.Text.RegularExpressions.Regex.IsMatch(x.Row.Title.Trim(), @"^(test|placeholder|dummy)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
@@ -209,33 +385,124 @@ public sealed partial class RoleModel
                 foreach (var module in new[] { "my-leave", "company-calendar", AppraisalTaskService.PersonalSlug })
                     if (await Access(module) is not null) { upcomingModule = module; break; }
             if (upcomingModule is not null)
-                Panels.Add(new("Coming up", upcomingModule, comingUp));
+                Panels.Add(new("Coming up", upcomingModule, comingUp, Section: "my-space"));
+
+            if (await Access("my-training") is not null)
+            {
+                Actions.Add(new("View my training", "", "", "my-training", "layers", Section: "my-space"));
+                var myCourses = await (from enr in db.CourseEnrollments.AsNoTracking()
+                                       join course in db.Courses.AsNoTracking() on enr.CourseId equals course.Id
+                                       where enr.CompanyId == companyId && enr.EmployeeId == me.Id &&
+                                           enr.DeletedAt == null && !enr.RemovedByHr && course.DeletedAt == null
+                                       select new { course.Title, enr.Status, enr.ProgressPercentage, enr.DueDate })
+                    .ToListAsync(ct);
+                var openCourses = myCourses.Where(x => !string.Equals(x.Status, "Completed", StringComparison.OrdinalIgnoreCase)).ToList();
+                var overdueCourses = openCourses.Count(x => x.DueDate.HasValue && x.DueDate.Value < dayStart);
+                Metric("Active courses", Number(openCourses.Count), overdueCourses > 0 ? $"{overdueCourses} overdue" : "Assigned to you", "my-training", "layers", overdueCourses > 0 ? "Overdue" : "", "my-space");
+
+                var expiringCerts = await (from cert in db.CourseCertificates.AsNoTracking()
+                                           join course in db.Courses.AsNoTracking() on cert.CourseId equals course.Id
+                                           where cert.EmployeeId == me.Id && cert.DeletedAt == null && cert.SupersededAt == null &&
+                                               cert.ExpiryDate != null && cert.ExpiryDate >= dayStart && cert.ExpiryDate <= horizonEnd &&
+                                               course.CompanyId == companyId && course.DeletedAt == null
+                                           orderby cert.ExpiryDate
+                                           select new { course.Title, Expiry = cert.ExpiryDate!.Value })
+                    .Take(3).ToListAsync(ct);
+
+                var trainingRows = openCourses
+                    .OrderBy(x => x.DueDate.HasValue && x.DueDate.Value < dayStart ? 0 : 1)
+                    .ThenBy(x => x.DueDate ?? DateTimeOffset.MaxValue)
+                    .Take(5)
+                    .Select(x =>
+                    {
+                        var isOverdue = x.DueDate.HasValue && x.DueDate.Value < dayStart;
+                        var meta = x.DueDate.HasValue
+                            ? $"{x.ProgressPercentage:0}% · Due {Date(DateOnly.FromDateTime(x.DueDate.Value.Date))}"
+                            : $"{x.ProgressPercentage:0}% complete";
+                        return new WorkspaceItem(x.Title, meta, isOverdue ? "Overdue" : x.ProgressPercentage > 0 ? "In progress" : "Pending", "my-training", "layers", Section: "my-space");
+                    })
+                    .Concat(expiringCerts.Select(c => new WorkspaceItem(
+                        c.Title,
+                        $"Certificate expires {Date(DateOnly.FromDateTime(c.Expiry.Date))}",
+                        "Expiring",
+                        "my-training",
+                        "shield-check",
+                        Section: "my-space")))
+                    .Take(5)
+                    .ToArray();
+                Panels.Add(new("My training", "my-training", trainingRows, Section: "my-space"));
+            }
+
+            if (await Access("my-assets") is not null)
+            {
+                var myAssets = await (from assignment in db.Set<AssetAssignment>().AsNoTracking()
+                                      join asset in db.Set<CompanyAsset>().AsNoTracking() on assignment.AssetId equals asset.Id
+                                      where assignment.EmployeeId == me.Id && assignment.ReturnDate == null &&
+                                          asset.CompanyId == companyId && asset.DeletedAt == null
+                                      orderby assignment.ExpectedReturnDate == null, assignment.ExpectedReturnDate, assignment.AssignedDate descending
+                                      select new { asset.Code, asset.Name, assignment.AssignedDate, assignment.ExpectedReturnDate })
+                    .ToListAsync(ct);
+                Metric("My assigned assets", Number(myAssets.Count), myAssets.Count == 0 ? "No active custody items" : $"{myAssets.Count} items in custody", "my-assets", "layers", "", "my-space");
+                Panels.Add(new("My assigned assets", "my-assets", myAssets.Take(5).Select(a =>
+                {
+                    var dueSoonOrLate = a.ExpectedReturnDate.HasValue && a.ExpectedReturnDate.Value < today;
+                    var meta = a.ExpectedReturnDate is { } due
+                        ? $"{a.Code} · Return due {Date(due)}"
+                        : $"{a.Code} · Issued {Date(a.AssignedDate)}";
+                    return new WorkspaceItem(a.Name, meta, dueSoonOrLate ? "Overdue" : "Assigned", "my-assets", "layers", Section: "my-space");
+                }).ToArray(), Section: "my-space"));
+            }
         }
 
         if (me is not null)
         {
             if (await Access("team-leave") is not null)
             {
-                var branchTeam = team.Where(e => e.BranchId == me.BranchId);
-                var coverage = await LeaveCoverage.ReadAsync(db, calendar, companyId, branchTeam, (date, leave) => new { date, leave.Id, leave.UserId, leave.EmployeeName, leave.FromDate, leave.ToDate }, ct);
+                var coverage = await LeaveCoverage.ReadAsync(db, calendar, companyId, team, (date, leave) => new { date, leave.Id, leave.UserId, leave.EmployeeName, leave.FromDate, leave.ToDate }, ct);
                 var away = coverage.Where(x => x.date.Date == day).Select(x => x.UserId).Distinct().Count();
-                Metric("Team members on leave today", $"{away} of {await branchTeam.CountAsync(ct)}", "Direct reports at your site", "team-leave", "users");
+                Metric("Team members on leave today", $"{away} of {await team.CountAsync(ct)}", "Direct reports", "team-leave", "users", "", "my-team");
                 Panels.Add(new("Team availability", "team-leave", coverage.Where(x => x.date >= day).DistinctBy(x => x.Id)
                     .OrderBy(x => x.date).Take(5).Select(x => new WorkspaceItem(x.EmployeeName,
-                        $"{x.FromDate:d MMM yyyy} – {x.ToDate:d MMM yyyy}", x.date == day ? "Away today" : "Approved", "team-leave")).ToArray()));
+                        $"{x.FromDate:d MMM yyyy} – {x.ToDate:d MMM yyyy}", x.date == day ? "Away today" : "Approved", "team-leave", Section: "my-team")).ToArray(), Section: "my-team"));
             }
             var followups = new List<(DateOnly Due, WorkspaceItem Row)>();
             if (await Access("team-employee-list") is not null)
             {
                 var due = team.Where(e => e.EmploymentStatus!.ValueCode == "PROBATION" &&
                     e.ProbationEndDate >= today && e.ProbationEndDate <= today.AddDays(30));
-                Metric("Team probation reviews", Number(await due.CountAsync(ct)), "Due in the next 30 days", "team-employee-list", "calendar");
+                Metric("Team probation reviews", Number(await due.CountAsync(ct)), "Due in the next 30 days", "team-employee-list", "calendar", "", "my-team");
                 followups.AddRange((await due.OrderBy(e => e.ProbationEndDate).Take(5).ToListAsync(ct)).Select(e =>
-                    (e.ProbationEndDate!.Value, new WorkspaceItem(e.FullName ?? "", $"Probation · {Date(e.ProbationEndDate.Value)}", "Pending", "team-employee-list"))));
+                    (e.ProbationEndDate!.Value, new WorkspaceItem(e.FullName ?? "", $"Probation · {Date(e.ProbationEndDate.Value)}", "Pending", "team-employee-list", Section: "my-team"))));
             }
-            if (await Access(AppraisalTaskService.TeamSlug) is not null) followups.AddRange(await Appraisals(AppraisalTaskService.TeamSlug, team));
+            if (await Access(AppraisalTaskService.TeamSlug) is not null) followups.AddRange(await Appraisals(AppraisalTaskService.TeamSlug, team, "my-team"));
             if (followups.Count > 0 || await Access("team-employee-list") is not null)
-                MorePanels.Add(new("Team follow-ups", followups.FirstOrDefault().Row?.Module ?? "team-employee-list", followups.OrderBy(x => x.Due).Take(5).Select(x => x.Row).ToArray()));
+                MorePanels.Add(new("Team follow-ups", followups.FirstOrDefault().Row?.Module ?? "team-employee-list", followups.OrderBy(x => x.Due).Take(5).Select(x => x.Row).ToArray(), Section: "my-team"));
+
+            if (await Access("team-training") is not null)
+            {
+                var teamIds = team.Select(e => e.Id);
+                var teamEnrollments = await (from enr in db.CourseEnrollments.AsNoTracking()
+                                             join emp in team on enr.EmployeeId equals emp.Id
+                                             join course in db.Courses.AsNoTracking() on enr.CourseId equals course.Id
+                                             where enr.CompanyId == companyId && teamIds.Contains(enr.EmployeeId) &&
+                                                 enr.DeletedAt == null && !enr.RemovedByHr && course.DeletedAt == null &&
+                                                 enr.Status != "Completed"
+                                             orderby enr.DueDate == null, enr.DueDate
+                                             select new { Employee = emp.FullName, Course = course.Title, enr.DueDate, enr.ProgressPercentage })
+                    .ToListAsync(ct);
+                var teamOverdue = teamEnrollments.Count(x => x.DueDate.HasValue && x.DueDate.Value < dayStart);
+                Metric("Team overdue training", Number(teamOverdue),
+                    teamEnrollments.Count > 0 ? $"{teamEnrollments.Count} incomplete enrollments" : "All team training on track",
+                    "team-training", "layers", teamOverdue > 0 ? "Overdue" : "", "my-team");
+                MorePanels.Add(new("Team training", "team-training", teamEnrollments.Take(5).Select(x =>
+                {
+                    var isOverdue = x.DueDate.HasValue && x.DueDate.Value < dayStart;
+                    var meta = x.DueDate.HasValue
+                        ? $"{x.Course} · Due {Date(DateOnly.FromDateTime(x.DueDate.Value.Date))}"
+                        : $"{x.Course} · {x.ProgressPercentage:0}%";
+                    return new WorkspaceItem(x.Employee ?? "", meta, isOverdue ? "Overdue" : "Pending", "team-training", "layers", Section: "my-team");
+                }).ToArray(), Section: "my-team"));
+            }
         }
 
         var directory = Company(await Access("employee-list"));
@@ -246,33 +513,34 @@ public sealed partial class RoleModel
                     select new { Exit = exit, e.FullName };
         if (directory)
         {
-            Metric("Active headcount", Number(await companyActive.CountAsync(ct)), "Current company", "employee-list", "users");
-            var joiners = employees.Where(e => e.DateOfJoining >= month && e.DateOfJoining < nextMonth && e.DateOfJoining <= today);
-            Metric("New joiners this month", Number(await joiners.CountAsync(ct)), month.ToString("MMMM yyyy"), "employee-list", "user-plus");
+            var canViewSensitiveDirectory = (await Access("employee-list"))?.CanViewSensitive == true;
+            var hrStats = await CachedCompanyAsync($"workforce:{today:yyyyMMdd}:{(exitsAccess ? 1 : 0)}:{(canViewSensitiveDirectory ? 1 : 0)}", async () =>
             {
-                var probation = companyActive.Where(e => e.EmploymentStatus!.ValueCode == "PROBATION" && e.ProbationEndDate <= today.AddDays(30));
-                var overdue = await probation.AnyAsync(e => e.ProbationEndDate < today, ct);
-                Metric("Company probation reviews due", Number(await probation.CountAsync(ct)), overdue ? "Includes overdue reviews" : "Due within 30 days", "employee-list", "clock", overdue ? "Overdue" : "");
-                var items = new List<(DateOnly Due, WorkspaceItem Row)>();
-                foreach (var e in await probation.OrderBy(e => e.ProbationEndDate).Take(5).ToListAsync(ct))
-                    items.Add((e.ProbationEndDate!.Value, new(e.FullName ?? "", $"Probation review · {Date(e.ProbationEndDate.Value)}", e.ProbationEndDate < today ? "Overdue" : "Pending", "employee-list")));
-                foreach (var e in await joiners.OrderBy(e => e.DateOfJoining).Take(5).ToListAsync(ct))
-                    items.Add((e.DateOfJoining, new(e.FullName ?? "", $"New joiner · {Date(e.DateOfJoining)}", "Info", "employee-list", "user-plus")));
-                if ((await Access("employee-list"))?.CanViewSensitive == true)
+                var activeCount = await companyActive.CountAsync(ct);
+                var joinersQuery = employees.Where(e => e.DateOfJoining >= month && e.DateOfJoining < nextMonth && e.DateOfJoining <= today);
+                var joinerCount = await joinersQuery.CountAsync(ct);
+                var probationQuery = companyActive.Where(e => e.EmploymentStatus!.ValueCode == "PROBATION" && e.ProbationEndDate <= today.AddDays(30));
+                var probationCount = await probationQuery.CountAsync(ct);
+                var hasOverdueProbation = await probationQuery.AnyAsync(e => e.ProbationEndDate < today, ct);
+
+                var followItems = new List<(DateOnly Due, WorkspaceItem Row)>();
+                foreach (var e in await probationQuery.OrderBy(e => e.ProbationEndDate).Take(5).ToListAsync(ct))
+                    followItems.Add((e.ProbationEndDate!.Value, new(e.FullName ?? "", $"Probation review · {Date(e.ProbationEndDate.Value)}", e.ProbationEndDate < today ? "Overdue" : "Pending", "employee-list", Section: "hr")));
+                foreach (var e in await joinersQuery.OrderBy(e => e.DateOfJoining).Take(5).ToListAsync(ct))
+                    followItems.Add((e.DateOfJoining, new(e.FullName ?? "", $"New joiner · {Date(e.DateOfJoining)}", "Info", "employee-list", "user-plus", Section: "hr")));
+                if (canViewSensitiveDirectory)
                 {
                     var passes = await (from p in db.EmployeePersonalProfiles.AsNoTracking() join e in companyActive on p.EmployeeId equals e.Id
                         where p.WorkPassExpiryDate >= today && p.WorkPassExpiryDate <= today.AddDays(30)
                         orderby p.WorkPassExpiryDate select new { p.WorkPassExpiryDate, e.FullName }).Take(5).ToListAsync(ct);
                     foreach (var p in passes)
-                        items.Add((p.WorkPassExpiryDate!.Value, new(p.FullName ?? "", $"Work pass expires · {Date(p.WorkPassExpiryDate.Value)}", "Pending", "employee-list")));
+                        followItems.Add((p.WorkPassExpiryDate!.Value, new(p.FullName ?? "", $"Work pass expires · {Date(p.WorkPassExpiryDate.Value)}", "Pending", "employee-list", Section: "hr")));
                 }
                 if (exitsAccess)
                     foreach (var e in await exits.Where(x => x.Exit.CompletedAt == null && x.Exit.LastWorkingDate >= today)
                         .OrderBy(x => x.Exit.LastWorkingDate).Take(5).ToListAsync(ct))
-                        items.Add((e.Exit.LastWorkingDate!.Value, new(e.FullName ?? "", $"Upcoming exit · {Date(e.Exit.LastWorkingDate.Value)}", "Info", RetiredModuleSlugs.EmployeeExitSlug)));
-                AttentionPanels.Add(new("HR follow-ups", "employee-list", items.OrderBy(x => x.Due).Take(5).Select(x => x.Row).ToArray()));
-            }
-            {
+                        followItems.Add((e.Exit.LastWorkingDate!.Value, new(e.FullName ?? "", $"Upcoming exit · {Date(e.Exit.LastWorkingDate.Value)}", "Info", RetiredModuleSlugs.EmployeeExitSlug, Section: "hr")));
+
                 var byDepartment = await (from e in companyActive join d in db.Departments.AsNoTracking() on e.DepartmentId equals d.Id into dept
                     from d in dept.DefaultIfEmpty() group e by d == null ? "Unassigned" : d.DepartmentName into g
                     orderby g.Count() descending, g.Key select new WorkspaceBar(g.Key, g.Count(), 0)).ToListAsync(ct);
@@ -282,75 +550,258 @@ public sealed partial class RoleModel
                     x.Exit.LastWorkingDate >= start && x.Exit.LastWorkingDate <= today).Select(x => x.Exit.LastWorkingDate!.Value).ToListAsync(ct) : [];
                 var movement = Enumerable.Range(0, 6).Select(i => start.AddMonths(i)).Select(m => new WorkspaceBar(m.ToString("MMM yyyy"),
                     joins.Count(d => d >= m && d < m.AddMonths(1)), departures.Count(d => d >= m && d < m.AddMonths(1)))).ToArray();
-                MorePanels.Add(new("Workforce movement", "employee-list", [], byDepartment, exitsAccess, movement,
-                    exitsAccess ? RetiredModuleSlugs.EmployeeExitSlug : "employee-list"));
-                if (exitsAccess) Metric("Exits this month", Number(departures.Count(d => d >= month)), month.ToString("MMMM yyyy"), RetiredModuleSlugs.EmployeeExitSlug, "user-minus");
-            }
+                return new
+                {
+                    activeCount,
+                    joinerCount,
+                    probationCount,
+                    hasOverdueProbation,
+                    followRows = followItems.OrderBy(x => x.Due).Take(5).Select(x => x.Row).ToArray(),
+                    byDepartment,
+                    movement,
+                    exitsThisMonth = departures.Count(d => d >= month)
+                };
+            });
+
+            Metric("Active headcount", Number(hrStats.activeCount), "Current company", "employee-list", "users", "", "hr");
+            Metric("New joiners this month", Number(hrStats.joinerCount), month.ToString("MMMM yyyy"), "employee-list", "user-plus", "", "hr");
+            Metric("Company probation reviews due", Number(hrStats.probationCount), hrStats.hasOverdueProbation ? "Includes overdue reviews" : "Due within 30 days", "employee-list", "clock", hrStats.hasOverdueProbation ? "Overdue" : "", "hr");
+            AttentionPanels.Add(new("HR follow-ups", "employee-list", hrStats.followRows, Section: "hr"));
+            MorePanels.Add(new("Workforce movement", "employee-list", [], hrStats.byDepartment, exitsAccess, hrStats.movement,
+                exitsAccess ? RetiredModuleSlugs.EmployeeExitSlug : "employee-list", Section: "hr"));
+            if (exitsAccess) Metric("Exits this month", Number(hrStats.exitsThisMonth), month.ToString("MMMM yyyy"), RetiredModuleSlugs.EmployeeExitSlug, "user-minus", "", "hr");
         }
 
         {
             var queues = await ApprovalRows(companyQueue: true);
-            if (queues.Count > 0) AttentionPanels.Add(new("Company approval queues", queues[0].Module, queues));
+            if (queues.Count > 0) AttentionPanels.Add(new("Company approval queues", queues[0].Module, queues, Section: "hr"));
             if (Company(await Access("fiscal-year-setup")))
             {
                 var period = await years.GetPeriodAsync(companyId, day, ct);
+                var leaveAdminData = await CachedCompanyAsync($"leave-admin:{period.Label}", async () =>
+                {
+                    if (!await db.Set<FiscalYearSetting>().AnyAsync(f => f.CompanyId == companyId && f.CarryElectionEnabled, ct))
+                        return (Enabled: false, Missing: 0);
+                    var choices = db.Set<LeaveCarryForwardElection>().Where(e => e.CompanyId == companyId && e.FromYear == period.Label);
+                    var missingCount = await (from balance in db.LeaveBalances
+                                              join type in db.LeaveTypes on balance.LeaveTypeID equals type.LeaveTypeID
+                                              join employee in employees on balance.EmployeeID equals employee.Id
+                                              where balance.Year == period.Label && employee.IsActive && type.IsActive && type.IsPaid &&
+                                                  type.CarryForwardAllowed && balance.TotalDays > balance.UsedDays &&
+                                                  !choices.Any(e => e.EmployeeId == employee.Id && e.LeaveTypeId == type.LeaveTypeID)
+                                              select balance.BalanceID).CountAsync(ct);
+                    return (Enabled: true, Missing: missingCount);
+                });
                 var rows = new List<WorkspaceItem>
                 {
-                    new("Current leave year", $"{period.Start:d MMM yyyy} – {period.End:d MMM yyyy}", "Info", "fiscal-year-setup"),
-                    new("Carryover cutoff", $"{period.End:d MMM yyyy}", "Info", "fiscal-year-setup")
+                    new("Current leave year", $"{period.Start:d MMM yyyy} – {period.End:d MMM yyyy}", "Info", "fiscal-year-setup", Section: "hr"),
+                    new("Carryover cutoff", $"{period.End:d MMM yyyy}", "Info", "fiscal-year-setup", Section: "hr")
                 };
-                if (await db.Set<FiscalYearSetting>().AnyAsync(f => f.CompanyId == companyId && f.CarryElectionEnabled, ct))
-                {
-                    var choices = db.Set<LeaveCarryForwardElection>().Where(e => e.CompanyId == companyId && e.FromYear == period.Label);
-                    var missing = await (from balance in db.LeaveBalances
-                                         join type in db.LeaveTypes on balance.LeaveTypeID equals type.LeaveTypeID
-                                         join employee in employees on balance.EmployeeID equals employee.Id
-                                         where balance.Year == period.Label && employee.IsActive && type.IsActive && type.IsPaid &&
-                                             type.CarryForwardAllowed && balance.TotalDays > balance.UsedDays &&
-                                             !choices.Any(e => e.EmployeeId == employee.Id && e.LeaveTypeId == type.LeaveTypeID)
-                                         select balance.BalanceID).CountAsync(ct);
-                    rows.Add(new("Pending carryover choices", Number(missing), missing > 0 ? "Pending" : "Info", "fiscal-year-setup"));
-                }
-                MorePanels.Add(new("Leave administration", "fiscal-year-setup", rows));
+                if (leaveAdminData.Enabled)
+                    rows.Add(new("Pending carryover choices", Number(leaveAdminData.Missing), leaveAdminData.Missing > 0 ? "Pending" : "Info", "fiscal-year-setup", Section: "hr"));
+                MorePanels.Add(new("Leave administration", "fiscal-year-setup", rows, Section: "hr"));
             }
         }
         if (await Access("payroll-records") is { CanViewSensitive: true } payrollAccess && Company(payrollAccess))
         {
-            var payroll = await db.PayrollRuns.AsNoTracking().Where(r => r.CompanyId == companyId && r.Status == "Paid")
-                .OrderByDescending(r => r.PayPeriod).ThenByDescending(r => r.PayDate).Take(5).ToListAsync(ct);
+            var payroll = await CachedCompanyAsync("payroll-trend", () =>
+                db.PayrollRuns.AsNoTracking().Where(r => r.CompanyId == companyId && r.Status == "Paid")
+                    .OrderByDescending(r => r.PayPeriod).ThenByDescending(r => r.PayDate).Take(5).ToListAsync(ct));
             Metric("Latest finalized payroll total", payroll.Count == 0 ? "—" : Money(payroll[0].TotalNetPayout),
-                payroll.Count == 0 ? "No paid payroll runs" : $"{payroll[0].PayPeriod} · Net payout", "payroll-records", "download");
+                payroll.Count == 0 ? "No paid payroll runs" : $"{payroll[0].PayPeriod} · Net payout", "payroll-records", "download", "", "payroll");
             MorePanels.Add(new("Payroll trend", "payroll-records", [], payroll
-                .Select(r => new WorkspaceBar(DateTime.TryParseExact(r.PayPeriod, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period) ? period.ToString("MMM yyyy") : r.PayPeriod, r.TotalNetPayout)).Reverse().ToArray()));
+                .Select(r => new WorkspaceBar(DateTime.TryParseExact(r.PayPeriod, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period) ? period.ToString("MMM yyyy") : r.PayPeriod, r.TotalNetPayout)).Reverse().ToArray(), Section: "payroll"));
         }
 
         if (Company(await Access(RecruitmentModuleSlugs.Vacancies)))
         {
-            var vacancies = db.Set<JobVacancy>().AsNoTracking().Where(v => v.CompanyId == companyId && v.DeletedAt == null && v.IsActive);
-            var open = await vacancies.CountAsync(ct);
-            Metric("Open vacancies", Number(open), "Active openings", RecruitmentModuleSlugs.Vacancies, "briefcase");
-            IReadOnlyList<WorkspaceBar>? stages = null;
-            if (Company(await Access(RecruitmentModuleSlugs.Candidates)))
+            var includePipeline = Company(await Access(RecruitmentModuleSlugs.Candidates));
+            var recruitmentData = await CachedCompanyAsync($"recruitment:{(includePipeline ? 1 : 0)}", async () =>
             {
-                var counts = await (from application in db.Set<JobApplication>().AsNoTracking()
-                                    join vacancy in vacancies on application.VacancyId equals vacancy.Id
-                                    join status in db.ReferenceValues.AsNoTracking() on application.StatusId equals status.Id
-                                    where application.AppliedCompanyId == companyId && application.DeletedAt == null
-                                    group application by new { status.ValueCode, status.ValueName } into g
-                                    select new { g.Key.ValueCode, g.Key.ValueName, Count = g.Count() }).ToListAsync(ct);
-                stages = RecruitmentRules.ApplicationStages.Select(code =>
+                var vacancies = db.Set<JobVacancy>().AsNoTracking().Where(v => v.CompanyId == companyId && v.DeletedAt == null && v.IsActive);
+                var open = await vacancies.CountAsync(ct);
+                IReadOnlyList<WorkspaceBar>? stages = null;
+                if (includePipeline)
                 {
-                    var stage = counts.FirstOrDefault(x => x.ValueCode == code);
-                    var label = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(code.Replace('_', ' ').ToLowerInvariant());
-                    return new WorkspaceBar(stage?.ValueName ?? label, stage?.Count ?? 0);
-                }).Concat(counts.Where(stage => !RecruitmentRules.ApplicationStages.Contains(stage.ValueCode))
-                    .Select(stage => new WorkspaceBar(stage.ValueName, stage.Count))).ToArray();
-            }
+                    var counts = await (from application in db.Set<JobApplication>().AsNoTracking()
+                                        join vacancy in vacancies on application.VacancyId equals vacancy.Id
+                                        join status in db.ReferenceValues.AsNoTracking() on application.StatusId equals status.Id
+                                        where application.AppliedCompanyId == companyId && application.DeletedAt == null
+                                        group application by new { status.ValueCode, status.ValueName } into g
+                                        select new { g.Key.ValueCode, g.Key.ValueName, Count = g.Count() }).ToListAsync(ct);
+                    stages = RecruitmentRules.ApplicationStages.Select(code =>
+                    {
+                        var stage = counts.FirstOrDefault(x => x.ValueCode == code);
+                        var label = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(code.Replace('_', ' ').ToLowerInvariant());
+                        return new WorkspaceBar(stage?.ValueName ?? label, stage?.Count ?? 0);
+                    }).Concat(counts.Where(stage => !RecruitmentRules.ApplicationStages.Contains(stage.ValueCode))
+                        .Select(stage => new WorkspaceBar(stage.ValueName, stage.Count))).ToArray();
+                }
+                return (open, stages);
+            });
+            Metric("Open vacancies", Number(recruitmentData.open), "Active openings", RecruitmentModuleSlugs.Vacancies, "briefcase", "", "hr");
             MorePanels.Add(new("Recruitment pipeline",
-                stages is null ? RecruitmentModuleSlugs.Vacancies : RecruitmentModuleSlugs.Candidates,
-                [new("Open vacancies", Number(open), "Info", RecruitmentModuleSlugs.Vacancies, "briefcase")], stages));
+                recruitmentData.stages is null ? RecruitmentModuleSlugs.Vacancies : RecruitmentModuleSlugs.Candidates,
+                [new("Open vacancies", Number(recruitmentData.open), "Info", RecruitmentModuleSlugs.Vacancies, "briefcase", Section: "hr")],
+                recruitmentData.stages, Section: "hr"));
+        }
+
+        var coursesAdmin = Company(await Access("courses-training"));
+        var trainingRecordsAdmin = Company(await Access("training-records"));
+        if (coursesAdmin || trainingRecordsAdmin)
+        {
+            var lmsModule = coursesAdmin ? "courses-training" : "training-records";
+            var lmsStats = await CachedCompanyAsync($"hr-lms:{today:yyyyMMdd}", async () =>
+            {
+                var allEnrollments = await (from enr in db.CourseEnrollments.AsNoTracking()
+                                            join course in db.Courses.AsNoTracking() on enr.CourseId equals course.Id
+                                            where enr.CompanyId == companyId && enr.DeletedAt == null && !enr.RemovedByHr && course.DeletedAt == null
+                                            select new { enr.Status, enr.ProgressPercentage, enr.DueDate })
+                    .ToListAsync(ct);
+                var total = allEnrollments.Count;
+                var completed = allEnrollments.Count(e => string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase));
+                var overdue = allEnrollments.Count(e => !string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.DueDate.HasValue && e.DueDate.Value < dayStart);
+                var inProgress = allEnrollments.Count(e => !string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.ProgressPercentage > 0 && !(e.DueDate.HasValue && e.DueDate.Value < dayStart));
+                var notStarted = allEnrollments.Count(e => !string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.ProgressPercentage <= 0 && !(e.DueDate.HasValue && e.DueDate.Value < dayStart));
+                var pendingApprovals = await (from version in db.CourseVersions.AsNoTracking()
+                                              join course in db.Courses.AsNoTracking() on version.CourseId equals course.Id
+                                              where course.CompanyId == companyId && course.DeletedAt == null && version.DeletedAt == null && version.Status == "PendingApproval"
+                                              select version.Id).CountAsync(ct);
+                var publishedCourses = await (from version in db.CourseVersions.AsNoTracking()
+                                              join course in db.Courses.AsNoTracking() on version.CourseId equals course.Id
+                                              where course.CompanyId == companyId && course.DeletedAt == null && version.DeletedAt == null && version.Status == "Published"
+                                              select version.CourseId).Distinct().CountAsync(ct);
+                return new { total, completed, overdue, inProgress, notStarted, pendingApprovals, publishedCourses };
+            });
+            var rate = lmsStats.total == 0 ? 0 : (int)Math.Round(lmsStats.completed * 100m / lmsStats.total);
+            Metric("Training completion", $"{rate}%",
+                lmsStats.overdue > 0 ? $"{lmsStats.overdue} overdue across company" : $"{lmsStats.completed} of {lmsStats.total} completed",
+                lmsModule, "layers", lmsStats.overdue > 0 ? "Overdue" : "", "hr");
+            var lmsRows = new List<WorkspaceItem>
+            {
+                new("Published courses", Number(lmsStats.publishedCourses), "Info", lmsModule, "layers", Section: "hr"),
+                new("Overdue enrollments", Number(lmsStats.overdue), lmsStats.overdue > 0 ? "Overdue" : "Info", lmsModule, "clock", Section: "hr")
+            };
+            if (coursesAdmin)
+                lmsRows.Add(new("Pending course approvals", Number(lmsStats.pendingApprovals), lmsStats.pendingApprovals > 0 ? "Pending" : "Info", "courses-training", "edit", Section: "hr"));
+            WorkspaceBar[] lmsBars =
+            [
+                new("Completed", lmsStats.completed),
+                new("In progress", lmsStats.inProgress),
+                new("Not started", lmsStats.notStarted),
+                new("Overdue", lmsStats.overdue)
+            ];
+            MorePanels.Add(new("Learning & compliance", lmsModule, lmsRows, lmsBars, Section: "hr"));
+        }
+
+        var assetDashAccess = Company(await Access("asset-dashboard"));
+        var assetsAdminAccess = Company(await Access("assets"));
+        var assetClearanceAccess = Company(await Access(AssetExitClearanceService.Slug));
+        if (assetDashAccess || assetsAdminAccess || assetClearanceAccess)
+        {
+            var assetModule = assetDashAccess ? "asset-dashboard" : assetsAdminAccess ? "assets" : AssetExitClearanceService.Slug;
+            var includeAssetsInventory = assetDashAccess || assetsAdminAccess;
+            var assetStats = await CachedCompanyAsync($"hr-assets:{(includeAssetsInventory ? 1 : 0)}:{(assetClearanceAccess ? 1 : 0)}", async () =>
+            {
+                List<(string Status, int Count)> statusCounts = [];
+                if (includeAssetsInventory)
+                {
+                    var grouped = await db.Set<CompanyAsset>().AsNoTracking()
+                        .Where(a => a.CompanyId == companyId && a.DeletedAt == null)
+                        .GroupBy(a => a.Status)
+                        .Select(g => new { Status = g.Key, Count = g.Count() })
+                        .ToListAsync(ct);
+                    statusCounts = grouped.Select(x => (x.Status, x.Count)).ToList();
+                }
+                List<(string Employee, DateOnly? LastWorkingDate)> openExitRows = [];
+                int openClearanceCount = 0;
+                if (assetClearanceAccess)
+                {
+                    openClearanceCount = await db.Set<AssetExitClearance>().AsNoTracking()
+                        .CountAsync(c => c.CompanyId == companyId && c.Status == "OPEN", ct);
+                    var items = await (from clearance in db.Set<AssetExitClearance>().AsNoTracking()
+                                       join exit in db.EmployeeExits.AsNoTracking() on clearance.EmployeeExitId equals exit.Id
+                                       join emp in employees on exit.EmployeeId equals emp.Id
+                                       where clearance.CompanyId == companyId && clearance.Status == "OPEN" && exit.DeletedAt == null
+                                       orderby exit.LastWorkingDate == null, exit.LastWorkingDate
+                                       select new { emp.FullName, exit.LastWorkingDate })
+                        .Take(5).ToListAsync(ct);
+                    openExitRows = items.Select(x => (x.FullName ?? "", x.LastWorkingDate)).ToList();
+                }
+                return new { statusCounts, openClearanceCount, openExitRows };
+            });
+
+            if (assetClearanceAccess)
+            {
+                Metric("Open asset clearances", Number(assetStats.openClearanceCount),
+                    assetStats.openClearanceCount > 0 ? "Pending exit sign-off" : "No open clearances",
+                    AssetExitClearanceService.Slug, "shield-check", assetStats.openClearanceCount > 0 ? "Pending" : "", "hr");
+            }
+            else
+            {
+                var totalAssets = assetStats.statusCounts.Sum(x => x.Count);
+                var assignedAssets = assetStats.statusCounts.Where(x => x.Status == "ASSIGNED").Sum(x => x.Count);
+                var availableAssets = assetStats.statusCounts.Where(x => x.Status == "AVAILABLE").Sum(x => x.Count);
+                Metric("Company assets", Number(totalAssets), $"{assignedAssets} assigned · {availableAssets} available", assetModule, "layers", "", "hr");
+            }
+
+            var clearancePanelRows = assetStats.openExitRows
+                .Select(x => new WorkspaceItem(
+                    x.Employee,
+                    x.LastWorkingDate is { } lwd ? $"Last day {Date(lwd)}" : "Exit clearance open",
+                    "Pending",
+                    AssetExitClearanceService.Slug,
+                    "shield-check",
+                    Section: "hr"))
+                .ToArray();
+
+            var assetBars = includeAssetsInventory
+                ? new WorkspaceBar[]
+                {
+                    new("Assigned", assetStats.statusCounts.Where(x => x.Status == "ASSIGNED").Sum(x => x.Count)),
+                    new("Available", assetStats.statusCounts.Where(x => x.Status == "AVAILABLE").Sum(x => x.Count)),
+                    new("Maintenance", assetStats.statusCounts.Where(x => x.Status == "UNDER_MAINTENANCE").Sum(x => x.Count)),
+                    new("Damaged / Lost", assetStats.statusCounts.Where(x => x.Status is "DAMAGED" or "LOST").Sum(x => x.Count))
+                }
+                : null;
+            MorePanels.Add(new("Asset custody & exits", assetClearanceAccess ? AssetExitClearanceService.Slug : assetModule, clearancePanelRows, assetBars, Section: "hr"));
+        }
+
+        var sectionDefs = new (string Key, string Label)[]
+        {
+            ("my-space", "My Space"),
+            ("my-team", "My Team"),
+            ("hr", "HR & Operations"),
+            ("payroll", "Payroll & Finance")
+        };
+        int CountSection(string key) =>
+            Actions.Count(a => a.Section == key)
+            + Metrics.Count(m => m.Section == key)
+            + AttentionPanels.Count(p => p.Section == key)
+            + Panels.Count(p => p.Section == key)
+            + MorePanels.Count(p => p.Section == key);
+        var activeSections = sectionDefs
+            .Select(s => new WorkspaceTab(s.Key, s.Label, CountSection(s.Key)))
+            .Where(s => s.Count > 0)
+            .ToList();
+        if (activeSections.Count > 1)
+        {
+            Tabs.Add(new("overview", "Overview", activeSections.Sum(s => s.Count)));
+            Tabs.AddRange(activeSections);
         }
     }
+
+    public static string WidgetKey(string kind, string title) =>
+        $"{kind}:{System.Text.RegularExpressions.Regex.Replace(title.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-')}";
+
+    public static string SectionLabel(string section) => section switch
+    {
+        "my-space" => "My Space",
+        "my-team" => "My Team",
+        "hr" => "HR & Operations",
+        "payroll" => "Payroll & Finance",
+        _ => "Overview"
+    };
 
     private sealed class RequestRow
     {

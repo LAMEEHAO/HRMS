@@ -18,11 +18,17 @@ public sealed partial class RoleModel(
     ICompanyTimeService companyTime,
     ApprovalFlowService approvals,
     LeaveYearService years,
-    WorkingCalendarService calendar) : PageModel
+    WorkingCalendarService calendar,
+    ISystemParameterService? systemParameters = null,
+    global::Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null,
+    global::Microsoft.Extensions.Options.IOptions<global::HrmsLogin.Options.NavigationOptions>? navigationOptions = null,
+    FeedbackService? feedbackService = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public long UserId { get; private set; }
     public long? EmployeeId { get; private set; }
+    public long? ActiveCompanyId { get; private set; }
+    public string CurrencyCode { get; private set; } = "MYR";
 
     public int PageCount => Definition.Groups.Sum(group => group.Items.Count(item => !item.IsSection));
     public string? ModuleSetupSlug { get; private set; }

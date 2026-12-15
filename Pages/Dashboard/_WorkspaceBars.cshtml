@@ -7,7 +7,9 @@
     var max = Math.Max(1m, bars.Max(b => Math.Max(b.First, b.Second)));
     var maxText = max.ToString(System.Globalization.CultureInfo.InvariantCulture);
     var total = bars.Sum(b => b.First);
-    string Label(decimal value) => currency ? $"MYR {value:N2}" : value.ToString("N0");
+    var currencyCode = (ViewData["CurrencyCode"] as string)?.Trim();
+    if (string.IsNullOrWhiteSpace(currencyCode)) { currencyCode = "MYR"; }
+    string Label(decimal value) => currency ? $"{currencyCode} {value:N2}" : value.ToString("N0");
     string Height(decimal value) => Math.Clamp(value * 100m / max, 0m, 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
 }
 @if (currency)

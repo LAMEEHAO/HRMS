@@ -1,11 +1,17 @@
 @model HrmsLogin.Pages.Dashboard.WorkspacePanel
 @{
     var slug = ViewData["WorkspaceSlug"] as string;
+    var widgetKind = (ViewData["WidgetKind"] as string) ?? "panel";
     var empty = Model.Rows.Count == 0 && Model.Bars is not { Count: > 0 } && Model.Movement is not { Count: > 0 };
     var approval = Model.Title is "My approval queue" or "Decisions waiting for me";
     var leaveAdmin = Model.Title == "Leave administration";
 }
-<article class="workspace-panel @(empty ? "is-empty" : null)">
+<article class="workspace-panel @(empty ? "is-empty" : null)"
+         data-workspace-section="@Model.Section"
+         data-widget-id="@HrmsLogin.Pages.Dashboard.RoleModel.WidgetKey(widgetKind, Model.Title)"
+         data-widget-kind="@widgetKind"
+         data-widget-label="@L[Model.Title]"
+         data-widget-section-label="@L[HrmsLogin.Pages.Dashboard.RoleModel.SectionLabel(Model.Section)]">
     <header>
         <h3>@L[Model.Title]</h3>
         @if (empty) { <span class="workspace-empty-label">@(Model.Bars is null ? L["All caught up"] : L["No records yet"])</span> }
@@ -14,7 +20,7 @@
     @if (Model.Rows.Count > 0)
     {
         <ul class="workspace-rows @(leaveAdmin ? "workspace-key-values" : null)">
-            @foreach (var row in Model.Rows.Take(5))
+            @foreach (var row in Model.Title == "Company approval queues" ? Model.Rows : Model.Rows.Take(5))
             {
                 <li>
                     <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@row.Module">
@@ -38,7 +44,16 @@
     }
     @if (Model.Bars is { Count: > 0 } bars)
     {
-        @await Html.PartialAsync("_WorkspaceBars", (bars, Model.Title == "Payroll trend" ? "payroll" : Model.Movement is not null ? "departments" : "pipeline"))
+        var barKind = Model.Title == "Payroll trend"
+            ? "payroll"
+            : Model.Title == "Learning & compliance"
+                ? "lms"
+                : Model.Title == "Asset custody & exits"
+                    ? "assets"
+                    : Model.Movement is not null
+                        ? "departments"
+                        : "pipeline";
+        @await Html.PartialAsync("_WorkspaceBars", (bars, barKind), new ViewDataDictionary(ViewData))
     }
     @if (Model.Movement is { Count: > 0 } movement)
     {

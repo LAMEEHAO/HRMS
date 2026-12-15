@@ -133,28 +133,107 @@
         </nav>
     </section>
 
-    <section class="workspace-dashboard" id="module-overview" aria-labelledby="workspace-title" data-workspace-dashboard>
+    @{
+        var hasCustomizableWidgets = Model.Metrics.Count + Model.AttentionPanels.Count + Model.Panels.Count + Model.MorePanels.Count > 0;
+    }
+    <section class="workspace-dashboard"
+             id="module-overview"
+             aria-labelledby="workspace-title"
+             data-workspace-dashboard
+             data-workspace-storage-key="hrms:dashboard-prefs:v1:@(Model.ActiveCompanyId ?? 0):@Model.UserId:@Model.Definition.Slug">
         <header class="workspace-dashboard-heading" id="access-details">
             <div>
                 <h2 id="workspace-title">@(string.IsNullOrWhiteSpace(Model.GreetingName) ? L["Your dashboard"] : L["Hello, {0}", Model.GreetingName])</h2>
                 <p>@L[Model.Definition.RoleName] @if (Model.DashboardDate is { } date) { <span>· @date.ToString("d MMM yyyy")</span> }</p>
             </div>
+            @if (Model.Tabs.Count > 1 || hasCustomizableWidgets)
+            {
+                <div class="workspace-heading-controls">
+                    @if (Model.Tabs.Count > 1)
+                    {
+                        <nav class="workspace-tabs" aria-label="@L["Dashboard sections"]" data-workspace-tabs>
+                            @foreach (var tab in Model.Tabs)
+                            {
+                                <button type="button"
+                                        class="workspace-tab @(tab.Key == "overview" ? "is-active" : null)"
+                                        data-workspace-tab="@tab.Key"
+                                        aria-pressed="@(tab.Key == "overview" ? "true" : "false")">
+                                    <span>@L[tab.Label]</span>
+                                    @if (tab.Key != "overview")
+                                    {
+                                        <span class="workspace-tab-count">@tab.Count</span>
+                                    }
+                                </button>
+                            }
+                        </nav>
+                    }
+                    @if (hasCustomizableWidgets)
+                    {
+                        <button type="button"
+                                class="workspace-customize-btn"
+                                data-workspace-customize-toggle
+                                aria-expanded="false"
+                                aria-controls="workspace-customize-panel">
+                            @await Html.PartialAsync("_DirectoryIcon", "sliders")
+                            <span>@L["Customize"]</span>
+                            <span class="workspace-customize-badge" data-workspace-hidden-count hidden></span>
+                        </button>
+                    }
+                </div>
+            }
         </header>
+        @if (hasCustomizableWidgets)
+        {
+            <section id="workspace-customize-panel"
+                     class="workspace-customize-panel"
+                     aria-label="@L["Personalize your dashboard"]"
+                     data-workspace-customize-panel
+                     data-label-move-up="@L["Move up"]"
+                     data-label-move-down="@L["Move down"]"
+                     data-label-hidden-suffix="@L["hidden"]"
+                     hidden>
+                <header class="workspace-customize-header">
+                    <div>
+                        <h3>@L["Personalize your dashboard"]</h3>
+                        <p>@L["Show, hide, or reorder cards unlocked by your permissions. Saved automatically for this browser."]</p>
+                    </div>
+                    <div class="workspace-customize-actions">
+                        <button type="button" class="dashboard-button company-cancel-button" data-workspace-customize-reset>@L["Reset default"]</button>
+                        <button type="button" class="dashboard-button company-primary-button" data-workspace-customize-close>@L["Done"]</button>
+                    </div>
+                </header>
+                <div class="workspace-customize-sections">
+                    <div class="workspace-customize-group" data-customize-group-wrap="metric" hidden>
+                        <h4>@L["KPI summary cards"]</h4>
+                        <div class="workspace-customize-list" data-customize-list="metric"></div>
+                    </div>
+                    <div class="workspace-customize-group" data-customize-group-wrap="attention" hidden>
+                        <h4>@L["Attention & approval queues"]</h4>
+                        <div class="workspace-customize-list" data-customize-list="attention"></div>
+                    </div>
+                    <div class="workspace-customize-group" data-customize-group-wrap="panel" hidden>
+                        <h4>@L["Dashboard panels & charts"]</h4>
+                        <div class="workspace-customize-list" data-customize-list="panel"></div>
+                    </div>
+                </div>
+            </section>
+        }
         @if (Model.AttentionPanels.Count > 0)
         {
-            <div class="workspace-panels">
+            <div class="workspace-panels" data-workspace-attention="true" data-workspace-group data-widget-container="attention">
                 @foreach (var panel in Model.AttentionPanels)
                 {
-                    @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug })
+                    @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "attention" })
                 }
             </div>
         }
         @if (Model.Actions.Count > 0)
         {
-            <nav class="workspace-actions" aria-label="@L["Quick actions"]">
+            <nav class="workspace-actions" aria-label="@L["Quick actions"]" data-workspace-group>
                 @foreach (var action in Model.Actions)
                 {
                     <a class="dashboard-button @(action.Module == "my-leave" ? "company-primary-button" : "company-cancel-button")"
+                       data-workspace-section="@action.Section"
                        asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@action.Module">
                         @await Html.PartialAsync("_DirectoryIcon", action.Icon) @L[action.Title]
                     </a>
@@ -163,10 +242,16 @@
         }
         @if (Model.Metrics.Count > 0)
         {
-            <div class="workspace-metrics" aria-label="@L["Workspace summary"]">
+            <div class="workspace-metrics" aria-label="@L["Workspace summary"]" data-workspace-group data-widget-container="metric">
                 @foreach (var item in Model.Metrics)
                 {
-                    <article class="workspace-stat" data-tone="@item.Status.ToLowerInvariant()">
+                    <article class="workspace-stat"
+                             data-tone="@item.Status.ToLowerInvariant()"
+                             data-workspace-section="@item.Section"
+                             data-widget-id="@HrmsLogin.Pages.Dashboard.RoleModel.WidgetKey("metric", item.Title)"
+                             data-widget-kind="metric"
+                             data-widget-label="@L[item.Title]"
+                             data-widget-section-label="@L[HrmsLogin.Pages.Dashboard.RoleModel.SectionLabel(item.Section)]">
                         <a class="workspace-stat-link" asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@item.Module">
                             <span class="workspace-stat-top"><span class="workspace-icon">@await Html.PartialAsync("_DirectoryIcon", item.Icon)</span>
                                 @if (item.Status.Length > 0) { <span class="workspace-pill" data-status="@item.Status.ToLowerInvariant()">@L[item.Status]</span> }
@@ -187,12 +272,19 @@
                 }
             </div>
         }
-        <div class="workspace-panels">
+        <div class="workspace-panels" data-workspace-group data-widget-container="panel">
             @foreach (var panel in Model.Panels.Concat(Model.MorePanels))
             {
-                @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug })
+                @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "panel" })
             }
         </div>
+        @if (hasCustomizableWidgets)
+        {
+            <div class="workspace-empty workspace-empty-custom" data-workspace-all-hidden hidden>
+                <span>@L["All widgets in this view are hidden."]</span>
+                <button type="button" class="dashboard-button company-cancel-button" data-workspace-customize-reset>@L["Reset default"]</button>
+            </div>
+        }
         @if (Model.Metrics.Count == 0 && Model.AttentionPanels.Count == 0 && Model.Panels.Count == 0 && Model.MorePanels.Count == 0)
         {
             <p class="workspace-empty">@L["Open an available module from the sidebar."]</p>
