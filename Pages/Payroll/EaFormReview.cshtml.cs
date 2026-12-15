@@ -50,6 +50,11 @@ namespace HrmsLogin.Pages.Payroll
         [TempData]
         public string? ErrorMessage { get; set; }
 
+        [BindProperty(SupportsGet = true, Name = "tab")]
+        public string? Tab { get; set; }
+        public string ActiveTab =>
+            string.Equals(Tab, "history", StringComparison.OrdinalIgnoreCase) ? "history" : "form";
+
         public EaStatement Statement { get; private set; } = null!;
         public IReadOnlyList<EaIssue> Issues { get; private set; } = Array.Empty<EaIssue>();
         public Dictionary<string, string> Current { get; private set; } = new();
@@ -66,7 +71,8 @@ namespace HrmsLogin.Pages.Payroll
         public bool HasErrors => Issues.Any(i => i.Severity == EaIssue.Error);
         public int WarningCount => Issues.Count(i => i.Severity == EaIssue.Warning);
 
-        public IEnumerable<EaIssue> IssuesFor(string key) => Issues.Where(i => i.FieldKey == key && i.Severity != EaIssue.Info);
+        public IEnumerable<EaIssue> IssuesFor(string key) =>
+            Issues.Where(i => i.FieldKey == key && i.Severity != EaIssue.Info);
 
         public string DisplayValue(EaFieldDef def, string value) =>
             def.Sensitive && !Rights.CanViewSensitive ? EaStatementService.Mask(value) : value;
@@ -117,7 +123,13 @@ namespace HrmsLogin.Pages.Payroll
                     return await RedisplayAsync(saved);
             }
 
-            var result = await _service.ConfirmAsync(CompanyId, Id, UserName, AcknowledgeWarnings, HttpContext.RequestAborted);
+            var result = await _service.ConfirmAsync(
+                CompanyId,
+                Id,
+                UserName,
+                AcknowledgeWarnings,
+                HttpContext.RequestAborted
+            );
             if (!result.Ok)
                 return await RedisplayAsync(result);
             StatusMessage = result.Message;
@@ -128,7 +140,14 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!Rights.CanEdit)
                 return Forbid();
-            var result = await _service.RevertFieldAsync(CompanyId, Id, revertKey, UserName, Rights.CanViewSensitive, HttpContext.RequestAborted);
+            var result = await _service.RevertFieldAsync(
+                CompanyId,
+                Id,
+                revertKey,
+                UserName,
+                Rights.CanViewSensitive,
+                HttpContext.RequestAborted
+            );
             if (result.Ok)
                 StatusMessage = result.Message;
             else
@@ -140,7 +159,13 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!Rights.CanApprove)
                 return Forbid();
-            var result = await _service.ReopenAsync(CompanyId, Id, Reason, UserName, HttpContext.RequestAborted);
+            var result = await _service.ReopenAsync(
+                CompanyId,
+                Id,
+                Reason,
+                UserName,
+                HttpContext.RequestAborted
+            );
             if (result.Ok)
                 StatusMessage = result.Message;
             else
@@ -152,7 +177,12 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!Rights.CanApprove)
                 return Forbid();
-            var result = await _service.IssueAsync(CompanyId, Id, UserName, HttpContext.RequestAborted);
+            var result = await _service.IssueAsync(
+                CompanyId,
+                Id,
+                UserName,
+                HttpContext.RequestAborted
+            );
             if (result.Ok)
                 StatusMessage = result.Message;
             else
@@ -164,7 +194,13 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!Rights.CanApprove)
                 return Forbid();
-            var (result, newId) = await _service.ReviseAsync(CompanyId, Id, Reason, UserName, HttpContext.RequestAborted);
+            var (result, newId) = await _service.ReviseAsync(
+                CompanyId,
+                Id,
+                Reason,
+                UserName,
+                HttpContext.RequestAborted
+            );
             if (!result.Ok || newId is null)
             {
                 ErrorMessage = result.Message;
@@ -178,13 +214,17 @@ namespace HrmsLogin.Pages.Payroll
         /// <summary>PDF of the form. Drafts are watermarked. Needs export (or edit) permission.</summary>
         public async Task<IActionResult> OnGetPdfAsync()
         {
-            if (!Rights.CanViewSensitive || !(Rights.CanExport || Rights.CanEdit || Rights.CanApprove))
+            if (
+                !Rights.CanViewSensitive
+                || !(Rights.CanExport || Rights.CanEdit || Rights.CanApprove)
+            )
                 return Forbid();
             var s = await _service.GetAsync(CompanyId, Id, HttpContext.RequestAborted);
             if (s is null)
                 return NotFound();
             var bytes = _service.RenderPdf(s);
-            var name = $"EA-{s.TaxYear}-{SafeFileName(s.StaffNo ?? s.EmployeeId.ToString())}{(s.Status == EaStatementStatus.Draft ? "-DRAFT" : "")}.pdf";
+            var name =
+                $"EA-{s.TaxYear}-{SafeFileName(s.StaffNo ?? s.EmployeeId.ToString())}{(s.Status == EaStatementStatus.Draft ? "-DRAFT" : "")}.pdf";
             return File(bytes, "application/pdf", name);
         }
 
@@ -197,7 +237,15 @@ namespace HrmsLogin.Pages.Payroll
             new string(value.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
 
         private Task<EaActionResult> SaveValuesAsync() =>
-            _service.UpdateAsync(CompanyId, Id, Values, Reason, UserName, Rights.CanViewSensitive && Rights.CanEdit, HttpContext.RequestAborted);
+            _service.UpdateAsync(
+                CompanyId,
+                Id,
+                Values,
+                Reason,
+                UserName,
+                Rights.CanViewSensitive && Rights.CanEdit,
+                HttpContext.RequestAborted
+            );
 
         private async Task<IActionResult> RedisplayAsync(EaActionResult result)
         {
@@ -207,7 +255,10 @@ namespace HrmsLogin.Pages.Payroll
             PostErrors = result.Errors?.ToList() ?? new List<string>();
             // Keep what the approver typed so nothing is lost on a validation error.
             foreach (var (key, value) in Values)
-                if (EaFieldCatalog.ByKey.ContainsKey(key) && !(EaFieldCatalog.ByKey[key].Sensitive && !Rights.CanViewSensitive))
+                if (
+                    EaFieldCatalog.ByKey.ContainsKey(key)
+                    && !(EaFieldCatalog.ByKey[key].Sensitive && !Rights.CanViewSensitive)
+                )
                     Current[key] = value ?? "";
             return Page();
         }
@@ -231,8 +282,7 @@ namespace HrmsLogin.Pages.Payroll
                 PrevId = all[index - 1].Id;
             if (index >= 0 && index < all.Count - 1)
                 NextId = all[index + 1].Id;
-            NextReviewId = all
-                .Skip(Math.Max(index, 0) + 1)
+            NextReviewId = all.Skip(Math.Max(index, 0) + 1)
                 .Concat(all.Take(Math.Max(index, 0)))
                 .Where(x => x.Status == EaStatementStatus.Draft && x.Id != s.Id)
                 .Select(x => (long?)x.Id)

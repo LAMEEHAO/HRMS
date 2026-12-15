@@ -7,6 +7,15 @@
     static string Get(Dictionary<string, string> d, string key) =>
         d.TryGetValue(key, out var v) ? v : "";
 
+    static string StatusClass(string? status) => status switch
+    {
+        "Draft" => "pending",
+        "Confirmed" => "info",
+        "Issued" => "approved",
+        "Superseded" => "cancelled",
+        _ => "default",
+    };
+
     static readonly HashSet<string> LongText = new()
     {
         "B1cDetails", "B2Type", "B3Details", "B4Address", "EmployerAddress"
@@ -14,6 +23,8 @@
 }
 
 @{
+    var onHistory = Model.ActiveTab == "history";
+
     Layout = "_DashboardLayout";
 
     var s = Model.Statement;
@@ -25,36 +36,25 @@
     var errorCount = Model.Issues.Count(i => i.Severity == EaIssue.Error);
     var warnCount = Model.WarningCount;
     var b1 = s.B1aSalary + s.B1bBonus + s.B1cAllowances;
+    var summaryClass = errorCount > 0 ? "rejected" : warnCount > 0 ? "pending" : "approved";
 }
 
-@await Html.PartialAsync("_EaStyles")
+<div class="dashboard-enter company-page setup-page module-page ea-page">
 
-<div class="dashboard-enter company-page module-page ea-page">
-
-    @await Html.PartialAsync(
-        "_ModuleBreadcrumb",
-        (L["Payroll"].Value, "EA Form")
-    )
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, "EA Form"))
 
     <!-- Page heading -->
     <header class="page-heading company-page-heading">
         <div>
             <span class="page-kicker">
-                <a asp-page="EaForms" asp-route-year="@s.TaxYear">
-                    ← EA Forms @s.TaxYear
-                </a>
+                <a asp-page="EaForms" asp-route-year="@s.TaxYear" class="module-link">← EA Forms @s.TaxYear</a>
             </span>
 
-            <h1>
-                @s.EmployeeName
-                <span class="ea-badge @s.Status.ToLowerInvariant()">
-                    @s.Status
-                </span>
-            </h1>
+            <h1>@s.EmployeeName</h1>
 
-            <p class="module-muted">
-                @s.SerialNo
-                @(s.Version > 1 ? $" · version {s.Version}" : "")
+            <p>
+                <span class="company-status @StatusClass(s.Status)"><i></i>@s.Status</span>
+                @s.SerialNo@(s.Version > 1 ? $" · version {s.Version}" : "")
                 · Staff no. @(string.IsNullOrWhiteSpace(s.StaffNo) ? "-" : s.StaffNo)
                 · Total income RM @s.TotalIncome.ToString("N2")
             </p>
@@ -63,41 +63,30 @@
         <div class="company-heading-actions">
             @if (Model.PrevId is { } prev)
             {
-                <a class="dashboard-button company-cancel-button"
-                   asp-page="EaFormReview"
-                   asp-route-id="@prev">
-                    ← Previous
+                <a class="dashboard-button company-cancel-button" asp-page="EaFormReview" asp-route-id="@prev">←
+                    Previous
                 </a>
             }
 
             @if (Model.NextId is { } next)
             {
-                <a class="dashboard-button company-cancel-button"
-                   asp-page="EaFormReview"
-                   asp-route-id="@next">
-                    Next →
-                </a>
+                <a class="dashboard-button company-cancel-button" asp-page="EaFormReview" asp-route-id="@next">Next →</a>
             }
 
             @if (Model.NextReviewId is { } nextReview)
             {
-                <a class="dashboard-button company-cancel-button"
-                   asp-page="EaFormReview"
-                   asp-route-id="@nextReview">
-                    Next draft to review →
+                <a class="dashboard-button company-cancel-button" asp-page="EaFormReview" asp-route-id="@nextReview">Next
+                    draft to review →
                 </a>
             }
 
-            @if (Model.Rights.CanViewSensitive && (Model.Rights.CanExport || Model.Rights.CanEdit || Model.Rights.CanApprove))
+            @if (Model.Rights.CanViewSensitive && (Model.Rights.CanExport || Model.Rights.CanEdit ||
+            Model.Rights.CanApprove))
             {
-            <a class="dashboard-button company-primary-button"
-               asp-page="EaFormReview"
-               asp-page-handler="Pdf"
-               asp-route-id="@s.Id">
-                @(s.Status == EaStatementStatus.Draft
-                    ? "Preview PDF (draft)"
-                    : "Download PDF")
-            </a>
+                <a class="dashboard-button company-primary-button" asp-page="EaFormReview" asp-page-handler="Pdf"
+                   asp-route-id="@s.Id">
+                    @(s.Status == EaStatementStatus.Draft ? "Preview PDF (draft)" : "Download PDF")
+                </a>
             }
         </div>
     </header>
@@ -105,468 +94,477 @@
     <!-- Status messages -->
     @if (!string.IsNullOrEmpty(Model.StatusMessage))
     {
-        <div class="company-alert success" role="status">
-            @Model.StatusMessage
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@Model.StatusMessage</p>
         </div>
     }
 
     @if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
         <div class="company-alert error" role="alert">
-            @Model.ErrorMessage
-
-            @if (Model.PostErrors.Count > 0)
-            {
-                <ul>
-                    @foreach (var e in Model.PostErrors)
-                    {
-                        <li>@e</li>
-                    }
-                </ul>
-            }
+            <span>!</span>
+            <div>
+                <p>@Model.ErrorMessage</p>
+                @if (Model.PostErrors.Count > 0)
+                {
+                    <ul class="module-alert-list">
+                        @foreach (var e in Model.PostErrors)
+                        {
+                            <li>@e</li>
+                        }
+                    </ul>
+                }
+            </div>
         </div>
     }
 
     @if (s.SourceChanged)
     {
-        <div class="company-alert warning" role="alert">
-            Payroll data changed after this form was confirmed.
-            It cannot be issued until it is reopened and refreshed from payroll.
+        <div class="company-support-note">
+            <span aria-hidden="true">!</span>
+            <p>
+                <strong>Payroll data changed after this form was confirmed.</strong>
+                It cannot be issued until it is reopened and refreshed from payroll.
+            </p>
         </div>
     }
 
     @if (s.Status == EaStatementStatus.Superseded)
     {
-        <div class="company-alert" role="status">
-            This version was replaced by a newer one and is kept for the record only.
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p>This version was replaced by a newer one and is kept for the record only.</p>
         </div>
     }
 
-    <!-- Validation summary -->
-    <section class="content-card company-list-card">
-        <div class="company-card-header">
-            <div>
-                <h2>Form validation</h2>
-                <p class="module-muted">
-                    Review the errors and warnings before confirming this EA form.
-                </p>
-            </div>
-
-            <span class="ea-badge @(errorCount > 0 ? "err" : warnCount > 0 ? "warn" : "ok")">
-                @errorCount error(s) · @warnCount warning(s)
-            </span>
-        </div>
-
-        <div class="module-panel-body">
-            <strong>
-                @if (errorCount == 0 && warnCount == 0)
-                {
-                    <text>No errors or warnings. The form looks complete.</text>
-                }
-                else
-                {
-                    <text>@errorCount error(s), @warnCount warning(s) to look at.</text>
-                }
-            </strong>
-
-            @if (Model.Issues.Count > 0)
-            {
-                <ul class="mt-2 mb-0">
-                    @foreach (var issue in Model.Issues.OrderBy(
-                        i => i.Severity == EaIssue.Error ? 0 :
-                             i.Severity == EaIssue.Warning ? 1 : 2))
-                    {
-                        <li>
-                            <strong>@issue.Severity:</strong>
-
-                            @if (issue.FieldKey is not null &&
-                                 EaFieldCatalog.ByKey.ContainsKey(issue.FieldKey))
-                            {
-                                <a href="#f-@issue.FieldKey">
-                                    @issue.Message
-                                </a>
-                            }
-                            else
-                            {
-                                @issue.Message
-                            }
-                        </li>
-                    }
-                </ul>
-            }
-        </div>
-    </section>
-
-    <!-- Payroll reconciliation -->
-    <section class="content-card company-list-card">
-        <div class="company-card-header">
-            <div>
-                <h2>Payroll reconciliation</h2>
-                <p class="module-muted">
-                    Compare the EA form figures against the approved payroll records.
-                </p>
-            </div>
-        </div>
-
-        <div class="company-table-wrap">
-            <table class="company-table">
-                <tbody>
-                    <tr>
-                        <td>Approved payroll months paid in @s.TaxYear</td>
-                        <td class="num">@s.PayrollMonths</td>
-                    </tr>
-                    <tr>
-                        <td>B1(a) + (b) + (c) on this form</td>
-                        <td class="num">RM @b1.ToString("N2")</td>
-                    </tr>
-                    <tr>
-                        <td>Payroll taxable pay for the year</td>
-                        <td class="num">RM @s.RefTaxablePay.ToString("N2")</td>
-                    </tr>
-                    <tr>
-                        <td>D1 monthly tax deductions on this form</td>
-                        <td class="num">RM @s.D1Mtd.ToString("N2")</td>
-                    </tr>
-                    <tr>
-                        <td>PCB ledger total for the same runs</td>
-                        <td class="num">RM @s.RefPcbHistory.ToString("N2")</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    <!-- EA form fields -->
-    <form method="post" asp-route-id="@s.Id">
-        <input type="hidden" name="Id" value="@s.Id" />
-
-        @foreach (var (code, title) in EaFieldCatalog.Sections)
-        {
-            <fieldset class="ea-section module-panel" disabled="@(!editable)">
-                <legend>@title</legend>
-
-                <div class="module-panel-body">
-                    @foreach (var def in EaFieldCatalog.All.Where(f => f.Section == code))
-                    {
-                        var key = def.Key;
-                        var current = Get(Model.Current, key);
-                        var hasAuto = Model.Auto.TryGetValue(key, out var autoValue);
-                        var isEdited = Model.Edited.Contains(key);
-                        var fieldIssues = Model.IssuesFor(key).ToList();
-
-                        var hasError = fieldIssues.Any(i => i.Severity == EaIssue.Error);
-                        var hasWarning = fieldIssues.Any(i => i.Severity == EaIssue.Warning);
-                        var masked = def.Sensitive && !Model.Rights.CanViewSensitive;
-
-                        var cssClass =
-                            "ea-field module-field" +
-                            (hasError ? " has-error" :
-                             hasWarning ? " has-warning" : "") +
-                            (isEdited ? " edited" : "");
-
-                        <div class="@cssClass" id="f-@key">
-                            <label for="v-@key" class="form-label">
-                                @def.Label
-                            </label>
-
-                            <div>
-                                @if (masked)
-                                {
-                                    <span class="ea-readonly">
-                                        @(string.IsNullOrEmpty(current)
-                                            ? "-"
-                                            : Model.DisplayValue(def, current))
-                                    </span>
-
-                                    <div class="ea-sys module-muted">
-                                        Identity numbers are hidden.
-                                        You need sensitive-data access to view or change them.
-                                    </div>
-                                }
-                                else if (editable && LongText.Contains(key))
-                                {
-                                    <textarea id="v-@key"
-                                              name="Values[@key]"
-                                              rows="2"
-                                              maxlength="@def.MaxLength"
-                                              class="form-control">@current</textarea>
-                                }
-                                else if (editable)
-                                {
-                                    var inputType =
-                                        def.Kind == EaFieldKind.Date ? "date" :
-                                        def.Kind == EaFieldKind.Int ? "number" : "text";
-
-                                    <input id="v-@key"
-                                           name="Values[@key]"
-                                           type="@inputType"
-                                           value="@current"
-                                           maxlength="@def.MaxLength"
-                                           inputmode="@(def.Kind == EaFieldKind.Amount ? "decimal" : null)"
-                                           min="@(def.Kind == EaFieldKind.Int ? "0" : null)"
-                                           max="@(def.Kind == EaFieldKind.Int ? "30" : null)"
-                                           class="form-control @(def.Kind == EaFieldKind.Amount ? "num" : "")" />
-                                }
-                                else
-                                {
-                                    <span class="ea-readonly">
-                                        @(string.IsNullOrEmpty(current) ? "-" : current)
-                                    </span>
-                                }
-
-                                @foreach (var issue in fieldIssues)
-                                {
-                                    <div class="ea-issue-msg">
-                                        @(issue.Severity == EaIssue.Error ? "⛔" : "⚠")
-                                        @issue.Message
-                                    </div>
-                                }
-                            </div>
-
-                            <div class="ea-sys module-muted">
-                                @if (hasAuto && !masked)
-                                {
-                                    <span>
-                                        System value:
-                                        <strong>
-                                            @(string.IsNullOrEmpty(autoValue)
-                                                ? "(blank)"
-                                                : autoValue)
-                                        </strong>
-                                    </span>
-
-                                    @if (isEdited)
-                                    {
-                                        <br />
-                                        <span class="ea-badge edit">Edited by hand</span>
-
-                                        @if (editable)
-                                        {
-                                            <button type="submit"
-                                                    name="revertKey"
-                                                    value="@key"
-                                                    asp-page-handler="Revert"
-                                                    asp-route-id="@s.Id"
-                                                    class="ms-mini-button sm"
-                                                    formnovalidate>
-                                                Use system value
-                                            </button>
-                                        }
-                                    }
-                                }
-                            </div>
-                        </div>
-                    }
-                </div>
-            </fieldset>
-        }
-
-        <!-- Form actions -->
-        <div class="ea-sticky module-actions">
-            @if (editable)
-            {
-                <div class="company-editor module-panel">
-                    <div class="module-panel-body">
-                        <div class="module-field">
-                            <label class="form-label">
-                                Reason for any change
-                                <span class="module-muted">
-                                    (required when you edit a box)
-                                </span>
-                            </label>
-
-                            <input type="text"
-                                   name="Reason"
-                                   value="@Model.Reason"
-                                   maxlength="500"
-                                   class="form-control"
-                                   placeholder="e.g. Employee provided TIN by email; gratuity paid in March" />
-                        </div>
-
-                        <div class="module-actions">
-                            <button type="submit"
-                                    asp-page-handler="Save"
-                                    class="dashboard-button company-primary-button">
-                                Save changes
-                            </button>
-                        </div>
+    <nav class="module-tabs page-tabs" aria-label="EA form sections">
+        <a class="@(!onHistory ? "active" : "")" asp-page="EaFormReview" asp-route-id="@s.Id" asp-route-tab="form">
+            EA form
+        </a>
+        <a class="@(onHistory ? "active" : "")" asp-page="EaFormReview" asp-route-id="@s.Id" asp-route-tab="history">
+            History <small>(@Model.Audits.Count)</small>
+        </a>
+    </nav>
+    @if (!onHistory)
+    {
+        <div class="module-main">
+            <!-- Validation summary -->
+            <section class="content-cards company-list-card">
+                <header class="company-card-header">
+                    <div>
+                        <span>Checks</span>
+                        <h2>Form validation</h2>
                     </div>
+                    <small>
+                        <span class="company-status @summaryClass">
+                            <i></i>@errorCount error(s) · @warnCount
+                            warning(s)
+                        </span>
+                    </small>
+                </header>
+
+                <div class="module-card-body">
+                    <p class="module-note">Review the errors and warnings before confirming this EA form.</p>
+
+                    <strong>
+                        @if (errorCount == 0 && warnCount == 0)
+                        {
+                            <text>No errors or warnings. The form looks complete.</text>
+                        }
+                        else
+                        {
+                            <text>@errorCount error(s), @warnCount warning(s) to look at.</text>
+                        }
+                    </strong>
+
+                    @if (Model.Issues.Count > 0)
+                    {
+                        <ul class="module-alert-list">
+                            @foreach (var issue in Model.Issues.OrderBy(
+                                i => i.Severity == EaIssue.Error ? 0 :
+                                     i.Severity == EaIssue.Warning ? 1 : 2))
+                            {
+                                <li>
+                                    <strong>@issue.Severity:</strong>
+
+                                    @if (issue.FieldKey is not null && EaFieldCatalog.ByKey.ContainsKey(issue.FieldKey))
+                                    {
+                                        <a href="#f-@issue.FieldKey" class="module-link">@issue.Message</a>
+                                    }
+                                    else
+                                    {
+                                        @issue.Message
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
                 </div>
+            </section>
 
-                @if (Model.Rights.CanApprove)
+            <!-- Payroll reconciliation -->
+            <section class="content-cards company-list-card">
+                <header class="company-card-header">
+                    <div>
+                        <span>Reconciliation</span>
+                        <h2>Payroll reconciliation</h2>
+                    </div>
+                    <small>Compare the EA form figures against the approved payroll records.</small>
+                </header>
+
+                <div class="company-table-wrap">
+                    <table class="company-table compact">
+                        <tbody>
+                            <tr>
+                                <td>Approved payroll months paid in @s.TaxYear</td>
+                                <td class="num">@s.PayrollMonths</td>
+                            </tr>
+                            <tr>
+                                <td>B1(a) + (b) + (c) on this form</td>
+                                <td class="num">RM @b1.ToString("N2")</td>
+                            </tr>
+                            <tr>
+                                <td>Payroll taxable pay for the year</td>
+                                <td class="num">RM @s.RefTaxablePay.ToString("N2")</td>
+                            </tr>
+                            <tr>
+                                <td>D1 monthly tax deductions on this form</td>
+                                <td class="num">RM @s.D1Mtd.ToString("N2")</td>
+                            </tr>
+                            <tr>
+                                <td>PCB ledger total for the same runs</td>
+                                <td class="num">RM @s.RefPcbHistory.ToString("N2")</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- EA form fields -->
+            <form method="post" asp-route-id="@s.Id" class="company-form">
+                <input type="hidden" name="Id" value="@s.Id" />
+
+                @foreach (var (code, title) in EaFieldCatalog.Sections)
                 {
-                    <div class="company-editor module-panel">
-                        <div class="module-panel-body">
-                            @if (errorCount > 0)
-                            {
-                                <span class="ea-badge err">
-                                    Fix @errorCount error(s) before confirming
-                                </span>
-                            }
+                    <section class="content-cards company-list-card">
+                        <header class="company-card-header">
+                            <div>
+                                <span>EA form</span>
+                                <h2>@title</h2>
+                            </div>
+                        </header>
 
-                            @if (warnCount > 0)
-                            {
-                                <label class="module-field">
-                                    <span>
-                                        <input type="checkbox"
-                                               name="AcknowledgeWarnings"
-                                               value="true"
-                                               checked="@Model.AcknowledgeWarnings" />
-                                        I have reviewed the @warnCount warning(s)
-                                    </span>
+                        <fieldset disabled="@(!editable)" style="border:0;margin:0;padding:0;min-width:0;">
+                            <div class="module-card-body">
+                                <div class="company-form-grid">
+                                    @foreach (var def in EaFieldCatalog.All.Where(f => f.Section == code))
+                                    {
+                                        var key = def.Key;
+                                        var current = Get(Model.Current, key);
+                                        var hasAuto = Model.Auto.TryGetValue(key, out var autoValue);
+                                        var isEdited = Model.Edited.Contains(key);
+                                        var fieldIssues = Model.IssuesFor(key).ToList();
+
+                                        var hasError = fieldIssues.Any(i => i.Severity == EaIssue.Error);
+                                        var hasWarning = fieldIssues.Any(i => i.Severity == EaIssue.Warning);
+                                        var masked = def.Sensitive && !Model.Rights.CanViewSensitive;
+                                        var wide = LongText.Contains(key) ? " span-two" : "";
+
+                                        <div class="module-field@(wide) @(hasError || hasWarning ? "is-flagged" : "")" id="f-@key">
+                                            <label for="v-@key">
+                                                @def.Label
+                                                @if (isEdited)
+                                                {
+                                                    <span class="module-flag-note"> · edited by hand</span>
+                                                }
+                                            </label>
+
+                                            @if (masked)
+                                            {
+                                                <strong>
+                                                    @(string.IsNullOrEmpty(current) ? "-" : Model.DisplayValue(def, current))
+                                                </strong>
+                                                <small class="module-muted">
+                                                    Identity numbers are hidden. You need sensitive-data access to view or change them.
+                                                </small>
+                                            }
+                                            else if (editable && LongText.Contains(key))
+                                            {
+                                                <textarea id="v-@key" name="Values[@key]" rows="2"
+                                                          maxlength="@def.MaxLength">@current</textarea>
+                                            }
+                                            else if (editable)
+                                            {
+                                                var inputType =
+                                                    def.Kind == EaFieldKind.Date ? "date" :
+                                                    def.Kind == EaFieldKind.Int ? "number" : "text";
+
+                                                <input id="v-@key" name="Values[@key]" type="@inputType" value="@current"
+                                                       maxlength="@def.MaxLength"
+                                                       inputmode="@(def.Kind == EaFieldKind.Amount ? "decimal" : null)"
+                                                       min="@(def.Kind == EaFieldKind.Int ? "0" : null)"
+                                                       max="@(def.Kind == EaFieldKind.Int ? "30" : null)" />
+                                            }
+                                            else
+                                            {
+                                                <strong>@(string.IsNullOrEmpty(current) ? "-" : current)</strong>
+                                            }
+
+                                            @foreach (var issue in fieldIssues)
+                                            {
+                                                <small class="module-flag-note">
+                                                    @(issue.Severity == EaIssue.Error ? "⛔" : "⚠") @issue.Message
+                                                </small>
+                                            }
+
+                                            @if (hasAuto && !masked)
+                                            {
+                                                <small class="module-muted">
+                                                    System value:
+                                                    <strong>@(string.IsNullOrEmpty(autoValue) ? "(blank)" : autoValue)</strong>
+                                                </small>
+
+                                                @if (isEdited && editable)
+                                                {
+                                                    <button type="submit" name="revertKey" value="@key" asp-page-handler="Revert"
+                                                            asp-route-id="@s.Id" class="ms-mini-button sm" formnovalidate>
+                                                        Use system value
+                                                    </button>
+                                                }
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </fieldset>
+                    </section>
+                }
+
+                <!-- Form actions -->
+                @if (editable)
+                {
+                    <section class="content-cards company-list-card">
+                        <header class="company-card-header">
+                            <div><span>Actions</span>
+                                <h2>Save changes</h2>
+                            </div>
+                        </header>
+                        <div class="module-card-body">
+                            <div class="module-field">
+                                <label>
+                                    Reason for any change
+                                    <span class="module-muted">(required when you edit a box)</span>
                                 </label>
-                            }
-
-                            <div class="module-actions">
-                                <button type="submit"
-                                        asp-page-handler="Confirm"
-                                        class="dashboard-button company-primary-button">
-                                    Save and confirm form
+                                <input type="text" name="Reason" value="@Model.Reason" maxlength="500"
+                                       placeholder="e.g. Employee provided TIN by email; gratuity paid in March" />
+                            </div>
+                            <div class="module-actions end">
+                                <button type="submit" asp-page-handler="Save" class="dashboard-button company-primary-button">
+                                    Save changes
                                 </button>
                             </div>
                         </div>
-                    </div>
-                }
-                else
-                {
-                    <p class="module-note">
-                        You can correct boxes and save. An approver must confirm the form.
-                    </p>
-                }
-            }
-            else if (s.Status == EaStatementStatus.Confirmed && Model.Rights.CanApprove)
-            {
-                <div class="company-editor module-panel">
-                    <div class="module-panel-body">
-                        <p class="module-muted">
-                            Confirmed by @s.VerifiedBy on
-                            @(s.VerifiedAt?.ToString("d MMM yyyy HH:mm")).
-                        </p>
+                    </section>
 
-                        <div class="module-field">
-                            <label class="form-label">
-                                Reason for reopening
-                            </label>
-
-                            <input type="text"
-                                   name="Reason"
-                                   maxlength="500"
-                                   class="form-control"
-                                   placeholder="Reason for reopening (required)" />
-                        </div>
-
-                        <div class="module-actions">
-                            <button type="submit"
-                                    asp-page-handler="Reopen"
-                                    class="dashboard-button company-cancel-button">
-                                Reopen for editing
-                            </button>
-
-                            <button type="submit"
-                                    asp-page-handler="Issue"
-                                    class="dashboard-button company-primary-button"
-                                    disabled="@s.SourceChanged">
-                                Issue to employee
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            }
-            else if (s.Status == EaStatementStatus.Issued && Model.Rights.CanApprove)
-            {
-                <div class="company-editor module-panel">
-                    <div class="module-panel-body">
-                        <p class="module-muted">
-                            Issued @(s.IssuedAt?.ToString("d MMM yyyy HH:mm"))
-                            by @s.IssuedBy.
-                        </p>
-
-                        <div class="module-field">
-                            <label class="form-label">
-                                Reason for the correction
-                            </label>
-
-                            <input type="text"
-                                   name="Reason"
-                                   maxlength="500"
-                                   class="form-control"
-                                   placeholder="Reason for the correction (required)" />
-                        </div>
-
-                        <div class="module-actions">
-                            <button type="submit"
-                                    asp-page-handler="Revise"
-                                    class="dashboard-button company-cancel-button">
-                                Start corrected version
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            }
-        </div>
-    </form>
-
-    <!-- History -->
-    <section class="content-card company-list-card">
-        <div class="company-card-header">
-            <div>
-                <h2>History</h2>
-                <p class="module-muted">
-                    Record of changes and actions performed on this EA form.
-                </p>
-            </div>
-        </div>
-
-        @if (Model.Audits.Count == 0)
-        {
-            <div class="company-empty">
-                No history yet.
-            </div>
-        }
-        else
-        {
-            <div class="company-table-wrap">
-                <table class="company-table">
-                    <thead>
-                        <tr>
-                            <th>When</th>
-                            <th>Who</th>
-                            <th>Action</th>
-                            <th>Box</th>
-                            <th>Change</th>
-                            <th>Reason</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        @foreach (var a in Model.Audits)
-                        {
-                            <tr>
-                                <td>@a.ChangedAt.ToString("d MMM yyyy HH:mm")</td>
-                                <td>@a.ChangedBy</td>
-                                <td>@a.Action</td>
-                                <td>@a.FieldLabel</td>
-                                <td>
-                                    @if (a.FieldKey is not null)
-                                    {
-                                        <span>
-                                            @(string.IsNullOrEmpty(a.OldValue)
-                                                ? "(blank)"
-                                                : a.OldValue)
-                                            →
-                                            @(string.IsNullOrEmpty(a.NewValue)
-                                                ? "(blank)"
-                                                : a.NewValue)
+                    @if (Model.Rights.CanApprove)
+                    {
+                        <section class="content-cards company-list-card">
+                            <header class="company-card-header">
+                                <div><span>Actions</span>
+                                    <h2>Confirm</h2>
+                                </div>
+                                @if (errorCount > 0)
+                                {
+                                    <small>
+                                        <span class="company-status rejected">
+                                            <i></i>Fix @errorCount error(s) before
+                                            confirming
                                         </span>
-                                    }
-                                </td>
-                                <td>@a.Reason</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
+                                    </small>
+                                }
+                            </header>
+                            <div class="module-card-body">
+                                @if (warnCount > 0)
+                                {
+                                    <label class="module-check">
+                                        <input type="checkbox" name="AcknowledgeWarnings" value="true"
+                                               checked="@Model.AcknowledgeWarnings" />
+                                        <span>I have reviewed the @warnCount warning(s)</span>
+                                    </label>
+                                }
+                                <div class="module-actions end">
+                                    <button type="submit" asp-page-handler="Confirm"
+                                            class="dashboard-button company-primary-button">Save and confirm form</button>
+                                </div>
+                            </div>
+                        </section>
+                    }
+                    else
+                    {
+                        <p class="module-note">You can correct boxes and save. An approver must confirm the form.</p>
+                    }
+                }
+                else if (s.Status == EaStatementStatus.Confirmed && Model.Rights.CanApprove)
+                {
+                    <section class="content-cards company-list-card">
+                        <header class="company-card-header">
+                            <div><span>Actions</span>
+                                <h2>Confirmed</h2>
+                            </div>
+                            <small>Confirmed by @s.VerifiedBy on @(s.VerifiedAt?.ToString("d MMM yyyy HH:mm"))</small>
+                        </header>
+                        <div class="module-card-body">
+                            <div class="module-field">
+                                <label>Reason for reopening</label>
+                                <input type="text" name="Reason" maxlength="500"
+                                       placeholder="Reason for reopening (required)" />
+                            </div>
+                            <div class="module-actions end">
+                                <button type="submit" asp-page-handler="Reopen"
+                                        class="dashboard-button company-cancel-button">Reopen for editing</button>
+                                <button type="submit" asp-page-handler="Issue" class="dashboard-button company-primary-button"
+                                        disabled="@s.SourceChanged">Issue to employee</button>
+                            </div>
+                        </div>
+                    </section>
+                }
+                else if (s.Status == EaStatementStatus.Issued && Model.Rights.CanApprove)
+                {
+                    <section class="content-cards company-list-card">
+                        <header class="company-card-header">
+                            <div><span>Actions</span>
+                                <h2>Issued</h2>
+                            </div>
+                            <small>Issued @(s.IssuedAt?.ToString("d MMM yyyy HH:mm")) by @s.IssuedBy</small>
+                        </header>
+                        <div class="module-card-body">
+                            <div class="module-field">
+                                <label>Reason for the correction</label>
+                                <input type="text" name="Reason" maxlength="500"
+                                       placeholder="Reason for the correction (required)" />
+                            </div>
+                            <div class="module-actions end">
+                                <button type="submit" asp-page-handler="Revise" class="dashboard-button company-cancel-button">
+                                    Start corrected version
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                }
+                else if (s.Status == EaStatementStatus.Confirmed && Model.Rights.CanApprove)
+                {
+                    <section class="content-cards company-editor module-panel">
+                        <div class="module-panel-section">
+                            <h3>Confirmed</h3>
+                            <p class="module-muted">
+                                Confirmed by @s.VerifiedBy on @(s.VerifiedAt?.ToString("d MMM yyyy HH:mm")).
+                            </p>
 
+                            <div class="module-field">
+                                <label>Reason for reopening</label>
+                                <input type="text" name="Reason" maxlength="500"
+                                       placeholder="Reason for reopening (required)" />
+                            </div>
+
+                            <footer>
+                                <button type="submit" asp-page-handler="Reopen" class="dashboard-button company-cancel-button">
+                                    Reopen for editing
+                                </button>
+                                <button type="submit" asp-page-handler="Issue" class="dashboard-button company-primary-button"
+                                        disabled="@s.SourceChanged">
+                                    Issue to employee
+                                </button>
+                            </footer>
+                        </div>
+                    </section>
+                }
+                else if (s.Status == EaStatementStatus.Issued && Model.Rights.CanApprove)
+                {
+                    <section class="content-cards company-editor module-panel">
+                        <div class="module-panel-section">
+                            <h3>Issued</h3>
+                            <p class="module-muted">
+                                Issued @(s.IssuedAt?.ToString("d MMM yyyy HH:mm")) by @s.IssuedBy.
+                            </p>
+
+                            <div class="module-field">
+                                <label>Reason for the correction</label>
+                                <input type="text" name="Reason" maxlength="500"
+                                       placeholder="Reason for the correction (required)" />
+                            </div>
+
+                            <footer>
+                                <button type="submit" asp-page-handler="Revise" class="dashboard-button company-cancel-button">
+                                    Start corrected version
+                                </button>
+                            </footer>
+                        </div>
+                    </section>
+                }
+            </form>
+        </div>
+    }
+    else
+    {
+        <!-- History -->
+        <section class="content-cards company-list-card">
+            <header class="company-card-header">
+                <div>
+                    <span>Audit</span>
+                    <h2>History</h2>
+                </div>
+                <small>Record of changes and actions performed on this EA form.</small>
+            </header>
+
+            @if (Model.Audits.Count == 0)
+            {
+                <div class="company-empty">
+                    <span>▤</span>
+                    <strong>No history yet</strong>
+                </div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table compact">
+                        <thead>
+                            <tr>
+                                <th>When</th>
+                                <th>Who</th>
+                                <th>Action</th>
+                                <th>Box</th>
+                                <th>Change</th>
+                                <th>Reason</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var a in Model.Audits)
+                            {
+                                <tr>
+                                    <td class="nowrap">@a.ChangedAt.ToString("d MMM yyyy HH:mm")</td>
+                                    <td>@a.ChangedBy</td>
+                                    <td>@a.Action</td>
+                                    <td>@a.FieldLabel</td>
+                                    <td>
+                                        @if (a.FieldKey is not null)
+                                        {
+                                            <span>
+                                                <span class="module-muted">
+                                                    @(string.IsNullOrEmpty(a.OldValue) ? "(blank)" : a.OldValue)
+                                                </span>
+                                                →
+                                                <strong>@(string.IsNullOrEmpty(a.NewValue) ? "(blank)" : a.NewValue)</strong>
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>@a.Reason</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
 </div>
