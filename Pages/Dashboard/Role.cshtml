@@ -198,21 +198,63 @@
                         <p>@L["Show, hide, or reorder cards unlocked by your permissions. Saved automatically for this browser."]</p>
                     </div>
                     <div class="workspace-customize-actions">
-                        <button type="button" class="dashboard-button company-cancel-button" data-workspace-customize-reset>@L["Reset default"]</button>
+                        <button type="button" class="workspace-customize-reset-btn" data-workspace-customize-reset>@L["Reset default"]</button>
                         <button type="button" class="dashboard-button company-primary-button" data-workspace-customize-close>@L["Done"]</button>
                     </div>
                 </header>
-                <div class="workspace-customize-sections">
-                    <div class="workspace-customize-group" data-customize-group-wrap="metric" hidden>
-                        <h4>@L["KPI summary cards"]</h4>
-                        <div class="workspace-customize-list" data-customize-list="metric"></div>
+                @if (Model.Tabs.Count > 1)
+                {
+                    <div class="workspace-customize-filters" role="group" aria-label="@L["Filter by section"]" data-customize-filters>
+                        @foreach (var tab in Model.Tabs)
+                        {
+                            var filterKey = tab.Key == "overview" ? "all" : tab.Key;
+                            <button type="button"
+                                    class="workspace-customize-filter @(filterKey == "all" ? "is-active" : null)"
+                                    data-customize-filter="@filterKey"
+                                    aria-pressed="@(filterKey == "all" ? "true" : "false")">
+                                @L[filterKey == "all" ? "All" : tab.Label]
+                            </button>
+                        }
                     </div>
+                }
+                <div class="workspace-customize-sections">
                     <div class="workspace-customize-group" data-customize-group-wrap="attention" hidden>
-                        <h4>@L["Attention & approval queues"]</h4>
+                        <div class="workspace-customize-group-head">
+                            <div class="workspace-customize-group-title">
+                                <h4>@L["Attention & approval queues"]</h4>
+                                <span class="workspace-customize-group-count" data-customize-group-count="attention"></span>
+                            </div>
+                            <div class="workspace-customize-group-actions">
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="show" data-customize-kind="attention">@L["Show all"]</button>
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="hide" data-customize-kind="attention">@L["Hide all"]</button>
+                            </div>
+                        </div>
                         <div class="workspace-customize-list" data-customize-list="attention"></div>
                     </div>
+                    <div class="workspace-customize-group" data-customize-group-wrap="metric" hidden>
+                        <div class="workspace-customize-group-head">
+                            <div class="workspace-customize-group-title">
+                                <h4>@L["KPI summary cards"]</h4>
+                                <span class="workspace-customize-group-count" data-customize-group-count="metric"></span>
+                            </div>
+                            <div class="workspace-customize-group-actions">
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="show" data-customize-kind="metric">@L["Show all"]</button>
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="hide" data-customize-kind="metric">@L["Hide all"]</button>
+                            </div>
+                        </div>
+                        <div class="workspace-customize-list" data-customize-list="metric"></div>
+                    </div>
                     <div class="workspace-customize-group" data-customize-group-wrap="panel" hidden>
-                        <h4>@L["Dashboard panels & charts"]</h4>
+                        <div class="workspace-customize-group-head">
+                            <div class="workspace-customize-group-title">
+                                <h4>@L["Dashboard panels & charts"]</h4>
+                                <span class="workspace-customize-group-count" data-customize-group-count="panel"></span>
+                            </div>
+                            <div class="workspace-customize-group-actions">
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="show" data-customize-kind="panel">@L["Show all"]</button>
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="hide" data-customize-kind="panel">@L["Hide all"]</button>
+                            </div>
+                        </div>
                         <div class="workspace-customize-list" data-customize-list="panel"></div>
                     </div>
                 </div>
@@ -282,7 +324,7 @@
         {
             <div class="workspace-empty workspace-empty-custom" data-workspace-all-hidden hidden>
                 <span>@L["All widgets in this view are hidden."]</span>
-                <button type="button" class="dashboard-button company-cancel-button" data-workspace-customize-reset>@L["Reset default"]</button>
+                <button type="button" class="workspace-customize-reset-btn" data-workspace-customize-reset>@L["Reset default"]</button>
             </div>
         }
         @if (Model.Metrics.Count == 0 && Model.AttentionPanels.Count == 0 && Model.Panels.Count == 0 && Model.MorePanels.Count == 0)

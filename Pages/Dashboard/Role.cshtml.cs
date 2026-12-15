@@ -22,7 +22,8 @@ public sealed partial class RoleModel(
     ISystemParameterService? systemParameters = null,
     global::Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null,
     global::Microsoft.Extensions.Options.IOptions<global::HrmsLogin.Options.NavigationOptions>? navigationOptions = null,
-    FeedbackService? feedbackService = null) : PageModel
+    FeedbackService? feedbackService = null,
+    CompensationReviewService? compensationReviews = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public long UserId { get; private set; }

@@ -76,6 +76,18 @@ public sealed partial class RoleModel
         static string Number(int value) => value.ToString("N0");
         static string Date(DateOnly value) => value.ToString("d MMM yyyy");
         string Money(decimal value) => $"{CurrencyCode} {value:N2}";
+        static string StageLabel(string workflowState, DateTimeOffset? releasedAt) => workflowState switch
+        {
+            "GOAL_DRAFT" => "Goal setting",
+            "GOALS_PENDING" => "Goals pending approval",
+            "SELF_ASSESSMENT" => "Self-assessment",
+            "MANAGER_REVIEW" => "Manager review",
+            "HR_REVIEW" => "HR review",
+            "FINALIZED" => releasedAt.HasValue ? "Released" : "Finalized",
+            "RELEASED" => "Released",
+            "ACKNOWLEDGED" => "Acknowledged",
+            _ => workflowState
+        };
         var mine = employees.Where(e => e.Id == (me == null ? 0 : me.Id));
         var team = employees.Where(e => me != null && e.SuperiorId == me.Id && e.IsActive);
         var companyActive = EmployeeDirectoryFilters.ApplyView(employees, "current", today);
@@ -145,6 +157,24 @@ public sealed partial class RoleModel
                         db.Set<AssetExitClearance>().AsNoTracking()
                             .CountAsync(c => c.CompanyId == companyId && c.Status == "OPEN", ct));
                     rows.Add(new("Asset exit clearances", $"{clearanceCount} pending", clearanceCount > 0 ? "Pending" : "", AssetExitClearanceService.Slug, "shield-check", Section: "hr"));
+                }
+                if (Company(await Access("staff-scorecard")))
+                {
+                    var hrAppraisalCount = await CachedCompanyAsync("queue-hr-appraisals", () =>
+                        (from appraisal in db.Set<Appraisal>().AsNoTracking()
+                         join cycle in db.Set<AppraisalCycle>().AsNoTracking() on appraisal.AppraisalCycleId equals cycle.Id
+                         where cycle.CompanyId == companyId && cycle.DeletedAt == null && cycle.IsActive && cycle.WorkflowVersion == 2 &&
+                             appraisal.DeletedAt == null && appraisal.WorkflowVersion != 1 && appraisal.WorkflowState == "HR_REVIEW"
+                         select appraisal.Id).CountAsync(ct));
+                    rows.Add(new("HR appraisal reviews", $"{hrAppraisalCount} pending", hrAppraisalCount > 0 ? "Pending" : "", "staff-scorecard", "check", Section: "hr"));
+                }
+                if (await Access("compensation-reviews") is { CanViewSensitive: true } compCompany && Company(compCompany) &&
+                    compensationReviews is not null && await compensationReviews.ReadyAsync(ct))
+                {
+                    var compCount = await CachedCompanyAsync("queue-comp-reviews", () =>
+                        db.Set<CompensationReview>().AsNoTracking()
+                            .CountAsync(r => r.CompanyId == companyId && r.Status == "Submitted", ct));
+                    rows.Add(new("Compensation reviews", $"{compCount} pending", compCount > 0 ? "Pending" : "", "compensation-reviews", "briefcase", Section: "hr"));
                 }
                 return rows;
             }
@@ -247,7 +277,24 @@ public sealed partial class RoleModel
                         Section: "my-team")));
                 }
             }
-            return rows;
+            if (await Access("compensation-reviews") is { CanApprove: true, CanViewSensitive: true } compApprove && Company(compApprove) &&
+                compensationReviews is not null && await compensationReviews.ReadyAsync(ct))
+            {
+                var pendingComps = await (from review in db.Set<CompensationReview>().AsNoTracking()
+                                          join emp in employees on review.EmployeeId equals emp.Id
+                                          where review.CompanyId == companyId && review.Status == "Submitted" && review.CreatedBy != UserId
+                                          orderby review.EffectiveDate, review.Id
+                                          select new { emp.FullName, review.PayPeriod, review.EffectiveDate })
+                    .Take(5).ToListAsync(ct);
+                rows.AddRange(pendingComps.Select(c => new WorkspaceItem(
+                    c.FullName ?? "",
+                    $"Compensation · {c.PayPeriod} · {Date(c.EffectiveDate)}",
+                    "Pending",
+                    "compensation-reviews",
+                    "briefcase",
+                    Section: "my-team")));
+            }
+            return rows.OrderBy(r => r.Status == "Overdue" ? 0 : 1).ToList();
         }
 
         async Task<List<(DateOnly Due, WorkspaceItem Row)>> Appraisals(string module, IQueryable<Employee> scope, string section)
@@ -276,6 +323,8 @@ public sealed partial class RoleModel
                     queueModule = "courses-training";
                 if (queueModule is null && (await Access("assigned-peer-reviews") ?? await Access("assigned-360-reviews")) is not null)
                     queueModule = await Access("assigned-peer-reviews") is not null ? "assigned-peer-reviews" : "assigned-360-reviews";
+                if (queueModule is null && await Access("compensation-reviews") is { CanApprove: true, CanViewSensitive: true } compFallback && Company(compFallback))
+                    queueModule = "compensation-reviews";
             }
             if (queueModule is not null)
             {
@@ -377,8 +426,8 @@ public sealed partial class RoleModel
             if (await Access(AppraisalTaskService.PersonalSlug) is not null)
                 upcoming.AddRange((await Appraisals(AppraisalTaskService.PersonalSlug, mine, "my-space")).Select(x =>
                     (x.Due.ToDateTime(TimeOnly.MinValue), x.Row)));
-            var comingUp = upcoming.Where(x => x.Date >= day && x.Date <= horizon &&
-                    !System.Text.RegularExpressions.Regex.IsMatch(x.Row.Title.Trim(), @"^(test|placeholder|dummy)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            var comingUp = upcoming
+                .Where(x => x.Row.Status == "Overdue" || (x.Date >= day && x.Date <= horizon))
                 .OrderBy(x => x.Date).Take(5).Select(x => x.Row).ToArray();
             var upcomingModule = comingUp.FirstOrDefault()?.Module;
             if (upcomingModule is null)
@@ -452,6 +501,170 @@ public sealed partial class RoleModel
                     return new WorkspaceItem(a.Name, meta, dueSoonOrLate ? "Overdue" : "Assigned", "my-assets", "layers", Section: "my-space");
                 }).ToArray(), Section: "my-space"));
             }
+
+            var myScorecardAccess = await Access("my-scorecard") is not null;
+            var myAppraisalAccess = await Access("my-appraisal") is not null;
+            var selfAssessmentAccess = await Access("self-assessment") is not null;
+            var myTasksAccess = await Access(AppraisalTaskService.PersonalSlug) is not null;
+            var myPeerFeedbackAccess = await Access("assigned-peer-reviews") is not null;
+            var my360FeedbackAccess = await Access("assigned-360-reviews") is not null;
+            if (myScorecardAccess || myAppraisalAccess || selfAssessmentAccess || myTasksAccess || myPeerFeedbackAccess || my360FeedbackAccess)
+            {
+                var myAppraisals = await (from appraisal in db.Set<Appraisal>().AsNoTracking()
+                                          join cycle in db.Set<AppraisalCycle>().AsNoTracking() on appraisal.AppraisalCycleId equals cycle.Id
+                                          where cycle.CompanyId == companyId && cycle.DeletedAt == null && cycle.IsActive && cycle.WorkflowVersion == 2 &&
+                                              appraisal.EmployeeId == me.Id && appraisal.DeletedAt == null && appraisal.WorkflowVersion != 1 &&
+                                              appraisal.WorkflowState != "CANCELLED" && appraisal.WorkflowState != "HISTORICAL"
+                                          orderby cycle.WorkflowState == "OPEN" descending, cycle.PeriodStart descending, appraisal.Id descending
+                                          select new
+                                          {
+                                              appraisal.AppraisalCycleId,
+                                              cycle.CycleName,
+                                              appraisal.WorkflowState,
+                                              appraisal.ReleasedAt,
+                                              appraisal.AcknowledgedAt,
+                                              cycle.GoalsDue,
+                                              cycle.SelfDue,
+                                              cycle.ManagerDue,
+                                              cycle.FinalizationDue
+                                          })
+                    .Take(5).ToListAsync(ct);
+
+                var latestAppraisal = myAppraisals.FirstOrDefault();
+                decimal? myAvgKpi = null;
+                int myKpiTotal = 0;
+                int myKpiMeasured = 0;
+                if (myScorecardAccess || latestAppraisal is not null)
+                {
+                    var goalQuery = from goal in db.Set<AppraisalGoal>().AsNoTracking()
+                                    join version in db.Set<AppraisalGoalVersion>().AsNoTracking() on goal.PublishedVersionId equals version.Id
+                                    where goal.CompanyId == companyId && goal.OwnerEmployeeId == me.Id && goal.Kind == "EMPLOYEE" &&
+                                        goal.DeletedAt == null && goal.ArchivedAt == null && version.IsPublished && version.DeletedAt == null
+                                    select new { goal.CycleId, goal.ProgressActual, version.Direction, version.Target };
+                    if (latestAppraisal is not null)
+                        goalQuery = goalQuery.Where(g => g.CycleId == latestAppraisal.AppraisalCycleId);
+                    var myGoals = await goalQuery.ToListAsync(ct);
+                    myKpiTotal = myGoals.Count;
+                    var attainments = myGoals
+                        .Select(g => AppraisalScoring.KpiAttainment(g.ProgressActual, g.Direction, g.Target))
+                        .Where(a => a.HasValue)
+                        .Select(a => a!.Value)
+                        .ToList();
+                    myKpiMeasured = attainments.Count;
+                    if (myKpiMeasured > 0)
+                        myAvgKpi = Math.Round(attainments.Average(), 0, MidpointRounding.AwayFromZero);
+                }
+
+                var myOpenTasks = myTasksAccess
+                    ? await Appraisals(AppraisalTaskService.PersonalSlug, mine, "my-space")
+                    : [];
+
+                var myOpenFeedback = new List<WorkspaceItem>();
+                if ((myPeerFeedbackAccess || my360FeedbackAccess) && feedbackService is not null && await feedbackService.Ready(ct))
+                {
+                    var fbKinds = new List<string>();
+                    if (myPeerFeedbackAccess) fbKinds.Add("PEER");
+                    if (my360FeedbackAccess) fbKinds.Add("360");
+                    var fbItems = await (from assignment in db.Set<FeedbackAssignment>().AsNoTracking()
+                                         join round in db.Set<FeedbackRound>().AsNoTracking() on assignment.RoundId equals round.Id
+                                         join subject in employees on assignment.EmployeeId equals subject.Id
+                                         where round.CompanyId == companyId && round.State == "OPEN" &&
+                                             fbKinds.Contains(round.Kind) &&
+                                             assignment.ReviewerId == me.Id && assignment.SubmittedAt == null
+                                         orderby round.DueDate, assignment.Id
+                                         select new { round.Name, round.Kind, round.DueDate, Subject = subject.FullName })
+                        .Take(5).ToListAsync(ct);
+                    myOpenFeedback.AddRange(fbItems.Select(f => new WorkspaceItem(
+                        f.Subject ?? f.Name,
+                        $"{f.Name} · Due {Date(f.DueDate)}",
+                        f.DueDate < today ? "Overdue" : "Pending",
+                        f.Kind == "PEER" ? "assigned-peer-reviews" : "assigned-360-reviews",
+                        "check",
+                        Section: "my-space")));
+                }
+
+                var selfDueAppraisal = myAppraisals.FirstOrDefault(a => a.WorkflowState == "SELF_ASSESSMENT");
+                var primaryAppraisalModule = selfDueAppraisal is not null && selfAssessmentAccess
+                    ? "self-assessment"
+                    : myAppraisalAccess ? "my-appraisal"
+                    : myScorecardAccess ? "my-scorecard"
+                    : selfAssessmentAccess ? "self-assessment"
+                    : myTasksAccess ? AppraisalTaskService.PersonalSlug
+                    : my360FeedbackAccess ? "assigned-360-reviews"
+                    : "assigned-peer-reviews";
+
+                var myKpiRows = new List<WorkspaceItem>();
+                bool hasOverdueKpiItem = false;
+                bool needsPersonalAction = false;
+                foreach (var a in myAppraisals.Take(3))
+                {
+                    DateOnly? stageDue = a.WorkflowState switch
+                    {
+                        "GOAL_DRAFT" or "GOALS_PENDING" => a.GoalsDue,
+                        "SELF_ASSESSMENT" => a.SelfDue,
+                        "MANAGER_REVIEW" => a.ManagerDue,
+                        "HR_REVIEW" => a.FinalizationDue,
+                        _ => null
+                    };
+                    var stageName = StageLabel(a.WorkflowState, a.ReleasedAt);
+                    var myTurn = a.WorkflowState is "GOAL_DRAFT" or "SELF_ASSESSMENT" ||
+                        ((a.WorkflowState == "RELEASED" || (a.WorkflowState == "FINALIZED" && a.ReleasedAt.HasValue)) && !a.AcknowledgedAt.HasValue);
+                    var overdueStage = myTurn && stageDue.HasValue && stageDue.Value < today;
+                    if (overdueStage) hasOverdueKpiItem = true;
+                    if (myTurn) needsPersonalAction = true;
+                    var rowMod = a.WorkflowState == "SELF_ASSESSMENT" && selfAssessmentAccess
+                        ? "self-assessment"
+                        : myAppraisalAccess ? "my-appraisal"
+                        : myScorecardAccess ? "my-scorecard"
+                        : primaryAppraisalModule;
+                    var meta = stageDue.HasValue ? $"{stageName} · Due {Date(stageDue.Value)}" : stageName;
+                    var status = overdueStage ? "Overdue" : myTurn ? "Pending" : a.WorkflowState == "ACKNOWLEDGED" ? "Approved" : "Info";
+                    myKpiRows.Add(new(a.CycleName, meta, status, rowMod, "check", Section: "my-space"));
+                }
+                if (myKpiTotal > 0 && myScorecardAccess)
+                {
+                    myKpiRows.Add(new("KPI scorecard progress",
+                        myKpiMeasured > 0 ? $"{myKpiMeasured} of {myKpiTotal} measured · {myAvgKpi:0}% avg" : $"{myKpiTotal} active KPIs",
+                        "Info", "my-scorecard", "layers", Section: "my-space"));
+                }
+                foreach (var fb in myOpenFeedback)
+                {
+                    if (fb.Status == "Overdue") hasOverdueKpiItem = true;
+                    needsPersonalAction = true;
+                    myKpiRows.Add(fb);
+                }
+                foreach (var t in myOpenTasks)
+                {
+                    if (t.Row.Status == "Overdue") hasOverdueKpiItem = true;
+                    needsPersonalAction = true;
+                    myKpiRows.Add(t.Row);
+                }
+
+                var myKpiValue = myAvgKpi.HasValue
+                    ? $"{myAvgKpi.Value:0}%"
+                    : latestAppraisal is not null
+                        ? StageLabel(latestAppraisal.WorkflowState, latestAppraisal.ReleasedAt)
+                        : myOpenTasks.Count + myOpenFeedback.Count > 0
+                            ? Number(myOpenTasks.Count + myOpenFeedback.Count)
+                            : "—";
+                var myKpiMeta = selfDueAppraisal is not null
+                    ? "Self-assessment due"
+                    : latestAppraisal is not null && (latestAppraisal.WorkflowState == "RELEASED" || (latestAppraisal.WorkflowState == "FINALIZED" && latestAppraisal.ReleasedAt.HasValue)) && !latestAppraisal.AcknowledgedAt.HasValue
+                        ? "Ready to acknowledge"
+                        : myOpenFeedback.Count > 0
+                            ? $"{myOpenFeedback.Count} feedback reviews due"
+                            : myOpenTasks.Count > 0
+                                ? $"{myOpenTasks.Count} open appraisal tasks"
+                                : latestAppraisal?.CycleName ?? "No active appraisal cycle";
+                var myKpiTone = hasOverdueKpiItem
+                    ? "Overdue"
+                    : needsPersonalAction
+                        ? "Pending"
+                        : latestAppraisal?.WorkflowState == "ACKNOWLEDGED" ? "Approved" : "";
+
+                Metric("My appraisal & KPI", myKpiValue, myKpiMeta, primaryAppraisalModule, "check", myKpiTone, "my-space");
+                Panels.Add(new("My KPI & appraisal", primaryAppraisalModule, myKpiRows.Take(5).ToArray(), Section: "my-space"));
+            }
         }
 
         if (me is not null)
@@ -502,6 +715,87 @@ public sealed partial class RoleModel
                         : $"{x.Course} · {x.ProgressPercentage:0}%";
                     return new WorkspaceItem(x.Employee ?? "", meta, isOverdue ? "Overdue" : "Pending", "team-training", "layers", Section: "my-team");
                 }).ToArray(), Section: "my-team"));
+            }
+
+            var teamScorecardsAccess = await Access("team-scorecards") is not null;
+            var teamAppraisalsAccess = await Access("team-appraisals") is not null;
+            var reviewSubordinatesAccess = await Access("review-subordinates") is not null;
+            if (teamScorecardsAccess || teamAppraisalsAccess || reviewSubordinatesAccess)
+            {
+                var teamAppraisalModule = reviewSubordinatesAccess ? "review-subordinates"
+                    : teamAppraisalsAccess ? "team-appraisals"
+                    : "team-scorecards";
+                var teamIds = team.Select(e => e.Id);
+                var teamAppraisals = await (from appraisal in db.Set<Appraisal>().AsNoTracking()
+                                            join cycle in db.Set<AppraisalCycle>().AsNoTracking() on appraisal.AppraisalCycleId equals cycle.Id
+                                            join emp in employees on appraisal.EmployeeId equals emp.Id
+                                            where cycle.CompanyId == companyId && cycle.DeletedAt == null && cycle.IsActive && cycle.WorkflowVersion == 2 &&
+                                                appraisal.DeletedAt == null && appraisal.WorkflowVersion != 1 &&
+                                                appraisal.WorkflowState != "CANCELLED" && appraisal.WorkflowState != "HISTORICAL" &&
+                                                (appraisal.SupervisorId == me.Id || teamIds.Contains(appraisal.EmployeeId))
+                                            select new
+                                            {
+                                                Employee = emp.FullName,
+                                                cycle.CycleName,
+                                                appraisal.SupervisorId,
+                                                appraisal.WorkflowState,
+                                                appraisal.ReleasedAt,
+                                                cycle.GoalsDue,
+                                                cycle.SelfDue,
+                                                cycle.ManagerDue
+                                            })
+                    .ToListAsync(ct);
+
+                var pendingMineList = teamAppraisals
+                    .Where(a => a.SupervisorId == me.Id && a.WorkflowState is "GOALS_PENDING" or "MANAGER_REVIEW")
+                    .ToList();
+                var teamGoalCount = teamAppraisals.Count(a => a.WorkflowState is "GOAL_DRAFT" or "GOALS_PENDING");
+                var teamSelfCount = teamAppraisals.Count(a => a.WorkflowState == "SELF_ASSESSMENT");
+                var teamMgrCount = teamAppraisals.Count(a => a.WorkflowState == "MANAGER_REVIEW");
+                var teamDoneCount = teamAppraisals.Count(a => a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED");
+                var overdueMineCount = pendingMineList.Count(a =>
+                {
+                    var dueDate = a.WorkflowState == "GOALS_PENDING" ? a.GoalsDue : a.ManagerDue;
+                    return dueDate.HasValue && dueDate.Value < today;
+                });
+
+                Metric("Team appraisals pending", Number(pendingMineList.Count),
+                    teamAppraisals.Count > 0 ? $"{teamDoneCount} of {teamAppraisals.Count} scorecards complete" : "No active team appraisals",
+                    teamAppraisalModule, "check",
+                    overdueMineCount > 0 ? "Overdue" : pendingMineList.Count > 0 ? "Pending" : "",
+                    "my-team");
+
+                var teamAppraisalRows = teamAppraisals
+                    .OrderBy(a => a.SupervisorId == me.Id && a.WorkflowState is "MANAGER_REVIEW" or "GOALS_PENDING" ? 0 : 1)
+                    .ThenBy(a => a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" ? 1 : 0)
+                    .ThenBy(a => (a.WorkflowState == "GOALS_PENDING" ? a.GoalsDue : a.WorkflowState == "SELF_ASSESSMENT" ? a.SelfDue : a.ManagerDue) ?? DateOnly.MaxValue)
+                    .Take(5)
+                    .Select(a =>
+                    {
+                        var dueDate = a.WorkflowState switch
+                        {
+                            "GOAL_DRAFT" or "GOALS_PENDING" => a.GoalsDue,
+                            "SELF_ASSESSMENT" => a.SelfDue,
+                            "MANAGER_REVIEW" => a.ManagerDue,
+                            _ => null
+                        };
+                        var isMgrTurn = a.SupervisorId == me.Id && a.WorkflowState is "GOALS_PENDING" or "MANAGER_REVIEW";
+                        var isOverdue = isMgrTurn && dueDate.HasValue && dueDate.Value < today;
+                        var stage = StageLabel(a.WorkflowState, a.ReleasedAt);
+                        var meta = dueDate.HasValue ? $"{a.CycleName} · {stage} · {Date(dueDate.Value)}" : $"{a.CycleName} · {stage}";
+                        var status = isOverdue ? "Overdue" : isMgrTurn ? "Pending" : a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" ? "Approved" : "Info";
+                        return new WorkspaceItem(a.Employee ?? "", meta, status, teamAppraisalModule, "check", Section: "my-team");
+                    }).ToArray();
+
+                WorkspaceBar[]? teamBars = teamAppraisals.Count > 0
+                    ? [
+                        new("Completed", teamDoneCount),
+                        new("Manager review", teamMgrCount),
+                        new("Self-assessment", teamSelfCount),
+                        new("Goal setting", teamGoalCount)
+                    ]
+                    : null;
+                MorePanels.Add(new("Team KPI & appraisals", teamAppraisalModule, teamAppraisalRows, teamBars, Section: "my-team"));
             }
         }
 
@@ -611,6 +905,37 @@ public sealed partial class RoleModel
                 payroll.Count == 0 ? "No paid payroll runs" : $"{payroll[0].PayPeriod} · Net payout", "payroll-records", "download", "", "payroll");
             MorePanels.Add(new("Payroll trend", "payroll-records", [], payroll
                 .Select(r => new WorkspaceBar(DateTime.TryParseExact(r.PayPeriod, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period) ? period.ToString("MMM yyyy") : r.PayPeriod, r.TotalNetPayout)).Reverse().ToArray(), Section: "payroll"));
+        }
+
+        if (await Access("compensation-reviews") is { CanViewSensitive: true } compGrant && Company(compGrant) &&
+            compensationReviews is not null && await compensationReviews.ReadyAsync(ct))
+        {
+            var compStats = await CachedCompanyAsync("payroll-comp-reviews", async () =>
+            {
+                var rows = await (from review in db.Set<CompensationReview>().AsNoTracking()
+                                  join emp in employees on review.EmployeeId equals emp.Id
+                                  where review.CompanyId == companyId && (review.Status == "Submitted" || review.Status == "Approved" || review.Status == "Draft")
+                                  orderby review.Status == "Submitted" ? 0 : review.Status == "Approved" ? 1 : 2, review.EffectiveDate, review.Id
+                                  select new { Employee = emp.FullName, review.PayPeriod, review.EffectiveDate, review.Status })
+                    .ToListAsync(ct);
+                return new
+                {
+                    submittedCount = rows.Count(r => r.Status == "Submitted"),
+                    approvedCount = rows.Count(r => r.Status == "Approved"),
+                    items = rows.Take(5).ToList()
+                };
+            });
+            Metric("Compensation reviews", Number(compStats.submittedCount),
+                compStats.approvedCount > 0 ? $"{compStats.approvedCount} approved awaiting apply" : compStats.submittedCount > 0 ? "Pending approval" : "No pending reviews",
+                "compensation-reviews", "briefcase", compStats.submittedCount > 0 ? "Pending" : "", "payroll");
+            var compRows = compStats.items.Select(r => new WorkspaceItem(
+                r.Employee ?? "",
+                $"{r.PayPeriod} · Effective {Date(r.EffectiveDate)}",
+                r.Status == "Submitted" ? "Pending" : r.Status == "Approved" ? "Approved" : "Info",
+                "compensation-reviews",
+                "briefcase",
+                Section: "payroll")).ToArray();
+            MorePanels.Add(new("Compensation review queue", "compensation-reviews", compRows, Section: "payroll"));
         }
 
         if (Company(await Access(RecruitmentModuleSlugs.Vacancies)))
@@ -765,6 +1090,191 @@ public sealed partial class RoleModel
                 }
                 : null;
             MorePanels.Add(new("Asset custody & exits", assetClearanceAccess ? AssetExitClearanceService.Slug : assetModule, clearancePanelRows, assetBars, Section: "hr"));
+        }
+
+        var cyclesAdmin = Company(await Access("appraisal-cycles"));
+        var staffScorecardAdmin = Company(await Access("staff-scorecard"));
+        if (cyclesAdmin || staffScorecardAdmin)
+        {
+            var cycleModule = cyclesAdmin ? "appraisal-cycles" : "staff-scorecard";
+            var cycleStats = await CachedCompanyAsync($"hr-appraisal-cycle:{today:yyyyMMdd}", async () =>
+            {
+                var cycle = await db.Set<AppraisalCycle>().AsNoTracking()
+                    .Where(c => c.CompanyId == companyId && c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2)
+                    .OrderByDescending(c => c.WorkflowState == "OPEN")
+                    .ThenByDescending(c => c.PeriodStart)
+                    .ThenByDescending(c => c.Id)
+                    .Select(c => new { c.Id, c.CycleName, c.PeriodStart, c.PeriodEnd })
+                    .FirstOrDefaultAsync(ct);
+                if (cycle is null)
+                    return new { HasCycle = false, CycleName = "", Period = "", Total = 0, Goal = 0, Self = 0, Manager = 0, Hr = 0, Completed = 0, AwaitingAck = 0 };
+
+                var rows = await db.Set<Appraisal>().AsNoTracking()
+                    .Where(a => a.AppraisalCycleId == cycle.Id && a.DeletedAt == null && a.WorkflowVersion != 1 &&
+                        a.WorkflowState != "CANCELLED" && a.WorkflowState != "HISTORICAL")
+                    .Select(a => new { a.WorkflowState, a.ReleasedAt, a.AcknowledgedAt })
+                    .ToListAsync(ct);
+                return new
+                {
+                    HasCycle = true,
+                    cycle.CycleName,
+                    Period = $"{Date(cycle.PeriodStart)} – {Date(cycle.PeriodEnd)}",
+                    Total = rows.Count,
+                    Goal = rows.Count(a => a.WorkflowState is "GOAL_DRAFT" or "GOALS_PENDING"),
+                    Self = rows.Count(a => a.WorkflowState == "SELF_ASSESSMENT"),
+                    Manager = rows.Count(a => a.WorkflowState == "MANAGER_REVIEW"),
+                    Hr = rows.Count(a => a.WorkflowState == "HR_REVIEW"),
+                    Completed = rows.Count(a => a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED"),
+                    AwaitingAck = rows.Count(a => (a.WorkflowState == "RELEASED" || (a.WorkflowState == "FINALIZED" && a.ReleasedAt.HasValue)) && !a.AcknowledgedAt.HasValue)
+                };
+            });
+
+            var rate = cycleStats.Total == 0 ? 0 : (int)Math.Round(cycleStats.Completed * 100m / cycleStats.Total);
+            Metric("Appraisal cycle completion",
+                cycleStats.HasCycle ? $"{rate}%" : "—",
+                cycleStats.HasCycle ? $"{cycleStats.CycleName} · {cycleStats.Completed} of {cycleStats.Total} completed" : "No active appraisal cycle",
+                cycleModule, "check", cycleStats.Hr > 0 ? "Pending" : "", "hr");
+
+            var cycleRows = new List<WorkspaceItem>();
+            if (cycleStats.HasCycle)
+            {
+                cycleRows.Add(new(cycleStats.CycleName, cycleStats.Period, "Info", cycleModule, "calendar", Section: "hr"));
+                cycleRows.Add(new("HR review", $"{Number(cycleStats.Hr)} pending", cycleStats.Hr > 0 ? "Pending" : "Info",
+                    staffScorecardAdmin ? "staff-scorecard" : cycleModule, "check", Section: "hr"));
+                cycleRows.Add(new("Ready to acknowledge", $"{Number(cycleStats.AwaitingAck)} employees", cycleStats.AwaitingAck > 0 ? "Pending" : "Info",
+                    cycleModule, "users", Section: "hr"));
+            }
+            WorkspaceBar[]? cycleBars = cycleStats.Total > 0
+                ? [
+                    new("Goal setting", cycleStats.Goal),
+                    new("Self-assessment", cycleStats.Self),
+                    new("Manager review", cycleStats.Manager),
+                    new("HR review", cycleStats.Hr),
+                    new("Completed", cycleStats.Completed)
+                ]
+                : null;
+            MorePanels.Add(new("Appraisal cycle progress", cycleModule, cycleRows, cycleBars, Section: "hr"));
+        }
+
+        var corpKpiAdmin = Company(await Access("corporate-kpi"));
+        var siteKpiAdmin = Company(await Access("site-operational-kpi"));
+        if (corpKpiAdmin || siteKpiAdmin)
+        {
+            var kpiModule = corpKpiAdmin ? "corporate-kpi" : "site-operational-kpi";
+            var kpiStats = await CachedCompanyAsync($"hr-kpi:{today:yyyyMMdd}:{(corpKpiAdmin ? 1 : 0)}:{(siteKpiAdmin ? 1 : 0)}", async () =>
+            {
+                var activeCycleId = await db.Set<AppraisalCycle>().AsNoTracking()
+                    .Where(c => c.CompanyId == companyId && c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2)
+                    .OrderByDescending(c => c.WorkflowState == "OPEN")
+                    .ThenByDescending(c => c.PeriodStart)
+                    .Select(c => (long?)c.Id)
+                    .FirstOrDefaultAsync(ct);
+
+                var kinds = new List<string>();
+                if (corpKpiAdmin) kinds.Add("CORPORATE");
+                if (siteKpiAdmin) kinds.Add("SITE");
+
+                var goalQuery = from goal in db.Set<AppraisalGoal>().AsNoTracking()
+                                join version in db.Set<AppraisalGoalVersion>().AsNoTracking() on goal.PublishedVersionId equals version.Id
+                                where goal.CompanyId == companyId && kinds.Contains(goal.Kind) &&
+                                    goal.DeletedAt == null && goal.ArchivedAt == null && version.IsPublished && version.DeletedAt == null
+                                select new { goal.CycleId, goal.Kind, goal.ProgressActual, version.Title, version.Direction, version.Target, version.DueDate };
+                if (activeCycleId.HasValue)
+                    goalQuery = goalQuery.Where(g => g.CycleId == activeCycleId.Value);
+
+                var rows = (await goalQuery.ToListAsync(ct)).Select(g =>
+                {
+                    var attainment = AppraisalScoring.KpiAttainment(g.ProgressActual, g.Direction, g.Target);
+                    return new
+                    {
+                        g.Kind,
+                        g.Title,
+                        g.DueDate,
+                        Attainment = attainment,
+                        Overdue = g.DueDate <= today && attainment is not 100
+                    };
+                }).ToList();
+
+                var measured = rows.Where(r => r.Attainment.HasValue).Select(r => r.Attainment!.Value).ToList();
+                return new
+                {
+                    Total = rows.Count,
+                    CorpCount = rows.Count(r => r.Kind == "CORPORATE"),
+                    SiteCount = rows.Count(r => r.Kind == "SITE"),
+                    MeasuredCount = measured.Count,
+                    AvgAttainment = measured.Count > 0 ? Math.Round(measured.Average(), 0, MidpointRounding.AwayFromZero) : 0m,
+                    OnTrack = rows.Count(r => r.Attainment.HasValue && r.Attainment.Value >= 80m),
+                    InProgress = rows.Count(r => r.Attainment.HasValue && r.Attainment.Value >= 50m && r.Attainment.Value < 80m),
+                    AtRisk = rows.Count(r => r.Attainment.HasValue && r.Attainment.Value < 50m),
+                    Unmeasured = rows.Count(r => !r.Attainment.HasValue),
+                    OverdueCount = rows.Count(r => r.Overdue),
+                    TopItems = rows.OrderByDescending(r => r.Overdue).ThenBy(r => r.Attainment ?? -1m).ThenBy(r => r.DueDate).Take(5).ToList()
+                };
+            });
+
+            Metric("Corporate & site KPIs",
+                kpiStats.MeasuredCount > 0 ? $"{kpiStats.AvgAttainment:0}%" : kpiStats.Total > 0 ? Number(kpiStats.Total) : "—",
+                kpiStats.Total > 0 ? $"{kpiStats.CorpCount} corporate · {kpiStats.SiteCount} site KPIs" : "No published KPIs",
+                kpiModule, "layers", kpiStats.OverdueCount > 0 ? "Overdue" : "", "hr");
+
+            var kpiRows = kpiStats.TopItems.Select(k => new WorkspaceItem(
+                k.Title,
+                $"{(k.Kind == "CORPORATE" ? "Corporate" : "Site")} · {(k.Attainment.HasValue ? $"{k.Attainment.Value:0}%" : "Not measured")} · Due {Date(k.DueDate)}",
+                k.Overdue ? "Overdue" : "Info",
+                k.Kind == "CORPORATE" ? "corporate-kpi" : "site-operational-kpi",
+                "layers",
+                Section: "hr")).ToArray();
+
+            WorkspaceBar[]? kpiBars = kpiStats.Total > 0
+                ? [
+                    new("On track", kpiStats.OnTrack),
+                    new("In progress", kpiStats.InProgress),
+                    new("At risk", kpiStats.AtRisk),
+                    new("Not measured", kpiStats.Unmeasured)
+                ]
+                : null;
+            MorePanels.Add(new("Corporate & site KPI attainment", kpiModule, kpiRows, kpiBars, Section: "hr"));
+        }
+
+        if (await Access("appraisal-360") is { CanViewSensitive: true } fbHrGrant && Company(fbHrGrant) &&
+            feedbackService is not null && await feedbackService.Ready(ct))
+        {
+            var feedbackStats = await CachedCompanyAsync($"hr-feedback-360:{today:yyyyMMdd}", async () =>
+            {
+                var rounds = await db.Set<FeedbackRound>().AsNoTracking()
+                    .Where(r => r.CompanyId == companyId && r.State == "OPEN")
+                    .OrderBy(r => r.DueDate).ThenBy(r => r.Id)
+                    .Select(r => new { r.Id, r.Name, r.Kind, r.DueDate })
+                    .ToListAsync(ct);
+                var roundIds = rounds.Select(r => r.Id).ToArray();
+                var counts = roundIds.Length == 0
+                    ? []
+                    : await db.Set<FeedbackAssignment>().AsNoTracking()
+                        .Where(a => roundIds.Contains(a.RoundId))
+                        .GroupBy(a => a.RoundId)
+                        .Select(g => new { RoundId = g.Key, Total = g.Count(), Submitted = g.Count(x => x.SubmittedAt != null) })
+                        .ToDictionaryAsync(x => x.RoundId, x => (x.Total, x.Submitted), ct);
+                return rounds.Select(r =>
+                {
+                    var stat = counts.GetValueOrDefault(r.Id);
+                    return new { r.Name, r.Kind, r.DueDate, stat.Total, stat.Submitted };
+                }).ToList();
+            });
+
+            var totalAssignments = feedbackStats.Sum(r => r.Total);
+            var totalSubmitted = feedbackStats.Sum(r => r.Submitted);
+            var overdueRounds = feedbackStats.Count(r => r.DueDate < today);
+            Metric("Open 360° rounds", Number(feedbackStats.Count),
+                feedbackStats.Count > 0 ? $"{totalSubmitted} of {totalAssignments} responses submitted" : "No open feedback rounds",
+                "appraisal-360", "users", overdueRounds > 0 ? "Overdue" : feedbackStats.Count > 0 ? "Pending" : "", "hr");
+            var roundRows = feedbackStats.Take(5).Select(r => new WorkspaceItem(
+                r.Name,
+                $"{r.Kind} · {r.Submitted}/{r.Total} submitted · Due {Date(r.DueDate)}",
+                r.DueDate < today ? "Overdue" : "Pending",
+                "appraisal-360",
+                "users",
+                Section: "hr")).ToArray();
+            MorePanels.Add(new("360° & peer feedback rounds", "appraisal-360", roundRows, Section: "hr"));
         }
 
         var sectionDefs = new (string Key, string Label)[]

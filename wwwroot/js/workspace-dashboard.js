@@ -23,8 +23,9 @@
         document.querySelectorAll("[data-workspace-dashboard] [data-count-up]").forEach(metric => observer.observe(metric));
     };
     const tabStorageKey = () => `hrms:workspace-tab:${location.pathname}`;
-    const WIDGET_KINDS = ["metric", "attention", "panel"];
+    const WIDGET_KINDS = ["attention", "metric", "panel"];
     let dragState = null;
+    let customizeFilter = "all";
 
     const getRoot = () => document.querySelector("[data-workspace-dashboard]");
     const getPrefsKey = root => root?.dataset.workspaceStorageKey || `hrms:dashboard-prefs:v1:${location.pathname}`;
@@ -147,13 +148,27 @@
         const upLabel = panel.dataset.labelMoveUp || "Move up";
         const downLabel = panel.dataset.labelMoveDown || "Move down";
 
+        panel.querySelectorAll("[data-customize-filter]").forEach(btn => {
+            const active = btn.dataset.customizeFilter === customizeFilter;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-pressed", String(active));
+        });
+
         for (const kind of WIDGET_KINDS) {
             const wrap = panel.querySelector(`[data-customize-group-wrap="${kind}"]`);
             const list = panel.querySelector(`[data-customize-list="${kind}"]`);
+            const countEl = panel.querySelector(`[data-customize-group-count="${kind}"]`);
             const container = root.querySelector(`[data-widget-container="${kind}"]`);
             if (!wrap || !list) continue;
-            const widgets = container ? [...container.querySelectorAll(":scope > [data-widget-id]")] : [];
+            const allWidgets = container ? [...container.querySelectorAll(":scope > [data-widget-id]")] : [];
+            const widgets = customizeFilter === "all"
+                ? allWidgets
+                : allWidgets.filter(w => (w.dataset.workspaceSection || "overview") === customizeFilter);
             wrap.hidden = widgets.length === 0;
+            if (countEl) {
+                const shown = widgets.filter(w => !hiddenSet.has(w.dataset.widgetId)).length;
+                countEl.textContent = `${shown}/${widgets.length}`;
+            }
             list.replaceChildren();
 
             widgets.forEach((widget, idx) => {
@@ -185,17 +200,21 @@
                 input.dataset.customizeToggle = id;
                 checkWrap.appendChild(input);
 
+                const meta = document.createElement("span");
+                meta.className = "workspace-customize-meta";
+
                 const text = document.createElement("span");
                 text.className = "workspace-customize-name";
                 text.textContent = label;
-                checkWrap.appendChild(text);
+                meta.appendChild(text);
 
-                if (secLabel) {
+                if (secLabel && customizeFilter === "all") {
                     const chip = document.createElement("span");
                     chip.className = "workspace-customize-section";
                     chip.textContent = secLabel;
-                    checkWrap.appendChild(chip);
+                    meta.appendChild(chip);
                 }
+                checkWrap.appendChild(meta);
                 row.appendChild(checkWrap);
 
                 if (widgets.length > 1) {
@@ -244,9 +263,10 @@
         applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
         renderCustomizePanel();
     };
-    const initWorkspace = () => {
+        const initWorkspace = () => {
         const root = getRoot();
         if (!root) return;
+        customizeFilter = "all";
         captureDefaultOrder(root);
         const prefs = loadPrefs(root);
         applyOrder(root, prefs);
@@ -262,6 +282,32 @@
             const section = tabButton.dataset.workspaceTab || "overview";
             applyWorkspaceView(section);
             try { sessionStorage.setItem(tabStorageKey(), section); } catch { }
+            return;
+        }
+        const filterBtn = event.target.closest("[data-workspace-dashboard] [data-customize-filter]");
+        if (filterBtn && root) {
+            customizeFilter = filterBtn.dataset.customizeFilter || "all";
+            renderCustomizePanel();
+            return;
+        }
+        const bulkBtn = event.target.closest("[data-workspace-dashboard] [data-customize-bulk]");
+        if (bulkBtn && root) {
+            const { customizeBulk: action, customizeKind: kind } = bulkBtn.dataset;
+            const container = root.querySelector(`[data-widget-container="${kind}"]`);
+            if (!container) return;
+            const targets = [...container.querySelectorAll(":scope > [data-widget-id]")]
+                .filter(w => customizeFilter === "all" || (w.dataset.workspaceSection || "overview") === customizeFilter)
+                .map(w => w.dataset.widgetId);
+            const prefs = loadPrefs(root);
+            const hiddenSet = new Set(prefs.hidden);
+            for (const id of targets) {
+                if (action === "show") hiddenSet.delete(id);
+                else hiddenSet.add(id);
+            }
+            prefs.hidden = [...hiddenSet];
+            savePrefs(root, prefs);
+            applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
+            renderCustomizePanel();
             return;
         }
         const toggleCustomize = event.target.closest("[data-workspace-dashboard] [data-workspace-customize-toggle]");
@@ -294,12 +340,21 @@
         const moveBtn = event.target.closest("[data-workspace-dashboard] [data-customize-move]");
         if (moveBtn && root) {
             const { customizeKind: kind, customizeId: id, customizeMove: dir } = moveBtn.dataset;
+            const container = root.querySelector(`[data-widget-container="${kind}"]`);
+            if (!container) return;
+            const visibleIds = [...container.querySelectorAll(":scope > [data-widget-id]")]
+                .filter(w => customizeFilter === "all" || (w.dataset.workspaceSection || "overview") === customizeFilter)
+                .map(w => w.dataset.widgetId);
+            const visIdx = visibleIds.indexOf(id);
+            const neighborIdx = dir === "up" ? visIdx - 1 : visIdx + 1;
+            if (visIdx < 0 || neighborIdx < 0 || neighborIdx >= visibleIds.length) return;
+            const neighborId = visibleIds[neighborIdx];
             reorderKind(root, kind, ids => {
-                const idx = ids.indexOf(id);
-                const targetIdx = dir === "up" ? idx - 1 : idx + 1;
-                if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return null;
+                const a = ids.indexOf(id);
+                const b = ids.indexOf(neighborId);
+                if (a < 0 || b < 0) return null;
                 const copy = [...ids];
-                [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+                [copy[a], copy[b]] = [copy[b], copy[a]];
                 return copy;
             });
             return;
@@ -327,6 +382,16 @@
         savePrefs(root, prefs);
         applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
         checkbox.closest(".workspace-customize-item")?.classList.toggle("is-hidden", !checkbox.checked);
+        const kind = checkbox.closest(".workspace-customize-item")?.dataset.customizeKind;
+        if (kind) {
+            const panel = root.querySelector("[data-workspace-customize-panel]");
+            const countEl = panel?.querySelector(`[data-customize-group-count="${kind}"]`);
+            const list = panel?.querySelector(`[data-customize-list="${kind}"]`);
+            if (countEl && list) {
+                const boxes = [...list.querySelectorAll("input[data-customize-toggle]")];
+                countEl.textContent = `${boxes.filter(b => b.checked).length}/${boxes.length}`;
+            }
+        }
     });
     document.addEventListener("dragstart", event => {
         const item = event.target.closest(".workspace-customize-item[data-customize-id]");

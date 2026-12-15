@@ -50,9 +50,11 @@
                 ? "lms"
                 : Model.Title == "Asset custody & exits"
                     ? "assets"
-                    : Model.Movement is not null
-                        ? "departments"
-                        : "pipeline";
+                    : Model.Title is "Team KPI & appraisals" or "Appraisal cycle progress" or "Corporate & site KPI attainment"
+                        ? "kpi"
+                        : Model.Movement is not null
+                            ? "departments"
+                            : "pipeline";
         @await Html.PartialAsync("_WorkspaceBars", (bars, barKind), new ViewDataDictionary(ViewData))
     }
     @if (Model.Movement is { Count: > 0 } movement)
