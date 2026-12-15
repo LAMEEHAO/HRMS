@@ -160,6 +160,8 @@
             process.innerHTML = '';
             setup.processes.forEach(p => process.appendChild(option(p.code, p.name)));
             process.value = f.processCode;
+            // Only show "Applies to" when there is an actual choice (e.g. Claims vs. other processes)
+            document.getElementById('processField').style.display = setup.processes.length > 1 ? '' : 'none';
             applyProcess(f.category);
 
             document.getElementById('Input_MinValue').value = f.min === null || f.min === undefined ? '' : f.min;

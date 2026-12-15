@@ -69,7 +69,8 @@ public class FiscalYearModel(
             CanView = superAdmin || User.IsInRole("HR_MANAGER");
             CanGenerate = CanView;
         }
-        CanEdit = superAdmin;
+        // Super Admin, or any role with Edit on this module (same rule as generating balances)
+        CanEdit = CanGenerate;
         await next();
     }
 
@@ -96,6 +97,7 @@ public class FiscalYearModel(
             : "fiscal";
     public bool ShowLeaveYears { get; private set; }
     public bool LeaveFollowsFiscal => Fiscal.LeaveCycle == "Fiscal";
+    public HashSet<int> LockedLabels { get; private set; } = new();
 
     private static string Normalise(int month, int day, string labelBy) =>
         month == 1 && day == 1 ? "StartYear" : labelBy;
@@ -169,6 +171,9 @@ public class FiscalYearModel(
                     && fy.End.Date == p.EndDate.Date
                 )
             );
+        foreach (var p in Periods)
+            if (await years.IsLockedAsync(company, p))
+                LockedLabels.Add(p.Label);
     }
 
     public async Task<IActionResult> OnGetAsync()
@@ -322,7 +327,7 @@ public class FiscalYearModel(
         {
             return Back($"Save failed: {ex.GetType().Name}: {ex.Message}", false);
         }
-        
+
         return Back(
             ruleChanges
                 ? $"Fiscal year saved. Leave now follows the {(leaveCycle == "Fiscal" ? "fiscal" : "calendar")} year from {effective:dd MMM yyyy}."
@@ -547,5 +552,81 @@ public class FiscalYearModel(
             .ThenBy(r => r.LeaveType)
             .Take(300)
             .ToList();
+    }
+
+    public async Task<IActionResult> OnPostEditPeriodAsync(
+        int label,
+        DateTime? newStart,
+        string? reason
+    )
+    {
+        if (!CanEdit)
+            return Forbid();
+        if (newStart is null)
+            return Back("Choose the new start date.", false);
+        if (string.IsNullOrWhiteSpace(reason))
+            return Back("Enter a reason for the change.", false);
+        var company = companyContext.RequireCompanyId();
+        try
+        {
+            await years.EditStartAsync(company, label, newStart.Value);
+            audit.RecordChanges(
+                "LeavePeriod",
+                AuditAction.Update,
+                0,
+                $"Edited leave year {label}. Reason: {reason.Trim()}",
+                "Fiscal Year",
+                new List<AuditChange>
+                {
+                    new()
+                    {
+                        Field = $"Leave year {label} starts",
+                        OldValue = null,
+                        NewValue = newStart.Value.ToString("yyyy-MM-dd"),
+                    },
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Back(ex.Message, false);
+        }
+        return Back($"Leave year {label} now starts on {newStart:dd MMM yyyy}.", true);
+    }
+
+    public async Task<IActionResult> OnPostResetFutureAsync(string? reason)
+    {
+        if (!CanEdit)
+            return Forbid();
+        if (string.IsNullOrWhiteSpace(reason))
+            return Back("Enter a reason for the reset.", false);
+        var company = companyContext.RequireCompanyId();
+        try
+        {
+            var removed = await years.ResetFutureAsync(company);
+            audit.RecordChanges(
+                "LeavePeriod",
+                AuditAction.Update,
+                0,
+                $"Reset future leave years ({removed} replaced). Reason: {reason.Trim()}",
+                "Fiscal Year",
+                new List<AuditChange>
+                {
+                    new()
+                    {
+                        Field = "Future leave years reset",
+                        OldValue = removed,
+                        NewValue = null,
+                    },
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Back(ex.Message, false);
+        }
+        return Back("Future leave years were reset to the saved rule.", true);
     }
 }

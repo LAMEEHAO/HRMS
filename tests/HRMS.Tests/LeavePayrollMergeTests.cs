@@ -203,7 +203,8 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         var balances = new LeaveBalanceService(db, years);
         var calendar = new WorkingCalendarService(db);
         var audit = new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http });
-        var approvals = new ApprovalFlowService(db, [], audit, TestApprovalNotifier(db));
+        var outcome = new LeaveApprovalOutcomeHandler(db, calendar, years, scope);
+        var approvals = new ApprovalFlowService(db, [outcome], audit, TestApprovalNotifier(db));
         var temp = Directory.CreateTempSubdirectory("hrms-leave-test-");
         try
         {
@@ -250,6 +251,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
             Assert.Equal("application/pdf", download.ContentType);
 
             Assert.IsType<RedirectToPageResult>(await reviewer.OnPostApproveAsync(request.Id));
+            Assert.False(reviewer.TempData.ContainsKey("Error"), reviewer.TempData["Error"]?.ToString());
             Assert.Equal("Approved", (await db.LeaveApplications.AsNoTracking().SingleAsync(a => a.Id == request.Id)).Status);
             Assert.Equal(1m, (await db.LeaveBalances.AsNoTracking()
                 .SingleAsync(b => b.EmployeeID == applicant.Id && b.LeaveTypeID == type.LeaveTypeID && b.Year == 2027)).UsedDays);

@@ -98,20 +98,40 @@ public sealed class LeaveYearService(HrmsDbContext db)
     }
 
     public async Task<Dictionary<int, decimal>> WorkingDaysByYearAsync(
-        WorkingCalendarService calendar, long companyId, long employeeId,
-        DateTime from, DateTime to, bool halfDay, CancellationToken ct = default)
+        WorkingCalendarService calendar,
+        long companyId,
+        long employeeId,
+        DateTime from,
+        DateTime to,
+        bool halfDay,
+        CancellationToken ct = default
+    )
     {
         var quantities = new Dictionary<int, decimal>();
         if (halfDay)
         {
-            var days = await calendar.CalculateLeaveDaysForEmployeeAsync(employeeId, from, to, true, ct);
-            if (days == 0) return quantities;
+            var days = await calendar.CalculateLeaveDaysForEmployeeAsync(
+                employeeId,
+                from,
+                to,
+                true,
+                ct
+            );
+            if (days == 0)
+                return quantities;
         }
         foreach (var part in await SplitAsync(companyId, from, to, ct))
         {
-            var days = await calendar.CalculateLeaveDaysForEmployeeAsync(employeeId, part.From, part.To, halfDay, ct);
+            var days = await calendar.CalculateLeaveDaysForEmployeeAsync(
+                employeeId,
+                part.From,
+                part.To,
+                halfDay,
+                ct
+            );
             if (days > 0)
-                quantities[part.Period.Label] = quantities.GetValueOrDefault(part.Period.Label) + days;
+                quantities[part.Period.Label] =
+                    quantities.GetValueOrDefault(part.Period.Label) + days;
         }
         return quantities;
     }
@@ -237,8 +257,9 @@ public sealed class LeaveYearService(HrmsDbContext db)
             var label = labelBy == "EndYear" ? end.Year : start.Year;
             if (!used.Add(label))
                 throw new InvalidOperationException(
-                    $"The leave year starting {start:dd MMM yyyy} would be named {label}, which is already used. "
-                        + $"Try naming leave years by their {(labelBy == "EndYear" ? "start" : "end")} year instead."
+                    label == current.Label
+                        ? $"The current leave year is already named {label}, so a new leave year starting {start:dd MMM yyyy} cannot also be {label}. Choose a start date at least one year later."
+                        : $"The leave year starting {start:dd MMM yyyy} would be named {label}, which is already used."
                 );
 
             db.Add(
@@ -312,5 +333,98 @@ public sealed class LeaveYearService(HrmsDbContext db)
         );
         await db.SaveChangesAsync(ct);
         return p;
+    }
+
+    /// <summary>True when balances, carry elections or leave applications depend on this leave year.</summary>
+    public async Task<bool> IsLockedAsync(
+        long companyId,
+        LeavePeriod p,
+        CancellationToken ct = default
+    ) =>
+        await HasBalancesAsync(companyId, p.Label, ct)
+        || await db.Set<LeaveCarryForwardElection>()
+            .AnyAsync(x => x.CompanyId == companyId && x.FromYear == p.Label, ct)
+        || await db.LeaveApplications.AnyAsync(
+            x => x.CompanyId == companyId && x.FromDate <= p.EndDate && x.ToDate >= p.StartDate,
+            ct
+        );
+
+    /// <summary>Moves the start of a future leave year (and the end of the one before it). Labels never change.</summary>
+    public async Task EditStartAsync(
+        long companyId,
+        int label,
+        DateTime newStart,
+        CancellationToken ct = default
+    )
+    {
+        newStart = newStart.Date;
+        var today = DateTime.Today;
+        var periods = db.Set<LeavePeriod>().Where(p => p.CompanyId == companyId);
+
+        var b =
+            await periods.FirstOrDefaultAsync(p => p.Label == label, ct)
+            ?? throw new InvalidOperationException($"Leave year {label} does not exist.");
+        if (b.StartDate <= today)
+            throw new InvalidOperationException(
+                "Only a leave year that has not started yet can be edited."
+            );
+
+        var a =
+            await periods.FirstOrDefaultAsync(p => p.EndDate == b.StartDate.AddDays(-1), ct)
+            ?? throw new InvalidOperationException(
+                "There is no leave year before this one to adjust."
+            );
+
+        if (newStart <= today || newStart <= a.StartDate || newStart > b.EndDate)
+            throw new InvalidOperationException(
+                $"The new start must be after today and between {a.StartDate.AddDays(1):dd MMM yyyy} and {b.EndDate:dd MMM yyyy}."
+            );
+
+        if (await IsLockedAsync(companyId, b, ct))
+            throw new InvalidOperationException(
+                $"Leave year {b.Label} already has balances, elections or leave applications."
+            );
+        if (a.StartDate > today && await IsLockedAsync(companyId, a, ct))
+            throw new InvalidOperationException(
+                $"Leave year {a.Label} already has balances, elections or leave applications."
+            );
+
+        // Days that would change leave year must not already have leave applied for them.
+        var lo = b.StartDate < newStart ? b.StartDate : newStart;
+        var hi = b.StartDate < newStart ? newStart : b.StartDate; // exclusive
+        if (
+            await db.LeaveApplications.AnyAsync(
+                x => x.CompanyId == companyId && x.FromDate < hi && x.ToDate >= lo,
+                ct
+            )
+        )
+            throw new InvalidOperationException(
+                "Leave has already been applied for dates that would move to another leave year."
+            );
+
+        a.EndDate = newStart.AddDays(-1);
+        b.StartDate = newStart;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Removes unlocked future leave years and regenerates them from the saved rule.</summary>
+    public async Task<int> ResetFutureAsync(long companyId, CancellationToken ct = default)
+    {
+        var current = await GetPeriodAsync(companyId, DateTime.Today, ct);
+        await EnsureStoredAsync(companyId, current, ct);
+
+        var future = await db.Set<LeavePeriod>()
+            .Where(p => p.CompanyId == companyId && p.StartDate > current.End)
+            .ToListAsync(ct);
+        foreach (var f in future)
+            if (await IsLockedAsync(companyId, f, ct))
+                throw new InvalidOperationException(
+                    $"Leave year {f.Label} already has balances, elections or leave applications. Remove them before resetting."
+                );
+
+        db.Set<LeavePeriod>().RemoveRange(future);
+        await db.SaveChangesAsync(ct);
+        await EnsureCurrentAndNextAsync(companyId, ct);
+        return future.Count;
     }
 }

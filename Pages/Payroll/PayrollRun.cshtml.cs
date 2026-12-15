@@ -3,6 +3,7 @@ using System.Text;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -10,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll
 {
@@ -184,11 +184,13 @@ namespace HrmsLogin.Pages.Payroll
             PendingReportCount = reports.Count(r => r.Status == "Pending");
 
             var runIds = reports.Select(r => r.PayrollRunId).Distinct().ToList();
-            var runs = await CompanyPayrollRuns.AsNoTracking()
+            var runs = await CompanyPayrollRuns
+                .AsNoTracking()
                 .Where(r => runIds.Contains(r.PayrollRunID))
                 .ToDictionaryAsync(r => r.PayrollRunID);
             var itemIds = reports.Select(r => r.PayrollItemId).Distinct().ToList();
-            var items = await CompanyPayrollItems.AsNoTracking()
+            var items = await CompanyPayrollItems
+                .AsNoTracking()
                 .Where(i => itemIds.Contains(i.Id))
                 .Select(i => new { i.Id, i.EmployeeName })
                 .ToDictionaryAsync(i => i.Id, i => i.EmployeeName);
@@ -371,7 +373,8 @@ namespace HrmsLogin.Pages.Payroll
             await LoadReportsAsync();
 
             var companyId = _companyContext.RequireCompanyId();
-            ExistingPeriods = await CompanyPayrollRuns.AsNoTracking()
+            ExistingPeriods = await CompanyPayrollRuns
+                .AsNoTracking()
                 .Where(x => x.CompanyId == companyId)
                 .Select(x => x.PayPeriod)
                 .ToListAsync();
@@ -417,13 +420,16 @@ namespace HrmsLogin.Pages.Payroll
             );
             if (periodTaken)
             {
-                TempData["Toast"] =
-                    Loc.T("A payroll run already exists for {0} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.", periodStart.ToString("MMMM yyyy"));
+                TempData["Toast"] = Loc.T(
+                    "A payroll run already exists for {0} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.",
+                    periodStart.ToString("MMMM yyyy")
+                );
                 return RedirectToPage();
             }
 
             // The page only shows one unfinished run, so don't allow a second to start.
-            var openRun = await CompanyPayrollRuns.Where(x => x.CompanyId == companyId && x.Status != "Paid")
+            var openRun = await CompanyPayrollRuns
+                .Where(x => x.CompanyId == companyId && x.Status != "Paid")
                 .Select(x => x.PayPeriod)
                 .FirstOrDefaultAsync();
             if (openRun != null)
@@ -433,9 +439,8 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            var laterRuns = await CompanyPayrollRuns.Where(x =>
-                    x.CompanyId == companyId && string.Compare(x.PayPeriod, period) > 0
-                )
+            var laterRuns = await CompanyPayrollRuns
+                .Where(x => x.CompanyId == companyId && string.Compare(x.PayPeriod, period) > 0)
                 .Select(x => x.PayPeriod)
                 .ToListAsync();
 
@@ -484,11 +489,12 @@ namespace HrmsLogin.Pages.Payroll
                         )
                 )
                 .ToListAsync();
-                
+
             if (!employees.Any())
             {
-                TempData["Toast"] =
-                    Loc.T("No employees with valid salary records were found. Payroll cannot be calculated.");
+                TempData["Toast"] = Loc.T(
+                    "No employees with valid salary records were found. Payroll cannot be calculated."
+                );
 
                 return RedirectToPage();
             }
@@ -511,7 +517,12 @@ namespace HrmsLogin.Pages.Payroll
             // ============================================================
 
             var runInputs = await _payrollCalculationService.LoadRunInputsAsync(
-                employees.Select(row => row.Id).ToArray(), periodStart, periodEnd, null, HttpContext.RequestAborted);
+                employees.Select(row => row.Id).ToArray(),
+                periodStart,
+                periodEnd,
+                null,
+                HttpContext.RequestAborted
+            );
 
             var payrollRun = new PayrollRun
             {
@@ -634,7 +645,9 @@ namespace HrmsLogin.Pages.Payroll
                 await _context.SaveChangesAsync();
 
                 TempData["Toast"] =
-                    Loc.T("Payroll calculation failed.") + " " + string.Join(" | ", calculationErrors.Take(3));
+                    Loc.T("Payroll calculation failed.")
+                    + " "
+                    + string.Join(" | ", calculationErrors.Take(3));
 
                 return RedirectToPage();
             }
@@ -671,7 +684,10 @@ namespace HrmsLogin.Pages.Payroll
             await _context.SaveChangesAsync();
 
             TempData["Toast"] =
-                Loc.T("Payroll batch {0} calculated successfully, including approved overtime and approved unpaid leave.", periodStart.ToString("MMMM yyyy")) + warning;
+                Loc.T(
+                    "Payroll batch {0} calculated successfully, including approved overtime and approved unpaid leave.",
+                    periodStart.ToString("MMMM yyyy")
+                ) + warning;
 
             return RedirectToPage();
         }
@@ -696,12 +712,21 @@ namespace HrmsLogin.Pages.Payroll
             var periodStart = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
             var periodEnd = periodStart.AddMonths(1).AddDays(-1);
 
-            var items = await CompanyPayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
+            var items = await CompanyPayrollItems
+                .Where(x => x.PayrollRunId == batch.PayrollRunID)
                 .ToListAsync();
 
             var runInputs = await _payrollCalculationService.LoadRunInputsAsync(
-                items.Where(row => !row.IsManuallyAdjusted && !row.IsExcluded).Select(row => row.EmployeeId).Distinct().ToArray(),
-                periodStart, periodEnd, batch.PayrollRunID, HttpContext.RequestAborted);
+                items
+                    .Where(row => !row.IsManuallyAdjusted && !row.IsExcluded)
+                    .Select(row => row.EmployeeId)
+                    .Distinct()
+                    .ToArray(),
+                periodStart,
+                periodEnd,
+                batch.PayrollRunID,
+                HttpContext.RequestAborted
+            );
 
             var refreshed = 0;
             var skipped = 0;
@@ -783,7 +808,8 @@ namespace HrmsLogin.Pages.Payroll
 
         private async Task SavePcbSnapshotsAsync(
             int runId,
-            IEnumerable<(PayrollItem Item, EmployeePcbHistory? History)> snapshots)
+            IEnumerable<(PayrollItem Item, EmployeePcbHistory? History)> snapshots
+        )
         {
             var histories = new List<EmployeePcbHistory>();
             foreach (var (item, history) in snapshots)
@@ -812,16 +838,23 @@ namespace HrmsLogin.Pages.Payroll
                 return NotFound();
             if (batch.Status != "Calculated")
             {
-                TempData["Toast"] =
-                    Loc.T("Payroll can only be refreshed while it is in Calculated status.");
+                TempData["Toast"] = Loc.T(
+                    "Payroll can only be refreshed while it is in Calculated status."
+                );
                 return RedirectToPage();
             }
 
             var (refreshed, skipped, errors) = await RefreshRunAsync(batch);
             TempData["Toast"] =
                 errors.Count > 0
-                    ? Loc.T("Refresh completed with errors:") + " " + string.Join(" | ", errors.Take(3))
-                    : Loc.T("Payroll refreshed. {0} recalculated, {1} manually adjusted or excluded left unchanged.", refreshed, skipped);
+                    ? Loc.T("Refresh completed with errors:")
+                        + " "
+                        + string.Join(" | ", errors.Take(3))
+                    : Loc.T(
+                        "Payroll refreshed. {0} recalculated, {1} manually adjusted or excluded left unchanged.",
+                        refreshed,
+                        skipped
+                    );
             return RedirectToPage();
         }
 
@@ -836,8 +869,9 @@ namespace HrmsLogin.Pages.Payroll
             TempData["Toast"] = sent switch
             {
                 < 0 => Loc.T("Reminders can only be sent before the bank file is generated."),
-                0 =>
-                    Loc.T("No reminders sent: everyone has reviewed their payroll or was reminded recently."),
+                0 => Loc.T(
+                    "No reminders sent: everyone has reviewed their payroll or was reminded recently."
+                ),
                 _ => Loc.T("Reminder sent to {0} employee(s).", sent),
             };
             return RedirectToPage();
@@ -885,8 +919,9 @@ namespace HrmsLogin.Pages.Payroll
                 var code = PayrollReview.Sections.FirstOrDefault(x => x.Code == section).Code;
                 if (code == null || amount is null or 0)
                 {
-                    TempData["Toast"] =
-                        Loc.T("Choose the section and enter the amount to carry over (positive = pay the employee, negative = deduct).");
+                    TempData["Toast"] = Loc.T(
+                        "Choose the section and enter the amount to carry over (positive = pay the employee, negative = deduct)."
+                    );
                     return RedirectToPage();
                 }
 
@@ -908,15 +943,19 @@ namespace HrmsLogin.Pages.Payroll
                 );
                 report.Status = "CarriedOver";
                 report.ResolutionType = "CarryOver";
-                TempData["Toast"] =
-                    Loc.T("Carried over RM {0} ({1}). It will be added to the employee's next payroll run.", amount.Value.ToString("N2"), Loc.T(PayrollReview.LabelFor(code)));
+                TempData["Toast"] = Loc.T(
+                    "Carried over RM {0} ({1}). It will be added to the employee's next payroll run.",
+                    amount.Value.ToString("N2"),
+                    Loc.T(PayrollReview.LabelFor(code))
+                );
             }
             else
             {
                 if (!PayrollReview.OpenStatuses.Contains(run.Status ?? ""))
                 {
-                    TempData["Toast"] =
-                        Loc.T("This payroll is already past the point where it can be corrected. Carry the correction over to the next run instead.");
+                    TempData["Toast"] = Loc.T(
+                        "This payroll is already past the point where it can be corrected. Carry the correction over to the next run instead."
+                    );
                     return RedirectToPage();
                 }
                 report.Status = "Amended";
@@ -977,18 +1016,21 @@ namespace HrmsLogin.Pages.Payroll
 
             if (CurrentBatch.Status is not ("Calculated" or "Validated"))
             {
-                TempData["Toast"] =
-                    Loc.T("Only a Calculated or previously Validated payroll run can be approved.");
+                TempData["Toast"] = Loc.T(
+                    "Only a Calculated or previously Validated payroll run can be approved."
+                );
                 return RedirectToPage();
             }
 
-            Records = await CompanyPayrollItems.Where(x => x.PayrollRunId == batchId && !x.IsExcluded)
+            Records = await CompanyPayrollItems
+                .Where(x => x.PayrollRunId == batchId && !x.IsExcluded)
                 .ToListAsync();
 
             if (Records.Count == 0)
             {
-                TempData["Toast"] =
-                    Loc.T("Cannot approve this payroll run because it has no payroll items.");
+                TempData["Toast"] = Loc.T(
+                    "Cannot approve this payroll run because it has no payroll items."
+                );
                 return RedirectToPage();
             }
 
@@ -996,8 +1038,9 @@ namespace HrmsLogin.Pages.Payroll
             RunValidationCheck();
             if (ValidationErrors.Count > 0)
             {
-                TempData["Toast"] =
-                    Loc.T("Payroll validation failed. Review the listed errors and correct the payroll items.");
+                TempData["Toast"] = Loc.T(
+                    "Payroll validation failed. Review the listed errors and correct the payroll items."
+                );
                 return RedirectToPage();
             }
 
@@ -1008,8 +1051,9 @@ namespace HrmsLogin.Pages.Payroll
                 )
             )
             {
-                TempData["Toast"] =
-                    Loc.T("This run cannot be approved while employee reports are unresolved. Edit the payslip, carry the correction over to the next run, or reject the report.");
+                TempData["Toast"] = Loc.T(
+                    "This run cannot be approved while employee reports are unresolved. Edit the payslip, carry the correction over to the next run, or reject the report."
+                );
                 return RedirectToPage();
             }
 
@@ -1019,7 +1063,9 @@ namespace HrmsLogin.Pages.Payroll
 
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] = Loc.T("Payroll validated and approved. It is locked for processing.");
+            TempData["Toast"] = Loc.T(
+                "Payroll validated and approved. It is locked for processing."
+            );
             return RedirectToPage();
         }
 
@@ -1047,12 +1093,15 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            var records = await CompanyPayrollItems.Where(x => x.PayrollRunId == batchId && !x.IsExcluded)
+            var records = await CompanyPayrollItems
+                .Where(x => x.PayrollRunId == batchId && !x.IsExcluded)
                 .ToListAsync();
 
             if (!records.Any())
             {
-                TempData["Toast"] = Loc.T("Cannot generate bank file because no payroll items exist.");
+                TempData["Toast"] = Loc.T(
+                    "Cannot generate bank file because no payroll items exist."
+                );
 
                 return RedirectToPage();
             }
@@ -1083,7 +1132,8 @@ namespace HrmsLogin.Pages.Payroll
                 )
             )
                 return Forbid();
-            var batch = await CompanyPayrollRuns.AsNoTracking()
+            var batch = await CompanyPayrollRuns
+                .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
 
             if (batch == null)
@@ -1091,7 +1141,9 @@ namespace HrmsLogin.Pages.Payroll
 
             // Available once the bank file has been generated, and after sending / payment.
             if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
-                return BadRequest(Loc.T("The bank file has not been generated for this payroll run yet."));
+                return BadRequest(
+                    Loc.T("The bank file has not been generated for this payroll run yet.")
+                );
 
             var companyId = _companyContext.RequireCompanyId();
 
@@ -1141,7 +1193,9 @@ namespace HrmsLogin.Pages.Payroll
 
                 await _context.SaveChangesAsync();
 
-                TempData["Toast"] = Loc.T("Bank file marked as uploaded to corporate banking portal.");
+                TempData["Toast"] = Loc.T(
+                    "Bank file marked as uploaded to corporate banking portal."
+                );
             }
 
             return RedirectToPage();
@@ -1177,9 +1231,12 @@ namespace HrmsLogin.Pages.Payroll
 
             var excludedEmployees = await CompanyPayrollItems
                 .Where(item => item.PayrollRunId == batch.PayrollRunID && item.IsExcluded)
-                .Select(item => item.EmployeeId).ToListAsync();
-            var bonuses = await _context.EmployeeBonuses
-                .Where(x => x.CompanyId == batch.CompanyId && x.PayrollRunID == batch.PayrollRunID)
+                .Select(item => item.EmployeeId)
+                .ToListAsync();
+            var bonuses = await _context
+                .EmployeeBonuses.Where(x =>
+                    x.CompanyId == batch.CompanyId && x.PayrollRunID == batch.PayrollRunID
+                )
                 .ToListAsync();
             foreach (var bonus in bonuses)
             {
@@ -1191,12 +1248,22 @@ namespace HrmsLogin.Pages.Payroll
 
             if (excludedEmployees.Count != 0)
             {
-                var overtime = await _context.EmployeeOvertimePay.Where(x =>
-                    x.PayrollRunID == batch.PayrollRunID && excludedEmployees.Contains(x.EmployeeID)).ToListAsync();
-                foreach (var claim in overtime) claim.PayrollRunID = null;
+                var overtime = await _context
+                    .EmployeeOvertimePay.Where(x =>
+                        x.PayrollRunID == batch.PayrollRunID
+                        && excludedEmployees.Contains(x.EmployeeID)
+                    )
+                    .ToListAsync();
+                foreach (var claim in overtime)
+                    claim.PayrollRunID = null;
 
-                var carryOvers = await _context.PayrollCarryOverItems.Where(x => x.TargetRunId == batch.PayrollRunID
-                    && x.Status == "Applied" && excludedEmployees.Contains(x.EmployeeId)).ToListAsync();
+                var carryOvers = await _context
+                    .PayrollCarryOverItems.Where(x =>
+                        x.TargetRunId == batch.PayrollRunID
+                        && x.Status == "Applied"
+                        && excludedEmployees.Contains(x.EmployeeId)
+                    )
+                    .ToListAsync();
                 foreach (var item in carryOvers)
                 {
                     item.TargetRunId = null;
@@ -1207,7 +1274,9 @@ namespace HrmsLogin.Pages.Payroll
 
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] = Loc.T("Payroll finalized! Funds marked as Paid and payslips published.");
+            TempData["Toast"] = Loc.T(
+                "Payroll finalized! Funds marked as Paid and payslips published."
+            );
 
             return RedirectToPage();
         }
@@ -1240,21 +1309,24 @@ namespace HrmsLogin.Pages.Payroll
 
             if (!PayrollReview.OpenStatuses.Contains(batch.Status ?? ""))
             {
-                TempData["Toast"] =
-                    Loc.T("This payroll record is locked (bank file already generated). Carry the correction over to the next run instead.");
+                TempData["Toast"] = Loc.T(
+                    "This payroll record is locked (bank file already generated). Carry the correction over to the next run instead."
+                );
                 return RedirectToPage();
             }
 
             if (batch.Status != "Calculated")
             {
-                TempData["Toast"] =
-                    Loc.T("Only a calculated payroll run can be edited. Carry the correction over to the next run instead.");
+                TempData["Toast"] = Loc.T(
+                    "Only a calculated payroll run can be edited. Carry the correction over to the next run instead."
+                );
                 return RedirectToPage();
             }
 
             CurrentBatch = batch;
 
-            Records = await CompanyPayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
+            Records = await CompanyPayrollItems
+                .Where(x => x.PayrollRunId == batch.PayrollRunID)
                 .ToListAsync();
 
             EditForm = new EditRecordForm
@@ -1275,7 +1347,8 @@ namespace HrmsLogin.Pages.Payroll
             };
 
             // What the employee reported on this payslip, so the form can highlight it.
-            EditReports = await CompanyPayrollErrorReports.AsNoTracking()
+            EditReports = await CompanyPayrollErrorReports
+                .AsNoTracking()
                 .Where(x => x.PayrollItemId == record.Id && x.Status == "Pending")
                 .ToListAsync();
             EditFlagged = EditReports
@@ -1418,7 +1491,8 @@ namespace HrmsLogin.Pages.Payroll
                 }
             }
 
-            var items = await CompanyPayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
+            var items = await CompanyPayrollItems
+                .Where(x => x.PayrollRunId == batch.PayrollRunID)
                 .ToListAsync();
             UpdatePayrollRunTotals(batch, items);
 
@@ -1438,7 +1512,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             var companyId = _companyContext.RequireCompanyId();
 
-            CurrentBatch = await CompanyPayrollRuns.AsNoTracking()
+            CurrentBatch = await CompanyPayrollRuns
+                .AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.Status != "Paid")
                 .OrderByDescending(x => x.PayrollRunID)
                 .FirstOrDefaultAsync();
@@ -1450,12 +1525,14 @@ namespace HrmsLogin.Pages.Payroll
                 return;
             }
 
-            Records = await CompanyPayrollItems.AsNoTracking()
+            Records = await CompanyPayrollItems
+                .AsNoTracking()
                 .Where(x => x.PayrollRunId == CurrentBatch.PayrollRunID)
                 .OrderBy(x => x.EmployeeName)
                 .ToListAsync();
 
-            Disputes = await CompanyPayrollErrorReports.AsNoTracking()
+            Disputes = await CompanyPayrollErrorReports
+                .AsNoTracking()
                 .Where(x => x.PayrollRunId == CurrentBatch.PayrollRunID)
                 .OrderBy(x => x.Status == "Pending" ? 0 : 1)
                 .ThenByDescending(x => x.Id)
@@ -1478,14 +1555,20 @@ namespace HrmsLogin.Pages.Payroll
                 if (r.BasicSalary <= 0)
                 {
                     ValidationErrors.Add(
-                        Loc.T("[Error] Employee {0} does not have a valid basic salary.", r.EmployeeId)
+                        Loc.T(
+                            "[Error] Employee {0} does not have a valid basic salary.",
+                            r.EmployeeId
+                        )
                     );
                 }
 
                 if (r.GrossSalary <= 0)
                 {
                     ValidationErrors.Add(
-                        Loc.T("[Error] Employee {0} has zero or negative gross salary.", r.EmployeeId)
+                        Loc.T(
+                            "[Error] Employee {0} has zero or negative gross salary.",
+                            r.EmployeeId
+                        )
                     );
                 }
 
@@ -1499,13 +1582,19 @@ namespace HrmsLogin.Pages.Payroll
                 if (r.NetSalary < 0)
                 {
                     ValidationErrors.Add(
-                        Loc.T("[Error] Employee {0} has negative net pay (RM {1}).", r.EmployeeId, r.NetSalary.ToString("N2"))
+                        Loc.T(
+                            "[Error] Employee {0} has negative net pay (RM {1}).",
+                            r.EmployeeId,
+                            r.NetSalary.ToString("N2")
+                        )
                     );
                 }
 
                 if (r.NetSalary == 0)
                 {
-                    ValidationErrors.Add(Loc.T("[Error] Employee {0} has zero net pay.", r.EmployeeId));
+                    ValidationErrors.Add(
+                        Loc.T("[Error] Employee {0} has zero net pay.", r.EmployeeId)
+                    );
                 }
             }
         }
@@ -1549,7 +1638,8 @@ namespace HrmsLogin.Pages.Payroll
 
         private async Task PublishPayslipsAsync(int payrollRunId)
         {
-            var items = await CompanyPayrollItems.Where(x => x.PayrollRunId == payrollRunId && !x.IsExcluded)
+            var items = await CompanyPayrollItems
+                .Where(x => x.PayrollRunId == payrollRunId && !x.IsExcluded)
                 .ToListAsync();
 
             foreach (var item in items)
@@ -1618,13 +1708,16 @@ namespace HrmsLogin.Pages.Payroll
                 )
             )
                 return Forbid();
-            var batch = await CompanyPayrollRuns.AsNoTracking()
+            var batch = await CompanyPayrollRuns
+                .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
             if (batch == null)
                 return NotFound();
 
             if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
-                return BadRequest(Loc.T("The bank file has not been generated for this payroll run yet."));
+                return BadRequest(
+                    Loc.T("The bank file has not been generated for this payroll run yet.")
+                );
 
             var companyId = _companyContext.RequireCompanyId();
 
@@ -1725,7 +1818,9 @@ namespace HrmsLogin.Pages.Payroll
                     {
                         page.Size(PageSizes.A4);
                         page.Margin(30);
-                        page.DefaultTextStyle(x => x.FontSize(9).FontFamily(HrmsLogin.Services.PdfFonts.Families));
+                        page.DefaultTextStyle(x =>
+                            x.FontSize(9).FontFamily(HrmsLogin.Services.PdfFonts.Families)
+                        );
 
                         page.Header()
                             .Column(col =>
@@ -1800,13 +1895,19 @@ namespace HrmsLogin.Pages.Payroll
                                         table.Header(h =>
                                         {
                                             h.Cell().Element(HeaderCell).Text(Loc.T("No.")).Bold();
-                                            h.Cell().Element(HeaderCell).Text(Loc.T("Emp No.")).Bold();
+                                            h.Cell()
+                                                .Element(HeaderCell)
+                                                .Text(Loc.T("Emp No."))
+                                                .Bold();
                                             h.Cell()
                                                 .Element(HeaderCell)
                                                 .Text(Loc.T("Employee name"))
                                                 .Bold();
                                             h.Cell().Element(HeaderCell).Text(Loc.T("Bank")).Bold();
-                                            h.Cell().Element(HeaderCell).Text(Loc.T("Account no.")).Bold();
+                                            h.Cell()
+                                                .Element(HeaderCell)
+                                                .Text(Loc.T("Account no."))
+                                                .Bold();
                                             h.Cell()
                                                 .Element(HeaderCell)
                                                 .AlignRight()
@@ -1923,7 +2024,11 @@ namespace HrmsLogin.Pages.Payroll
                             {
                                 row.RelativeItem()
                                     .Text(
-                                        Loc.T("Printed {0} by {1}. Confidential: contains bank account details.", DateTime.Now.ToString("dd MMM yyyy HH:mm"), printedBy)
+                                        Loc.T(
+                                            "Printed {0} by {1}. Confidential: contains bank account details.",
+                                            DateTime.Now.ToString("dd MMM yyyy HH:mm"),
+                                            printedBy
+                                        )
                                     )
                                     .FontSize(7)
                                     .FontColor(Colors.Grey.Darken1);
@@ -1942,6 +2047,179 @@ namespace HrmsLogin.Pages.Payroll
                 .GeneratePdf();
 
             return File(pdf, "application/pdf", $"PAYROLL_BANK_LIST_{batch.PayPeriod}.pdf");
+        }
+
+        private const string RecalcMarker = "Recalculation of paid payroll";
+
+        public async Task<IActionResult> OnPostRecalculatePaidAsync(int batchId, string? reason)
+        {
+            if (!CanApprovePayroll)
+            {
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
+                return RedirectToPage();
+            }
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                TempData["Toast"] = Loc.T("Enter a reason for the recalculation.");
+                return RedirectToPage();
+            }
+
+            var batch = await CompanyPayrollRuns.FirstOrDefaultAsync(x =>
+                x.PayrollRunID == batchId
+            );
+            if (batch == null)
+                return NotFound();
+            if (batch.Status != "Paid")
+            {
+                TempData["Toast"] = Loc.T(
+                    "Only a paid payroll run can be recalculated this way. Use Refresh for an open run."
+                );
+                return RedirectToPage();
+            }
+
+            var ct = HttpContext.RequestAborted;
+            var setup = await PayrollSettings.LoadAsync(_context, batch.CompanyId);
+            if (setup == null)
+            {
+                TempData["Toast"] = Loc.T("Payroll Setup has not been configured.");
+                return RedirectToPage();
+            }
+
+            var periodStart = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
+            var periodEnd = periodStart.AddMonths(1).AddDays(-1);
+
+            // Manually adjusted and excluded items were decided by HR, so they are left alone.
+            var items = await CompanyPayrollItems
+                .Where(x =>
+                    x.PayrollRunId == batch.PayrollRunID && !x.IsExcluded && !x.IsManuallyAdjusted
+                )
+                .ToListAsync(ct);
+            if (items.Count == 0)
+            {
+                TempData["Toast"] = Loc.T("Nothing to recalculate.");
+                return RedirectToPage();
+            }
+
+            // Differences already carried over by an earlier recalculation of this run.
+            var already = (
+                await _context
+                    .PayrollCarryOverItems.Where(x =>
+                        x.SourceRunId == batch.PayrollRunID
+                        && x.Description.StartsWith(RecalcMarker)
+                        && (x.Status == "Pending" || x.Status == "Applied")
+                    )
+                    .ToListAsync(ct)
+            )
+                .GroupBy(x => (x.EmployeeId, x.Section))
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+            var inputs = await _payrollCalculationService.LoadRunInputsAsync(
+                items.Select(x => x.EmployeeId).Distinct().ToArray(),
+                periodStart,
+                periodEnd,
+                batch.PayrollRunID,
+                ct
+            );
+
+            var by = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+            var errors = new List<string>();
+            var created = 0;
+            decimal netTotal = 0m;
+            var recalculated = new List<long>();
+
+            foreach (var item in items)
+            {
+                PayrollCalculationResult r;
+                try
+                {
+                    r = await _payrollCalculationService.CalculateAsync(
+                        item.EmployeeId,
+                        periodStart,
+                        periodEnd,
+                        setup,
+                        ct,
+                        batch.PayrollRunID,
+                        inputs
+                    );
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{item.EmployeeId} - {item.EmployeeName}: {ex.Message}");
+                    continue;
+                }
+                recalculated.Add(item.EmployeeId);
+
+                // Effect on the employee's net pay: earnings up = pay more, deductions up = pay less.
+                var changes = new (string Code, decimal Delta)[]
+                {
+                    ("BASIC", r.BasicSalary - item.BasicSalary),
+                    ("ALLOWANCE", r.Allowance - item.Allowance),
+                    ("OVERTIME", r.Overtime - item.Overtime),
+                    ("BONUS", r.Bonus - item.Bonus),
+                    ("UNPAID_LEAVE", -(r.UnpaidLeaveDeduction - item.UnpaidLeaveDeduction)),
+                    ("EPF", -(r.EpfEmployee - item.EpfEmployee)),
+                    ("SOCSO", -(r.SocsoEmployee - item.SocsoEmployee)),
+                    ("EIS", -(r.EisEmployee - item.EisEmployee)),
+                    ("PCB", -(r.Pcb - item.Pcb)),
+                    ("OTHER_DED", -(r.OtherDeductions - item.OtherDeductions)),
+                };
+
+                foreach (var (code, delta) in changes)
+                {
+                    var amount = decimal.Round(
+                        delta - already.GetValueOrDefault((item.EmployeeId, code)),
+                        2
+                    );
+                    if (amount == 0m)
+                        continue;
+
+                    var text =
+                        $"{RecalcMarker} {batch.PayPeriod} ({PayrollReview.LabelFor(code)}): {reason.Trim()}";
+                    _context.PayrollCarryOverItems.Add(
+                        new PayrollCarryOverItem
+                        {
+                            EmployeeId = item.EmployeeId,
+                            SourceRunId = batch.PayrollRunID,
+                            Section = code,
+                            Description = text.Length > 500 ? text[..500] : text,
+                            Amount = amount,
+                            CreatedBy = by,
+                            CreatedAt = DateTime.Now,
+                        }
+                    );
+                    netTotal += amount;
+                    created++;
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                _context.ChangeTracker.Clear(); // nothing is saved if any employee failed
+                TempData["Toast"] =
+                    Loc.T("Recalculation failed.") + " " + string.Join(" | ", errors.Take(3));
+                return RedirectToPage();
+            }
+
+            // Overtime or bonuses approved after the run are now counted, so lock them to this run.
+            // Otherwise the next run would pay them a second time.
+            await _payrollCalculationService.LockApprovedItemsAsync(
+                batch.PayrollRunID,
+                recalculated,
+                periodStart,
+                periodEnd
+            );
+
+            await _context.SaveChangesAsync(ct);
+
+            TempData["Toast"] =
+                created == 0
+                    ? Loc.T("Recalculated: no differences from what was paid.")
+                    : Loc.T(
+                        "Recalculated: {0} adjustment(s) totalling RM {1} will be included in the next payroll run.",
+                        created,
+                        netTotal.ToString("N2")
+                    );
+            return RedirectToPage();
         }
 
         private static IContainer HeaderCell(IContainer c) =>

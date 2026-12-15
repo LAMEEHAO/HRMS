@@ -1172,9 +1172,9 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var nav = new OfferNavigation(true, true, true, true, employeeCreate: true, employeeSensitive: true);
         var grants = new UserGroupGrantService(db, nav, http);
 
-        // The system group is never available, even before configuring a company restriction.
+        // Before restricting anything: non-system active groups (including Super Admin when not configured as system) are assignable
         var initialAssignable = await grants.GetRecruitmentAssignableAsync(default);
-        Assert.DoesNotContain(initialAssignable, g => g.Id == superAdminRole.Id);
+        Assert.Contains(initialAssignable, g => g.Id == superAdminRole.Id);
         Assert.Contains(initialAssignable, g => g.Id == employeeRole.Id);
 
         // Add SUPER_ADMIN to the opt-out blocklist for Company A
@@ -1254,7 +1254,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
             UserGroupId = superAdminRole.Id
         };
         var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(blockedInput, default));
-        Assert.Equal(UserGroupGrantService.SystemGroupMessage, ex.Message);
+        Assert.Equal(UserGroupGrantService.RestrictedRecruitmentGroupMessage, ex.Message);
 
         // Newly created non-restricted role succeeds on ConvertAsync POST without manual setup
         var allowedInput = new RecruitmentInput

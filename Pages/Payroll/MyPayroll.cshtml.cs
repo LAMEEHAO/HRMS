@@ -2,11 +2,11 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -16,6 +16,10 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
 {
     public PayrollRun? CurrentBatch { get; set; }
     public PayrollItem? MyRecord { get; set; }
+
+    // Carry-overs added into this run (already part of the figures above), and ones waiting for the next run.
+    public List<PayrollCarryOverItem> CarryOvers { get; private set; } = new();
+    public List<PayrollCarryOverItem> PendingCarryOvers { get; private set; } = new();
 
     // How the allowance / other deductions / unpaid leave figures were reached. Null when it
     // could not be worked out (the page then simply shows no breakdown).
@@ -49,7 +53,13 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
         var companyId = User.GetCompanyId();
         CurrentBatch = await context
             .PayrollRuns.Where(x => x.CompanyId == companyId)
-            .Where(x => context.PayrollItems.Any(item => item.PayrollRunId == x.PayrollRunID && item.EmployeeId == employeeId.Value && !item.IsExcluded))
+            .Where(x =>
+                context.PayrollItems.Any(item =>
+                    item.PayrollRunId == x.PayrollRunID
+                    && item.EmployeeId == employeeId.Value
+                    && !item.IsExcluded
+                )
+            )
             .OrderByDescending(x => x.PayrollRunID)
             .FirstOrDefaultAsync();
         if (CurrentBatch == null)
@@ -70,6 +80,21 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
             .PayrollErrorReports.AsNoTracking()
             .Where(x => x.PayrollItemId == MyRecord.Id)
             .OrderByDescending(x => x.Id)
+            .ToListAsync();
+        CarryOvers = await context
+            .PayrollCarryOverItems.AsNoTracking()
+            .Where(x =>
+                x.EmployeeId == employeeId.Value
+                && x.TargetRunId == CurrentBatch.PayrollRunID
+                && x.Status == "Applied"
+            )
+            .OrderBy(x => x.CreatedAt)
+            .ToListAsync();
+
+        PendingCarryOvers = await context
+            .PayrollCarryOverItems.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId.Value && x.Status == "Pending")
+            .OrderBy(x => x.CreatedAt)
             .ToListAsync();
 
         await LoadBreakdownAsync();
@@ -131,14 +156,19 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
             .ToArray();
         if (valid.Length == 0 || description.Length == 0 || description.Length > 2000)
         {
-            TempData["Toast"] =
-                Loc.T("Select at least one section and describe the issue (max 2000 characters).");
+            TempData["Toast"] = Loc.T(
+                "Select at least one section and describe the issue (max 2000 characters)."
+            );
             return RedirectToPage();
         }
         var companyId = User.GetCompanyId();
         var record = await context.PayrollItems.FirstOrDefaultAsync(x =>
-            x.Id == recordId && x.EmployeeId == employeeId.Value && !x.IsExcluded
-            && context.PayrollRuns.Any(run => run.PayrollRunID == x.PayrollRunId && run.CompanyId == companyId)
+            x.Id == recordId
+            && x.EmployeeId == employeeId.Value
+            && !x.IsExcluded
+            && context.PayrollRuns.Any(run =>
+                run.PayrollRunID == x.PayrollRunId && run.CompanyId == companyId
+            )
         );
         if (record == null)
             return NotFound();
@@ -148,7 +178,9 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
             )
         )
         {
-            TempData["Toast"] = Loc.T("You already have a report awaiting review for this payroll.");
+            TempData["Toast"] = Loc.T(
+                "You already have a report awaiting review for this payroll."
+            );
             return RedirectToPage();
         }
         context.PayrollErrorReports.Add(
@@ -172,10 +204,18 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return null;
-        if (User.GetCompanyId() is not { } companyId) return null;
-        return await context.Users
-            .Where(u => u.Id == userId && u.IsActive && u.DeletedAt == null &&
-                context.Employees.Any(e => e.Id == u.EmployeeId && e.CompanyId == companyId && e.DeletedAt == null))
-            .Select(u => u.EmployeeId).FirstOrDefaultAsync();
+        if (User.GetCompanyId() is not { } companyId)
+            return null;
+        return await context
+            .Users.Where(u =>
+                u.Id == userId
+                && u.IsActive
+                && u.DeletedAt == null
+                && context.Employees.Any(e =>
+                    e.Id == u.EmployeeId && e.CompanyId == companyId && e.DeletedAt == null
+                )
+            )
+            .Select(u => u.EmployeeId)
+            .FirstOrDefaultAsync();
     }
 }

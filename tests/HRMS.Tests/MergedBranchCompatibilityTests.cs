@@ -121,8 +121,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         var monthly = new LeaveType
         {
             CompanyId = c.Id, Name = "Monthly accrual verification", DefaultDays = 12,
-            IsPaid = true, IsActive = true, AccrualMethod = "Monthly",
-            AccrualSchedule = "EmploymentAnniversary"
+            IsPaid = true, IsActive = true, AccrualMethod = LeaveAccrualMethod.Monthly
         };
         db.LeaveTypes.Add(monthly);
         await db.SaveChangesAsync();
@@ -137,7 +136,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
 
         t.CarryForwardAllowed = true;
         t.MaxCarryForwardDays = 5;
-        var previous = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.Year == 2026);
+        var previous = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.LeaveTypeID == t.LeaveTypeID && b.Year == 2026);
         previous.TotalDays = 12;
         previous.UsedDays = 4;
         db.FiscalYearSettings.Add(new FiscalYearSetting

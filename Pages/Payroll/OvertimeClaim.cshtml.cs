@@ -543,9 +543,8 @@ public class OvertimeClaimModel : PageModel
                             + $"{claim.OvertimeDate:dd/MM/yyyy} (RM {claim.Amount:N2})"
                     )
                 );
-                followsFlow = request != null;
-                if (request != null)
-                    await _context.SaveChangesAsync();
+                followsFlow = request?.FlowId != null;
+                await _context.SaveChangesAsync();
 
                 await transaction.CommitAsync();
             });
@@ -588,20 +587,6 @@ public class OvertimeClaimModel : PageModel
     private async Task<int> ApplyFlowsToPendingClaimsAsync(long companyId)
     {
         var ct = HttpContext.RequestAborted;
-
-        // Cheap exit when the company has no active overtime flow.
-        var hasFlow = await _context
-            .ApprovalFlows.AsNoTracking()
-            .AnyAsync(
-                f =>
-                    f.CompanyId == companyId
-                    && f.ProcessCode == ApprovalProcess.Overtime
-                    && f.IsActive
-                    && f.Levels.Any(),
-                ct
-            );
-        if (!hasFlow)
-            return 0;
 
         var pending = await _context
             .EmployeeOvertimePay.AsNoTracking()
