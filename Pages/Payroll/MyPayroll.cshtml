@@ -57,7 +57,8 @@
                 <div><strong>RM @Model.MyRecord.GrossSalary.ToString("N2")</strong><small>@L["Gross Salary"]</small></div>
             </article>
             <article><span class="company-metric-icon danger">–</span>
-                <div><strong>RM @Model.MyRecord.TotalDeductions.ToString("N2")</strong><small>@L["Total Deductions"]</small></div>
+                <div><strong>RM @Model.MyRecord.TotalDeductions.ToString("N2")</strong><small>@L["Total Deductions"]</small>
+                </div>
             </article>
             <article><span class="company-metric-icon active">NET</span>
                 <div><strong>RM @Model.MyRecord.NetSalary.ToString("N2")</strong><small>@L["Net Salary"]</small></div>
@@ -112,8 +113,9 @@
                             <details class="pay-box">
                                 <summary class="pay-box-head">
                                     <span class="pay-box-label">@L["Allowance"]</span>
-                                    <span class="pay-box-value"
-                                          style="@Mark("ALLOWANCE")">@Rm(b.AllowanceTotal)</span>
+                                    <span class="pay-box-value" style="@Mark("ALLOWANCE")">
+                                        @Rm(b?.AllowanceTotal ?? Model.MyRecord.Allowance)
+                                    </span>
                                 </summary>
                                 <div class="pay-box-detail">
                                     @if (b == null || b.Allowances.Count == 0)
@@ -138,288 +140,343 @@
                                                         <td>
                                                             @if (line.Quantity.HasValue)
                                                             {
-                                                                <text>@Rm(line.Rate) &times; @L["{0} working day(s)", Qty(line.Quantity.Value)]</text>
-                                                                }
-                                                    else
-                                                                {
-                                                                    <text>@FreqText(line.Frequency) @Rm(line.Rate)</text>
-                                                                }
-                                                            </td>
-                                                            <td class="num">@Rm(line.Amount)</td>
-                                                        </tr>
-                                                    }
-                                                </tbody>
-                                                <tfoot>
-                                                    <tr>
-                                                        <td colspan="2">@L["Total allowance"]</td>
-                                                        <td class="num">@Rm(b.AllowanceTotal)</td>
-                                                    </tr>
-                                                </tfoot>
-                                            </table>
-                                            @if (Model.AllowanceDiffers)
-                                            {
-                                                <p class="pay-note pay-note-warn">@L["This breakdown is based on your current allowance records and does not match the figure above. The figure above is the one used in this payroll."]</p>
-                                            }
-                                        }
-                                    </div>
-                                </details>
-
-                                <div class="pay-box">
-                                    <div class="pay-box-head">
-                                        <span class="pay-box-label">@L["Overtime"]</span>
-                                        <span class="pay-box-value"
-                                              style="@Mark("OVERTIME")">@Rm(Model.MyRecord.Overtime)</span>
-                                    </div>
-                                </div>
-
-                                <div class="pay-box">
-                                    <div class="pay-box-head">
-                                        <span class="pay-box-label">@L["Bonus"]</span>
-                                        <span class="pay-box-value" style="@Mark("BONUS")">@Rm(Model.MyRecord.Bonus)</span>
-                                    </div>
-                                </div>
-
-                                <h6 class="pay-items-heading">@L["Deductions"]</h6>
-
-                                <div class="pay-box">
-                                    <div class="pay-box-head">
-                                        <span class="pay-box-label">@L["EPF"]</span>
-                                        <span class="pay-box-value" style="@Mark("EPF")">@Rm(Model.MyRecord.EpfEmployee)</span>
-                                    </div>
-                                </div>
-
-                                <div class="pay-box">
-                                    <div class="pay-box-head">
-                                        <span class="pay-box-label">@L["SOCSO"]</span>
-                                        <span class="pay-box-value"
-                                              style="@Mark("SOCSO")">@Rm(Model.MyRecord.SocsoEmployee)</span>
-                                    </div>
-                                </div>
-
-                                <div class="pay-box">
-                                    <div class="pay-box-head">
-                                        <span class="pay-box-label">@L["EIS"]</span>
-                                        <span class="pay-box-value" style="@Mark("EIS")">@Rm(Model.MyRecord.EisEmployee)</span>
-                                    </div>
-                                </div>
-
-                                <div class="pay-box">
-                                    <div class="pay-box-head">
-                                        <span class="pay-box-label">@L["PCB"]</span>
-                                        <span class="pay-box-value" style="@Mark("PCB")">@Rm(Model.MyRecord.Pcb)</span>
-                                    </div>
-                                </div>
-
-                                <details class="pay-box">
-                                    <summary class="pay-box-head">
-                                        <span class="pay-box-label">@L["Unpaid leave"]</span>
-                                        <span class="pay-box-value"
-                                              style="@Mark("UNPAID_LEAVE")">@Rm(Model.MyRecord.UnpaidLeaveDeduction)</span>
-                                    </summary>
-                                    <div class="pay-box-detail">
-                                        @if (b == null || b.UnpaidLeave.Count == 0)
-                                        {
-                                            <p class="pay-note">@L["No unpaid leave was deducted in this period."]</p>
-                                        }
-                                        else
-                                        {
-                                            <p class="pay-note">@L["Monthly basic salary:"] <strong>@Rm(b.MonthlySalary)</strong></p>
-                                            @foreach (var line in b.UnpaidLeave)
-                                            {
-                                                <div class="pay-leave-line">
-                                                    <div class="pay-leave-title">
-                                                        @line.LeaveType &middot;
-                                                        @(line.From == line.To
-                                                            ? line.From.ToString("dd MMM yyyy")
-                                                            : line.From.ToString("dd MMM") + " – " + line.To.ToString("dd MMM yyyy"))
-                                                        @(line.HalfDay ? L["(half day)"].Value : "")
-                                                    </div>
-                                                    <div class="pay-leave-math">
-                                                        @Rm(b.MonthlySalary) &divide; @L["{0} day(s)", Qty(line.Divisor)]
-                                                        = @L["{0} per day", Rm(line.DailyRate)]<br />
-                                                        @Rm(line.DailyRate) &times; @L["{0} day(s)", Qty(line.Days)]
-                                                        = <strong>@Rm(line.Amount)</strong>
-                                                    </div>
-                                                    <div class="pay-leave-basis">@L["Divisor:"] @line.BasisLabel</div>
-                                                </div>
-                                            }
-                                            <table class="pay-detail-table">
-                                                <tfoot>
-                                                    <tr>
-                                                        <td>@L["Total unpaid leave ({0} day(s))", Qty(b.UnpaidLeaveDays)]</td>
-                                                        <td class="num">@Rm(b.UnpaidLeaveTotal)</td>
-                                                    </tr>
-                                                </tfoot>
-                                            </table>
-                                            <p class="pay-note">@L["Days exclude rest days and public holidays unless your shift deducts for those inside a leave period. EPF, SOCSO, EIS and PCB are worked out on pay after this deduction."]</p>
-                                                @if (Model.UnpaidLeaveDiffers)
-                                                {
-                                                    <p class="pay-note pay-note-warn">@L["This breakdown is based on your current leave records and does not match the figure above. The figure above is the one used in this payroll."]</p>
-                                                    }
-                                                }
-                                            </div>
-                                        </details>
-
-                                        <details class="pay-box">
-                                            <summary class="pay-box-head">
-                                                <span class="pay-box-label">@L["Other deductions"]</span>
-                                                <span class="pay-box-value"
-                                                      style="@Mark("OTHER_DED")">@Rm(b.DeductionTotal)</span>
-                                            </summary>
-                                            <div class="pay-box-detail">
-                                                @if (b == null || b.Deductions.Count == 0)
-                                                {
-                                                    <p class="pay-note">@L["No other deductions apply to this period."]</p>
-                                                }
-                                                else
-                                                {
-                                                    <table class="pay-detail-table">
-                                                        <thead>
-                                                            <tr>
-                                                                <th>@L["Deduction"]</th>
-                                                                <th>@L["How it is worked out"]</th>
-                                                                <th class="num">@L["Amount"]</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            @foreach (var line in b.Deductions)
+                                                                <text>
+                                                                    @Rm(line.Rate) &times; @L["{0} working day(s)",
+                                                                    Qty(line.Quantity.Value)]
+                                                                </text>
+                                                            }
+                                                            else
                                                             {
-                                                                <tr>
-                                                                    <td>@line.Name</td>
-                                                                    <td>
-                                                                        @if (!string.IsNullOrEmpty(line.Note))
-                                                                        {
-                                                                            <text>@line.Note</text>
-                                                                        }
-                                                                        else if (line.Quantity.HasValue)
-                                                                        {
-                                                                            <text>@Rm(line.Rate) &times; @L["{0} working day(s)", Qty(line.Quantity.Value)]</text>
-                                                                            }
-                                                                else
-                                                                            {
-                                                                                <text>@FreqText(line.Frequency) @Rm(line.Rate)</text>
-                                                                            }
-                                                                        </td>
-                                                                        <td class="num">@Rm(line.Amount)</td>
-                                                                    </tr>
-                                                                }
-                                                            </tbody>
-                                                            <tfoot>
-                                                                <tr>
-                                                                    <td colspan="2">@L["Total other deductions"]</td>
-                                                                    <td class="num">@Rm(b.DeductionTotal)</td>
-                                                                </tr>
-                                                            </tfoot>
-                                                        </table>
-                                                        @if (Model.DeductionsDiffer)
-                                                        {
-                                                            <p class="pay-note pay-note-warn">@L["This breakdown is based on your current deduction records and does not match the figure above. The figure above is the one used in this payroll."]</p>
-                                                        }
-                                                    }
-                                                </div>
-                                            </details>
-                                        </div>
-
-                                        <div class="company-support-note">
-                                            <span aria-hidden="true">i</span>
-                                            <p>
-                                                @(Model.AmendableNow
-                                                    ? L["Payroll has not been paid out yet. If something is wrong, report it below and it will be corrected in this run."]
-                                                    : L["The bank file has already been generated. If something is wrong, report it below and the correction will be carried over to the next payroll run."])
-                                            </p>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                @if (Model.MyReports.Count > 0)
-                                {
-                                    <section class="content-cards company-list-card">
-                                        <header class="company-card-header">
-                                            <div><span>@L["Reports"]</span>
-                                                <h2>@L["My reports"]</h2>
-                                            </div>
-                                            <small>@L["{0} report(s)", Model.MyReports.Count]</small>
-                                        </header>
-
-                                        <div class="company-table-wrap">
-                                            <table class="company-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th>@L["Date"]</th>
-                                                        <th>@L["Sections"]</th>
-                                                        <th>@L["Status"]</th>
-                                                        <th>@L["Remarks"]</th>
+                                                                <text>@FreqText(line.Frequency) @Rm(line.Rate)</text>
+                                                            }
+                                                        </td>
+                                                        <td class="num">@Rm(line.Amount)</td>
                                                     </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach (var rep in Model.MyReports)
-                                                    {
-                                                        <tr>
-                                                            <td class="nowrap">@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
-                                                            <td>
-                                                                @string.Join(", ", rep.Sections.Split(',').Select(c =>
-                                                                    L[HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ??
-                                                    c].Value))
-                                                            </td>
-                                                            <td>
-                                                                @(rep.Status switch
-                                                                {
-                                                                    "Pending" => L["Waiting for payroll to review"].Value,
-                                                                    "Amended" => L["Corrected in this payroll"].Value,
-                                                                    "CarriedOver" => L["Will be paid / deducted in your next payroll"].Value,
-                                                                    "Rejected" => L["Not accepted"].Value,
-                                                                    _ => L[rep.Status ?? ""].Value,
-                                                                })
-                                                            </td>
-                                                            <td>@rep.AdminRemarks</td>
-                                                        </tr>
-                                                    }
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </section>
-                                }
+                                                }
+                                            </tbody>
+                                            <tfoot>
+                                                <tr>
+                                                    <td colspan="2">@L["Total allowance"]</td>
+                                                    <td class="num">@Rm(b?.AllowanceTotal ?? Model.MyRecord.Allowance)</td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                        @if (Model.AllowanceDiffers)
+                                        {
+                                            <p class="pay-note pay-note-warn">@L["This breakdown is based on your current allowance records and does not match the figure above. The figure above is the one used in this payroll."]</p>
+                                        }
+                                    }
+                                </div>
+                            </details>
+
+                            <div class="pay-box">
+                                <div class="pay-box-head">
+                                    <span class="pay-box-label">@L["Overtime"]</span>
+                                    <span class="pay-box-value"
+                                          style="@Mark("OVERTIME")">@Rm(Model.MyRecord.Overtime)</span>
+                                </div>
                             </div>
 
-                            <!-- REPORT A PAYROLL ERROR PANEL -->
-                            <aside id="payrollErrorPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
-                                   aria-label="@L["Report a payroll error"]" hidden>
-                                <header>
-                                    <div><span>@L["Payroll review"]</span>
-                                        <h2>@L["Report a payroll error"]</h2>
-                                    </div>
-                                    <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
-                                </header>
+                            <div class="pay-box">
+                                <div class="pay-box-head">
+                                    <span class="pay-box-label">@L["Bonus"]</span>
+                                    <span class="pay-box-value" style="@Mark("BONUS")">@Rm(Model.MyRecord.Bonus)</span>
+                                </div>
+                            </div>
 
-                                <form method="post" asp-page-handler="ReportError" class="company-form">
-                                    <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
+                            <h6 class="pay-items-heading">@L["Deductions"]</h6>
 
-                                    <div class="module-panel-section">
-                                        <h3>@L["Which sections look wrong?"]</h3>
-                                        <div class="module-check-grid">
-                                            @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
-                                            {
-                                                <label class="module-check">
-                                                    <input type="checkbox" name="sections" value="@s.Code" />
-                                                    <span>@L[s.Label]</span>
-                                                </label>
-                                            }
-                                        </div>
-                                    </div>
+                            <div class="pay-box">
+                                <div class="pay-box-head">
+                                    <span class="pay-box-label">@L["EPF"]</span>
+                                    <span class="pay-box-value" style="@Mark("EPF")">@Rm(Model.MyRecord.EpfEmployee)</span>
+                                </div>
+                            </div>
 
-                                    <div class="module-field">
-                                        <label for="payrollErrorDescription">@L["Description"]</label>
-                                        <textarea id="payrollErrorDescription" name="description" rows="4" maxlength="2000"
-                                                  placeholder="@L["Describe what is incorrect and what you expected"]"></textarea>
-                                    </div>
+                            <div class="pay-box">
+                                <div class="pay-box-head">
+                                    <span class="pay-box-label">@L["SOCSO"]</span>
+                                    <span class="pay-box-value"
+                                          style="@Mark("SOCSO")">@Rm(Model.MyRecord.SocsoEmployee)</span>
+                                </div>
+                            </div>
 
-                                    <footer>
-                                        <button type="button" class="dashboard-button company-cancel-button"
-                                                data-module-panel-close>@L["Cancel"]</button>
-                                        <button type="submit" class="dashboard-button company-primary-button">@L["Submit report"]</button>
-                                    </footer>
-                                </form>
-                            </aside>
+                            <div class="pay-box">
+                                <div class="pay-box-head">
+                                    <span class="pay-box-label">@L["EIS"]</span>
+                                    <span class="pay-box-value" style="@Mark("EIS")">@Rm(Model.MyRecord.EisEmployee)</span>
+                                </div>
+                            </div>
+
+                            <div class="pay-box">
+                                <div class="pay-box-head">
+                                    <span class="pay-box-label">@L["PCB"]</span>
+                                    <span class="pay-box-value" style="@Mark("PCB")">@Rm(Model.MyRecord.Pcb)</span>
+                                </div>
+                            </div>
+
+                            <details class="pay-box">
+                                <summary class="pay-box-head">
+                                    <span class="pay-box-label">@L["Unpaid leave"]</span>
+                                    <span class="pay-box-value"
+                                          style="@Mark("UNPAID_LEAVE")">@Rm(Model.MyRecord.UnpaidLeaveDeduction)</span>
+                                </summary>
+                                <div class="pay-box-detail">
+                                    @if (b == null || b.UnpaidLeave.Count == 0)
+                                    {
+                                        <p class="pay-note">@L["No unpaid leave was deducted in this period."]</p>
+                                    }
+                                    else
+                                    {
+                                        <p class="pay-note">@L["Monthly basic salary:"] <strong>@Rm(b.MonthlySalary)</strong>
+                                        </p>
+                                        @foreach (var line in b.UnpaidLeave)
+                                        {
+                                            <div class="pay-leave-line">
+                                                <div class="pay-leave-title">
+                                                    @line.LeaveType &middot;
+                                                    @(line.From == line.To
+                                                        ? line.From.ToString("dd MMM yyyy")
+                                                        : line.From.ToString("dd MMM") + " – " + line.To.ToString("dd MMM yyyy"))
+                                                    @(line.HalfDay ? L["(half day)"].Value : "")
+                                                </div>
+                                                <div class="pay-leave-math">
+                                                    @Rm(b.MonthlySalary) &divide; @L["{0} day(s)", Qty(line.Divisor)]
+                                                    = @L["{0} per day", Rm(line.DailyRate)]<br />
+                                                    @Rm(line.DailyRate) &times; @L["{0} day(s)", Qty(line.Days)]
+                                                    = <strong>@Rm(line.Amount)</strong>
+                                                </div>
+                                                <div class="pay-leave-basis">@L["Divisor:"] @line.BasisLabel</div>
+                                            </div>
+                                        }
+                                        <table class="pay-detail-table">
+                                            <tfoot>
+                                                <tr>
+                                                    <td>@L["Total unpaid leave ({0} day(s))", Qty(b.UnpaidLeaveDays)]</td>
+                                                    <td class="num">@Rm(b.UnpaidLeaveTotal)</td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                        <p class="pay-note">@L["Days exclude rest days and public holidays unless your shift deducts for those inside a leave period. EPF, SOCSO, EIS and PCB are worked out on pay after this deduction."]</p>
+                                        @if (Model.UnpaidLeaveDiffers)
+                                        {
+                                            <p class="pay-note pay-note-warn">@L["This breakdown is based on your current leave records and does not match the figure above. The figure above is the one used in this payroll."]</p>
+                                        }
+                                    }
+                                </div>
+                            </details>
+
+                            <details class="pay-box">
+                                <summary class="pay-box-head">
+                                    <span class="pay-box-label">@L["Other deductions"]</span>
+                                    <span class="pay-box-value" style="@Mark("OTHER_DED")">
+                                        @Rm(b?.DeductionTotal ?? Model.MyRecord.OtherDeductions)
+                                    </span>
+                                </summary>
+                                <div class="pay-box-detail">
+                                    @if (b == null || b.Deductions.Count == 0)
+                                    {
+                                        <p class="pay-note">@L["No other deductions apply to this period."]</p>
+                                    }
+                                    else
+                                    {
+                                        <table class="pay-detail-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>@L["Deduction"]</th>
+                                                    <th>@L["How it is worked out"]</th>
+                                                    <th class="num">@L["Amount"]</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var line in b.Deductions)
+                                                {
+                                                    <tr>
+                                                        <td>@line.Name</td>
+                                                        <td>
+                                                            @if (!string.IsNullOrEmpty(line.Note))
+                                                            {
+                                                                <text>@line.Note</text>
+                                                            }
+                                                            else if (line.Quantity.HasValue)
+                                                            {
+                                                                <text>
+                                                                    @Rm(line.Rate) &times; @L["{0} working day(s)",
+                                                                    Qty(line.Quantity.Value)]
+                                                                </text>
+                                                            }
+                                                            else
+                                                            {
+                                                                <text>@FreqText(line.Frequency) @Rm(line.Rate)</text>
+                                                            }
+                                                        </td>
+                                                        <td class="num">@Rm(line.Amount)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                            <tfoot>
+                                                <tr>
+                                                    <td colspan="2">@L["Total other deductions"]</td>
+                                                    <td class="num">@Rm(b?.DeductionTotal ?? Model.MyRecord.OtherDeductions)
+                                                    </td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                        @if (Model.DeductionsDiffer)
+                                        {
+                                            <p class="pay-note pay-note-warn">@L["This breakdown is based on your current deduction records and does not match the figure above. The figure above is the one used in this payroll."]</p>
+                                        }
+                                    }
+                                </div>
+                            </details>
                         </div>
-                    }
-                </div>
+
+                        @if (Model.CarryOvers.Count > 0)
+                        {
+                            <h6 class="pay-items-heading">@L["Carried over from earlier payroll"]</h6>
+                            <div class="pay-box">
+                                <div class="pay-box-detail">
+                                    <table class="pay-detail-table">
+                                        <thead>
+                                            <tr>
+                                                <th>@L["Section"]</th>
+                                                <th>@L["Reason"]</th>
+                                                <th class="num">@L["Amount"]</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var c in Model.CarryOvers)
+                                            {
+                                                <tr>
+                                                    <td>@L[HrmsLogin.Services.PayrollReview.LabelFor(c.Section)]</td>
+                                                    <td>@c.Description</td>
+                                                    <td class="num @(c.Amount < 0 ? "module-negative" : "module-positive")">
+                                                        @(c.Amount < 0 ? "-" : "+")@Rm(Math.Abs(c.Amount))
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <td colspan="2">@L["Net effect on this payroll"]</td>
+                                                <td class="num">@Rm(Model.CarryOvers.Sum(x => x.Amount))</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                    <p class="pay-note">@L["These amounts are already included in the figures above."]</p>
+                                </div>
+                            </div>
+                        }
+
+                        @if (Model.PendingCarryOvers.Count > 0)
+                        {
+                            <p class="pay-note">
+                                @L["{0} correction(s) totalling {1} will be added to your next payroll.",
+                                    Model.PendingCarryOvers.Count, Rm(Model.PendingCarryOvers.Sum(x => x.Amount))]
+                            </p>
+                        }
+
+                        <div class="company-support-note">
+                            <span aria-hidden="true">i</span>
+                            <p>
+                                @(Model.AmendableNow
+                                    ? L["Payroll has not been paid out yet. If something is wrong, report it below and it will be corrected in this run."]
+                                    : L["The bank file has already been generated. If something is wrong, report it below and the correction will be carried over to the next payroll run."])
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                @if (Model.MyReports.Count > 0)
+                {
+                    <section class="content-cards company-list-card">
+                        <header class="company-card-header">
+                            <div><span>@L["Reports"]</span>
+                                <h2>@L["My reports"]</h2>
+                            </div>
+                            <small>@L["{0} report(s)", Model.MyReports.Count]</small>
+                        </header>
+
+                        <div class="company-table-wrap">
+                            <table class="company-table">
+                                <thead>
+                                    <tr>
+                                        <th>@L["Date"]</th>
+                                        <th>@L["Sections"]</th>
+                                        <th>@L["Status"]</th>
+                                        <th>@L["Remarks"]</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var rep in Model.MyReports)
+                                    {
+                                        <tr>
+                                            <td class="nowrap">@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
+                                            <td>
+                                                @string.Join(", ", rep.Sections.Split(',').Select(c =>
+                                                    L[HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label
+                                    ??
+                                    c].Value))
+                                            </td>
+                                            <td>
+                                                @(rep.Status switch
+                                                {
+                                                    "Pending" => L["Waiting for payroll to review"].Value,
+                                                    "Amended" => L["Corrected in this payroll"].Value,
+                                                    "CarriedOver" => L["Will be paid / deducted in your next payroll"].Value,
+                                                    "Rejected" => L["Not accepted"].Value,
+                                                    _ => L[rep.Status ?? ""].Value,
+                                                })
+                                            </td>
+                                            <td>@rep.AdminRemarks</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                }
+            </div>
+
+            <!-- REPORT A PAYROLL ERROR PANEL -->
+            <aside id="payrollErrorPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
+                   aria-label="@L["Report a payroll error"]" hidden>
+                <header>
+                    <div><span>@L["Payroll review"]</span>
+                        <h2>@L["Report a payroll error"]</h2>
+                    </div>
+                    <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
+                </header>
+
+                <form method="post" asp-page-handler="ReportError" class="company-form">
+                    <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
+
+                    <div class="module-panel-section">
+                        <h3>@L["Which sections look wrong?"]</h3>
+                        <div class="module-check-grid">
+                            @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
+                            {
+                                <label class="module-check">
+                                    <input type="checkbox" name="sections" value="@s.Code" />
+                                    <span>@L[s.Label]</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="module-field">
+                        <label for="payrollErrorDescription">@L["Description"]</label>
+                        <textarea id="payrollErrorDescription" name="description" rows="4" maxlength="2000"
+                                  placeholder="@L["Describe what is incorrect and what you expected"]"></textarea>
+                    </div>
+
+                    <footer>
+                        <button type="button" class="dashboard-button company-cancel-button"
+                                data-module-panel-close>@L["Cancel"]</button>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Submit report"]</button>
+                    </footer>
+                </form>
+            </aside>
+        </div>
+    }
+</div>

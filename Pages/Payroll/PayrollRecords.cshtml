@@ -42,17 +42,18 @@
         </article>
         <article><span class="company-metric-icon warn">✎</span>
             <div><strong>@Model.CompletedRuns.Count(r => r.HasEditsDuringValidation)</strong><small>@L["Edited in validation"]</small></div>
-            </article>
-        </section>
+        </article>
+    </section>
 
-        <div class="company-workspace panel-wide @(Model.SelectedRun != null ? "editor-open" : "")">
-            <!-- FINALIZED RUNS -->
-            <section class="content-cards company-list-card">
-                <header class="company-card-header">
-                    <div><span>@L["Historical payroll batches"]</span>
-                        <h2>@L["Finalized Payroll Runs"]</h2>
-                    </div>
-                    <small>@(Model.CompletedRuns.Count == 1 ? L["{0} run", Model.CompletedRuns.Count] : L["{0} runs", Model.CompletedRuns.Count])</small>
+    <div class="company-workspace panel-wide @(Model.SelectedRun != null ? "editor-open" : "")">
+        <!-- FINALIZED RUNS -->
+        <section class="content-cards company-list-card">
+            <header class="company-card-header">
+                <div><span>@L["Historical payroll batches"]</span>
+                    <h2>@L["Finalized Payroll Runs"]</h2>
+                </div>
+                <small>@(Model.CompletedRuns.Count == 1 ? L["{0} run", Model.CompletedRuns.Count] : L["{0} runs",
+                                                                                Model.CompletedRuns.Count])</small>
                 </header>
 
                 <div class="company-table-wrap">
@@ -71,193 +72,205 @@
                             {
                                 <tr>
                                     <td colspan="5">
-                                        <div class="company-empty"><span>▤</span><strong>@L["No completed payroll runs"]</strong><small>@L["Finalized payroll runs will appear here."]</small></div>
+                                        <div class="company-empty"><span>▤</span><strong>@L["No completed payroll runs"]</strong><small>@L["Finalized payroll runs will appear here."]</small>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var run in Model.CompletedRuns)
+                                {
+                                    bool isSelected = Model.SelectedRun?.PayrollRunID == run.PayrollRunID;
+
+                                    <tr class="@(isSelected ? "is-selected" : "")">
+                                        <td>
+                                            <a href="@Url.Page("/Payroll/PayrollRecords", new { selectedRunId = run.PayrollRunID })"
+                                               class="module-link payroll-run-item @(isSelected ? "selected" : "")">
+                                                @L["Payroll Run — {0}", run.PayPeriod]
+                                            </a>
+                                            @if (run.HasEditsDuringValidation)
+                                            {
+                                                <small title="@L["Manual adjustments were made during validation stage"]">✎ @L["Edited in Validation"]</small>
+                                            }
                                         </td>
+                                        <td><span class="company-status approved"><i></i>@L[run.Status ?? ""]</span></td>
+                                        <td class="nowrap">@(run.PayDate?.ToString("dd MMM yyyy") ?? L["N/A"].Value)</td>
+                                        <td class="num">@run.EmployeeCount</td>
+                                        <td class="num"><strong>RM @run.TotalNetPayout.ToString("N2")</strong></td>
                                     </tr>
                                 }
-                        else
-                                {
-                                    @foreach (var run in Model.CompletedRuns)
-                                    {
-                                        bool isSelected = Model.SelectedRun?.PayrollRunID == run.PayrollRunID;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
-                                        <tr class="@(isSelected ? "is-selected" : "")">
-                                            <td>
-                                                <a href="@Url.Page("/Payroll/PayrollRecords", new { selectedRunId = run.PayrollRunID })"
-                                                   class="module-link payroll-run-item @(isSelected ? "selected" : "")">
-                                                    @L["Payroll Run — {0}", run.PayPeriod]
-                                                </a>
-                                                @if (run.HasEditsDuringValidation)
-                                                {
-                                                    <small title="@L["Manual adjustments were made during validation stage"]">✎ @L["Edited in Validation"]</small>
-                                                    }
-                                                </td>
-                                                <td><span class="company-status approved"><i></i>@L[run.Status ?? ""]</span></td>
-                                                <td class="nowrap">@(run.PayDate?.ToString("dd MMM yyyy") ?? L["N/A"].Value)</td>
-                                                <td class="num">@run.EmployeeCount</td>
-                                                <td class="num"><strong>RM @run.TotalNetPayout.ToString("N2")</strong></td>
-                                            </tr>
-                                        }
-                                    }
-                                </tbody>
-                            </table>
+            <!-- SELECTED RUN (side panel) -->
+            @if (Model.SelectedRun != null)
+            {
+                <aside class="content-cards company-editor module-panel payroll-detail-card" data-module-panel
+                       aria-label="@L["Payroll batch details"]">
+                    <header>
+                        <div><span>@L["Payroll Batch Details"]</span>
+                            <h2>@Model.SelectedRun.PayPeriod</h2>
                         </div>
-                    </section>
+                        <a href="@Url.Page("/Payroll/PayrollRecords", new { closeDetails = true })"
+                           class="module-close payroll-detail-close" title="@L["Close"]"
+                           aria-label="@L["Close payroll details"]">×</a>
+                    </header>
 
-                    <!-- SELECTED RUN (side panel) -->
-                    @if (Model.SelectedRun != null)
-                    {
-                        <aside class="content-cards company-editor module-panel payroll-detail-card" data-module-panel
-                               aria-label="@L["Payroll batch details"]">
-                            <header>
-                                <div><span>@L["Payroll Batch Details"]</span>
-                                    <h2>@Model.SelectedRun.PayPeriod</h2>
+                    <div class="module-panel-body">
+                        <!-- AUDIT / METADATA -->
+                        <div class="module-panel-section">
+                            <h3>@L["Payroll Information"]</h3>
+                            <p>@L["Processing and approval details"]</p>
+                            <dl class="module-kv">
+                                <div>
+                                    <dt>@L["Processed By"]</dt>
+                                    <dd>@(Model.SelectedRun.CreatedBy ?? L["System"].Value)</dd>
                                 </div>
-                                <a href="@Url.Page("/Payroll/PayrollRecords", new { closeDetails = true })"
-                                   class="module-close payroll-detail-close" title="@L["Close"]" aria-label="@L["Close payroll details"]">×</a>
-                            </header>
-
-                            <div class="module-panel-body">
-                                <!-- AUDIT / METADATA -->
-                                <div class="module-panel-section">
-                                    <h3>@L["Payroll Information"]</h3>
-                                    <p>@L["Processing and approval details"]</p>
-                                    <dl class="module-kv">
-                                        <div>
-                                            <dt>@L["Processed By"]</dt>
-                                            <dd>@(Model.SelectedRun.CreatedBy ?? L["System"].Value)</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Approved By"]</dt>
-                                            <dd>@(Model.SelectedRun.ApprovedBy ?? L["N/A"].Value)</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Approval Date & Time"]</dt>
-                                            <dd>@(Model.SelectedRun.ApprovedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? L["N/A"].Value)</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Final Payment Date"]</dt>
-                                            <dd>@(Model.SelectedRun.PayDate?.ToString("dd MMM yyyy, hh:mm tt") ?? L["N/A"].Value)</dd>
-                                        </div>
-                                    </dl>
+                                <div>
+                                    <dt>@L["Approved By"]</dt>
+                                    <dd>@(Model.SelectedRun.ApprovedBy ?? L["N/A"].Value)</dd>
                                 </div>
-
-                                <!-- FINANCIAL SUMMARY -->
-                                <div class="module-panel-section">
-                                    <h3>@L["Payroll Summary"]</h3>
-                                    <p>@L["Finalized payroll totals"]</p>
-                                    <dl class="module-kv">
-                                        <div>
-                                            <dt>@L["Total Gross Salary"]</dt>
-                                            <dd>RM @Model.SelectedRun.TotalGross.ToString("N2")</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Total EPF (EE / ER)"]</dt>
-                                            <dd>RM @(Model.SelectedRun.TotalEpfEmployee + Model.SelectedRun.TotalEpfEmployer)</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Total Deductions"]</dt>
-                                            <dd class="module-negative">RM @Model.SelectedRun.TotalEmployeeDeductions.ToString("N2")
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Total SOCSO (EE / ER)"]</dt>
-                                            <dd>RM @(Model.SelectedRun.TotalSocsoEmployee + Model.SelectedRun.TotalSocsoEmployer)</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Total Net Payout"]</dt>
-                                            <dd class="module-positive">RM @Model.SelectedRun.TotalNetPayout.ToString("N2")</dd>
-                                        </div>
-                                        <div>
-                                            <dt>@L["Total PCB / Taxes"]</dt>
-                                            <dd>RM @Model.SelectedRun.TotalPcb.ToString("N2")</dd>
-                                        </div>
-                                    </dl>
+                                <div>
+                                    <dt>@L["Approval Date & Time"]</dt>
+                                    <dd>@(Model.SelectedRun.ApprovedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? L["N/A"].Value)</dd>
                                 </div>
+                                <div>
+                                    <dt>@L["Final Payment Date"]</dt>
+                                    <dd>@(Model.SelectedRun.PayDate?.ToString("dd MMM yyyy, hh:mm tt") ?? L["N/A"].Value)</dd>
+                                </div>
+                            </dl>
+                        </div>
 
-                                <!-- VALIDATION AUDIT -->
-                                @if (Model.AuditLogs.Any())
-                                {
-                                    <div class="module-panel-section">
-                                        <h3>@L["Validation Stage Adjustments"]</h3>
-                                        <p>@L["Manual changes made during payroll validation."]</p>
-                                        <div class="company-table-wrap">
-                                            <table class="company-table compact payroll-audit-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th>@L["Employee"]</th>
-                                                        <th>@L["Field"]</th>
-                                                        <th class="num">@L["Original"]</th>
-                                                        <th class="num">@L["Adjusted"]</th>
-                                                        <th>@L["Modified By"]</th>
-                                                        <th>@L["Time"]</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach (var log in Model.AuditLogs)
-                                                    {
-                                                        <tr>
-                                                            <td>@log.EmployeeName</td>
-                                                            <td>@L[log.FieldName ?? ""]</td>
-                                                            <td class="num module-muted">RM @log.OldValue.ToString("N2")</td>
-                                                            <td class="num"><strong>RM @log.NewValue.ToString("N2")</strong></td>
-                                                            <td>@log.ModifiedBy</td>
-                                                            <td class="nowrap">@log.ModifiedAt.ToString("g")</td>
-                                                        </tr>
-                                                    }
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                }
+                        <!-- FINANCIAL SUMMARY -->
+                        <div class="module-panel-section">
+                            <h3>@L["Payroll Summary"]</h3>
+                            <p>@L["Finalized payroll totals"]</p>
+                            <dl class="module-kv">
+                                <div>
+                                    <dt>@L["Total Gross Salary"]</dt>
+                                    <dd>RM @Model.SelectedRun.TotalGross.ToString("N2")</dd>
+                                </div>
+                                <div>
+                                    <dt>@L["Total EPF (EE / ER)"]</dt>
+                                    <dd>RM @(Model.SelectedRun.TotalEpfEmployee + Model.SelectedRun.TotalEpfEmployer)</dd>
+                                </div>
+                                <div>
+                                    <dt>@L["Total Deductions"]</dt>
+                                    <dd class="module-negative">RM @Model.SelectedRun.TotalEmployeeDeductions.ToString("N2")
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>@L["Total SOCSO (EE / ER)"]</dt>
+                                    <dd>RM @(Model.SelectedRun.TotalSocsoEmployee + Model.SelectedRun.TotalSocsoEmployer)</dd>
+                                </div>
+                                <div>
+                                    <dt>@L["Total Net Payout"]</dt>
+                                    <dd class="module-positive">RM @Model.SelectedRun.TotalNetPayout.ToString("N2")</dd>
+                                </div>
+                                <div>
+                                    <dt>@L["Total PCB / Taxes"]</dt>
+                                    <dd>RM @Model.SelectedRun.TotalPcb.ToString("N2")</dd>
+                                </div>
+                            </dl>
+                        </div>
 
-                                @if (Model.CanViewEmployeeBreakdown)
-                                {
-                                    <!-- EMPLOYEE BREAKDOWN -->
-                                    <div class="module-panel-section">
-                                        <h3>@L["Employee Breakdown"]</h3>
-                                        <p>@L["Individual finalized payroll amounts · {0} employees", Model.SelectedRunItems.Count]</p>
-                                        <div class="company-table-wrap payroll-breakdown-wrapper">
-                                            <table class="company-table compact payroll-breakdown-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th>@L["Emp #"]</th>
-                                                        <th>@L["Name"]</th>
-                                                        <th class="num">@L["Gross"]</th>
-                                                        <th class="num">@L["Deductions"]</th>
-                                                        <th class="num">@L["Net Pay"]</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach (var item in Model.SelectedRunItems)
-                                                    {
-                                                        <tr>
-                                                            <td>@item.EmployeeNumber</td>
-                                                            <td class="employee-name">@item.EmployeeName</td>
-                                                            <td class="num">RM @item.GrossSalary.ToString("N2")</td>
-                                                            <td class="num module-negative">RM @item.TotalDeductions.ToString("N2")</td>
-                                                            <td class="num"><strong>RM @item.NetSalary.ToString("N2")</strong></td>
-                                                        </tr>
-                                                    }
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                }
-
-                                <!-- EXPORT ACTIONS -->
-                                <div class="module-panel-section">
-                                    <div class="module-actions">
-                                        <a asp-page="/Payroll/PayrollRun" asp-page-handler="DownloadBankPdf"
-                                           asp-route-batchId="@Model.SelectedRun.PayrollRunID"
-                                           class="ms-mini-button primary payroll-download-button">
-                                           <i class="fas fa-file-pdf"></i>
-                                            <span aria-hidden="true">↓</span> @L["Download Bank File"]
-                                        </a>
-                                    </div>
+                        <!-- VALIDATION AUDIT -->
+                        @if (Model.AuditLogs.Any())
+                        {
+                            <div class="module-panel-section">
+                                <h3>@L["Validation Stage Adjustments"]</h3>
+                                <p>@L["Manual changes made during payroll validation."]</p>
+                                <div class="company-table-wrap">
+                                    <table class="company-table compact payroll-audit-table">
+                                        <thead>
+                                            <tr>
+                                                <th>@L["Employee"]</th>
+                                                <th>@L["Field"]</th>
+                                                <th class="num">@L["Original"]</th>
+                                                <th class="num">@L["Adjusted"]</th>
+                                                <th>@L["Modified By"]</th>
+                                                <th>@L["Time"]</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var log in Model.AuditLogs)
+                                            {
+                                                <tr>
+                                                    <td>@log.EmployeeName</td>
+                                                    <td>@L[log.FieldName ?? ""]</td>
+                                                    <td class="num module-muted">RM @log.OldValue.ToString("N2")</td>
+                                                    <td class="num"><strong>RM @log.NewValue.ToString("N2")</strong></td>
+                                                    <td>@log.ModifiedBy</td>
+                                                    <td class="nowrap">@log.ModifiedAt.ToString("g")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
-                        </aside>
-                    }
-                </div>
-            </div>
+                        }
+
+                        @if (Model.CanViewEmployeeBreakdown)
+                        {
+                            <!-- EMPLOYEE BREAKDOWN -->
+                            <div class="module-panel-section">
+                                <h3>@L["Employee Breakdown"]</h3>
+                                <p>@L["Individual finalized payroll amounts · {0} employees", Model.SelectedRunItems.Count]</p>
+                                <div class="company-table-wrap payroll-breakdown-wrapper">
+                                    <table class="company-table compact payroll-breakdown-table">
+                                        <thead>
+                                            <tr>
+                                                <th>@L["Emp #"]</th>
+                                                <th>@L["Name"]</th>
+                                                <th class="num">@L["Gross"]</th>
+                                                <th class="num">@L["Deductions"]</th>
+                                                <th class="num">@L["Net Pay"]</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var item in Model.SelectedRunItems)
+                                            {
+                                                <tr>
+                                                    <td>@item.EmployeeNumber</td>
+                                                    <td class="employee-name">@item.EmployeeName</td>
+                                                    <td class="num">RM @item.GrossSalary.ToString("N2")</td>
+                                                    <td class="num module-negative">RM @item.TotalDeductions.ToString("N2")</td>
+                                                    <td class="num"><strong>RM @item.NetSalary.ToString("N2")</strong></td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+
+                        <!-- EXPORT ACTIONS -->
+                        <div class="module-panel-section">
+                            <div class="module-actions">
+                                <a asp-page="/Payroll/PayrollRun" asp-page-handler="DownloadBankPdf"
+                                   asp-route-batchId="@Model.SelectedRun.PayrollRunID"
+                                   class="ms-mini-button primary payroll-download-button">
+                                    <i class="fas fa-file-pdf"></i>
+                                    <span aria-hidden="true">↓</span> @L["Download Bank File"]
+                                </a>
+                                @if (Model.SelectedRun.Status == "Paid")
+                                {
+                                    <form method="post" asp-page="/Payroll/PayrollRun" asp-page-handler="RecalculatePaid"
+                                          onsubmit="return confirm('Recalculate this paid run? Differences will be carried over to the next run. The paid payslips are not changed.');">
+                                        <input type="hidden" name="batchId" value="@Model.SelectedRun.PayrollRunID" />
+                                        <input name="reason" maxlength="300" placeholder="Reason" required />
+                                        <button type="submit" class="ms-mini-button sm">Recalculate</button>
+                                    </form>
+                                }
+                          
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            }
+        </div>
+    </div>
