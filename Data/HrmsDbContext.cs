@@ -115,7 +115,6 @@ public sealed partial class HrmsDbContext(
     public DbSet<ApprovalFlowRequestStep> ApprovalFlowRequestSteps =>
         Set<ApprovalFlowRequestStep>();
     public DbSet<GeneralPayrollItem> GeneralPayrollItems { get; set; } = null!;
-    public DbSet<LeaveEntitlementTier> LeaveEntitlementTiers => Set<LeaveEntitlementTier>();
 
     //Accounting
     public DbSet<AccContact> AccContacts { get; set; } = null!;
