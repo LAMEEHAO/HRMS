@@ -56,7 +56,9 @@ public sealed class CarouselSetupModel(
         [StringLength(160)] public string? Title { get; set; }
         [StringLength(400)] public string? Subtitle { get; set; }
         [StringLength(40)] public string? BadgeText { get; set; }
+        public string Layout { get; set; } = "banner";
         public string Tone { get; set; } = "brand";
+        public string Focus { get; set; } = "center";
         [StringLength(60)] public string? ActionLabel { get; set; }
         [StringLength(300)] public string? ActionUrl { get; set; }
         public IFormFile? ImageFile { get; set; }
@@ -138,7 +140,9 @@ public sealed class CarouselSetupModel(
                     Title = EditingSlide.Title,
                     Subtitle = EditingSlide.Subtitle,
                     BadgeText = EditingSlide.BadgeText,
-                    Tone = EditingSlide.Tone,
+                    Layout = EditingSlide.Layout,
+                    Tone = EditingSlide.Accent,
+                    Focus = EditingSlide.Focus,
                     ActionLabel = EditingSlide.ActionLabel,
                     ActionUrl = EditingSlide.ActionUrl,
                     EntireCompany = entire,
@@ -221,13 +225,15 @@ public sealed class CarouselSetupModel(
             return await ValidationErrorAsync(firstError, ct);
         }
 
-        var transform = new CarouselImageTransform(
+        var appearance = DashboardCarouselService.SaveAppearance(Input.Layout, Input.Tone, Input.Focus);
+        var useCustomCrop = DashboardCarouselService.ReadAppearance(appearance).Layout == "banner" && Input.ImageCropModified;
+        var transform = useCustomCrop ? new CarouselImageTransform(
             Input.ImagePanX,
             Input.ImagePanY,
             Input.ImageZoom,
             Input.ImageRotation,
             Input.ImageFitMode,
-            Input.ImageOutputSize);
+            Input.ImageOutputSize) : new CarouselImageTransform(OutputSize: "original");
 
         CarouselImagePayload? processedImage = null;
         if (!Input.RemoveImage && Input.ImageFile is { Length: > 0 })
@@ -242,7 +248,7 @@ public sealed class CarouselSetupModel(
                 return await ValidationErrorAsync(ex.Message, ct);
             }
         }
-        else if (isEdit && !Input.RemoveImage && Input.ImageCropModified && slide.ImageContent is { Length: > 0 })
+        else if (isEdit && !Input.RemoveImage && useCustomCrop && slide.ImageContent is { Length: > 0 })
         {
             try
             {
@@ -334,7 +340,7 @@ public sealed class CarouselSetupModel(
         slide.Title = cleanTitle;
         slide.Subtitle = cleanSubtitle;
         slide.BadgeText = cleanBadge;
-        slide.Tone = DashboardCarouselService.NormalizeTone(Input.Tone);
+        slide.Tone = appearance;
         slide.ActionLabel = cleanActionLabel;
         slide.ActionUrl = cleanActionUrl;
         slide.TargetDepartmentIds = deptCsv;

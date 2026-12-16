@@ -31,7 +31,12 @@ public sealed record CarouselSlideView(
     int SortOrder,
     bool IsActive,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt)
+{
+    public string Layout => DashboardCarouselService.ReadAppearance(Tone).Layout;
+    public string Accent => DashboardCarouselService.ReadAppearance(Tone).Accent;
+    public string Focus => DashboardCarouselService.ReadAppearance(Tone).Focus;
+}
 
 public sealed record CarouselImagePayload(byte[] Content, string ContentType, string FileName);
 
@@ -179,10 +184,32 @@ public sealed class DashboardCarouselService(HrmsDbContext db)
         return "Active";
     }
 
-    public static string NormalizeTone(string? tone) =>
-        AllowedTones.Contains(tone ?? "", StringComparer.OrdinalIgnoreCase)
-            ? tone!.ToLowerInvariant()
-            : "brand";
+    // Keep the combined appearance in the existing 16-character Tone column.
+    public static string SaveAppearance(string? layout, string? accent, string? focus)
+    {
+        var layoutCode = layout switch { "caption" => "i", "split" => "s", _ => "p" };
+        var badge = accent is "urgent" or "important" or "success" ? accent : "brand";
+        var focusCode = layoutCode == "p" ? focus switch { "top" => "t", "bottom" => "b", _ => "c" } : "c";
+        return $"{layoutCode}:{badge}:{focusCode}";
+    }
+
+    public static (string Layout, string Accent, string Focus) ReadAppearance(string? tone)
+    {
+        var parts = (tone ?? "").ToLowerInvariant().Split(':');
+        if (parts is [var layout, var accent, var focus] && layout is "s" or "i" or "p")
+            return (layout == "i" ? "caption" : layout == "p" ? "banner" : "split",
+                accent is "urgent" or "important" or "success" ? accent : "brand",
+                layout == "p" ? focus switch { "t" => "top", "b" => "bottom", _ => "center" } : "center");
+
+        return ("banner",
+            parts[0] is "urgent" or "important" or "success" ? parts[0] : "brand", "center");
+    }
+
+    private static string NormalizeTone(string? tone)
+    {
+        var (layout, accent, focus) = ReadAppearance(tone);
+        return SaveAppearance(layout, accent, focus);
+    }
 
     public static IReadOnlyList<long> ParseDepartmentIds(string? raw)
     {
@@ -321,7 +348,8 @@ public sealed class DashboardCarouselService(HrmsDbContext db)
         using var surface = SKSurface.Create(new SKImageInfo(outW, outH, SKColorType.Rgba8888, SKAlphaType.Premul, color))
             ?? throw new InvalidDataException("Could not allocate image surface. Try a smaller output size.");
         var canvas = surface.Canvas;
-        canvas.Clear(new SKColor(15, 23, 42));
+        canvas.Clear(string.Equals(transform.OutputSize, "original", StringComparison.OrdinalIgnoreCase)
+            ? SKColors.Transparent : new SKColor(15, 23, 42));
 
         using var sourceImage = SKImage.FromBitmap(oriented);
         var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
@@ -390,11 +418,11 @@ public sealed class DashboardCarouselService(HrmsDbContext db)
         }
         else
         {
-            using var encodedJpg = snapshot.Encode(SKEncodedImageFormat.Jpeg, 88)
+            using var encodedPng = snapshot.Encode(SKEncodedImageFormat.Png, 100)
                 ?? throw new InvalidDataException("Could not encode processed banner image.");
-            outBytes = encodedJpg.ToArray();
-            outMime = "image/jpeg";
-            outExt = ".jpg";
+            outBytes = encodedPng.ToArray();
+            outMime = "image/png";
+            outExt = ".png";
         }
 
         var baseName = Path.GetFileNameWithoutExtension(string.IsNullOrWhiteSpace(fileName) ? "banner" : fileName);

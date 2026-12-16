@@ -7,6 +7,7 @@
 }
 
 <link rel="stylesheet" href="~/css/workspace-dashboard.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/dashboard-carousel-layouts.css" asp-append-version="true" />
 
 <div class="dashboard-enter">
     <header class="page-heading">
@@ -29,7 +30,7 @@
                     || !string.IsNullOrWhiteSpace(slide.BadgeText)
                     || (!string.IsNullOrWhiteSpace(slide.ActionLabel) && !string.IsNullOrWhiteSpace(slide.ActionUrl));
                 <article class="hero-carousel-slide @(idx == 0 ? "is-current" : null) @(slide.HasImage ? "has-photo" : null) @(!hasText ? "is-photo-only" : null)"
-                         data-tone="@slide.Tone"
+                         data-layout="@slide.Layout" data-tone="@slide.Accent" data-focus="@slide.Focus"
                          data-hero-slide
                          aria-hidden="@(idx == 0 ? "false" : "true")">
                     @if (slide.HasImage)
@@ -392,5 +393,6 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/dashboard-carousel-images.js" asp-append-version="true"></script>
     <script src="~/js/workspace-dashboard.js" asp-append-version="true"></script>
 }

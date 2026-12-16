@@ -92,7 +92,52 @@
             }
         };
 
+        let previewFrame;
+        const scheduleSlidePreview = () => {
+            if (previewFrame) return;
+            previewFrame = requestAnimationFrame(() => {
+                previewFrame = undefined;
+                const preview = form?.querySelector("[data-slide-preview]");
+                if (!preview) return;
+                const card = preview.querySelector("[data-slide-card]");
+                const field = name => form.elements.namedItem("Input." + name);
+                const layout = field("Layout").value;
+                const image = card.querySelector("img");
+                const source = field("RemoveImage")?.checked ? "" : crop.image?.src;
+                if (source) {
+                    const previewSource = layout === "banner" && crop.modified && cropCanvas
+                        ? cropCanvas.toDataURL() : source;
+                    if (image.getAttribute("src") !== previewSource) image.src = previewSource;
+                } else image.removeAttribute("src");
+                image.hidden = !source;
+
+                const parts = [
+                    [".hero-carousel-badge", field("BadgeText").value],
+                    ["h3", field("Title").value],
+                    ["p", field("Subtitle").value],
+                    [".hero-carousel-cta", field("ActionUrl").value.trim() && field("ActionLabel").value.trim()
+                        ? field("ActionLabel").value.trim() + " →" : ""]
+                ];
+                for (const [selector, value] of parts) {
+                    const element = card.querySelector(selector);
+                    element.textContent = value.trim();
+                    element.hidden = !element.textContent;
+                }
+                const hasText = parts.some(([, value]) => value.trim());
+                card.querySelector(".hero-carousel-overlay").hidden = !hasText;
+                card.dataset.layout = layout;
+                card.dataset.tone = field("Tone").value;
+                card.dataset.focus = field("Focus").value;
+                card.classList.toggle("has-photo", Boolean(source));
+                card.classList.toggle("is-photo-only", !hasText);
+                preview.hidden = !source && !hasText;
+                if (cropEditor) cropEditor.hidden = !source || layout !== "banner";
+                form.querySelector("[data-slide-focus-wrap]").hidden = layout !== "banner";
+            });
+        };
+
         const drawCrop = () => {
+            scheduleSlidePreview();
             syncCropInputs();
             if (!cropCanvas || !crop.image) return;
             const ctx = cropCanvas.getContext("2d");
@@ -159,20 +204,22 @@
             drawCrop();
         };
 
-        const loadImageSrc = (src, isNewFile) => {
+        let imageRequest = 0;
+        const loadImageSrc = src => {
             if (!cropEditor) return;
+            const request = ++imageRequest;
             const img = new Image();
             img.onload = () => {
+                if (request !== imageRequest) return;
                 crop.image = img;
-                cropEditor.hidden = false;
-                resetCrop(isNewFile);
+                resetCrop();
             };
             img.src = src;
         };
 
         const removeImageCheck = form?.querySelector("[data-remove-image]");
         if (cropEditor?.dataset.existingImageUrl && !removeImageCheck?.checked) {
-            loadImageSrc(cropEditor.dataset.existingImageUrl, false);
+            loadImageSrc(cropEditor.dataset.existingImageUrl);
         }
 
         if (cropCanvas) {
@@ -295,6 +342,7 @@
             if (endWrap) endWrap.hidden = preset !== "custom";
 
             syncEntireFromDepts();
+            scheduleSlidePreview();
         };
 
         let announcements = [];
@@ -387,6 +435,7 @@
                     }
                     const errorBox = form.querySelector(".carousel-dialog-error");
                     if (errorBox) errorBox.hidden = true;
+                    imageRequest++;
                     crop.image = null;
                     if (crop.objectUrl) { URL.revokeObjectURL(crop.objectUrl); crop.objectUrl = null; }
                     if (cropEditor) {
@@ -416,7 +465,9 @@
 
         if (form) {
             form.addEventListener("submit", () => syncCropInputs());
+            form.addEventListener("input", scheduleSlidePreview);
             form.addEventListener("change", event => {
+                scheduleSlidePreview();
                 const target = event.target;
                 if (target.matches("[data-entire-company]")) {
                     applyEntireToDepts(Boolean(target.checked));
@@ -440,7 +491,7 @@
                     if (cropEditor) {
                         cropEditor.hidden = removing;
                         if (!removing && !crop.image && cropEditor.dataset.existingImageUrl) {
-                            loadImageSrc(cropEditor.dataset.existingImageUrl, false);
+                            loadImageSrc(cropEditor.dataset.existingImageUrl);
                         }
                     }
                     return;
@@ -452,10 +503,11 @@
                     const file = target.files?.[0];
                     if (file && cropEditor) {
                         if (crop.objectUrl) URL.revokeObjectURL(crop.objectUrl);
+                        crop.image = null;
                         crop.objectUrl = URL.createObjectURL(file);
                         const removeCheck = form.querySelector("[data-remove-image]");
                         if (removeCheck) removeCheck.checked = false;
-                        loadImageSrc(crop.objectUrl, true);
+                        loadImageSrc(crop.objectUrl);
                     }
                 }
             });
