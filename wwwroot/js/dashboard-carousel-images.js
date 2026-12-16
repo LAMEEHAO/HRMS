@@ -16,23 +16,26 @@
         try {
             context.drawImage(image, 0, 0, canvas.width, canvas.height);
             const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-            let light = 0, lightEdges = 0, edges = 0;
+            const leftCutoff = Math.ceil(canvas.width * 0.52);
+            let leftLumSum = 0, leftCount = 0;
+
             for (let y = 0; y < canvas.height; y++) {
-                for (let x = 0; x < canvas.width; x++) {
+                for (let x = 0; x < leftCutoff; x++) {
                     const i = (y * canvas.width + x) * 4;
-                    const low = Math.min(pixels[i], pixels[i + 1], pixels[i + 2]);
-                    const high = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
-                    const isLightBackground = pixels[i + 3] <= 24 || (low >= 230 && high - low <= 20);
-                    if (isLightBackground) light++;
-                    if (x === 0 || y === 0 || x === canvas.width - 1 || y === canvas.height - 1) {
-                        edges++;
-                        if (isLightBackground) lightEdges++;
-                    }
+                    const alpha = pixels[i + 3] / 255;
+                    const r = pixels[i] * alpha + 255 * (1 - alpha);
+                    const g = pixels[i + 1] * alpha + 255 * (1 - alpha);
+                    const b = pixels[i + 2] * alpha + 255 * (1 - alpha);
+                    leftLumSum += 0.299 * r + 0.587 * g + 0.114 * b;
+                    leftCount++;
                 }
             }
-            card.classList.toggle("has-light-graphic", light >= canvas.width * canvas.height * 0.65 && lightEdges >= edges * 0.85);
-        } catch {
+
+            const leftAvgLum = leftCount > 0 ? leftLumSum / leftCount : 0;
             card.classList.remove("has-light-graphic");
+            card.classList.toggle("has-light-scrim", leftAvgLum >= 155);
+        } catch {
+            card.classList.remove("has-light-graphic", "has-light-scrim");
         }
     }
 

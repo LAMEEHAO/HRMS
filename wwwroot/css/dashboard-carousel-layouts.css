@@ -116,31 +116,49 @@
 
 .hero-carousel-slide[data-layout="banner"].has-photo {
     min-height: clamp(196px, 25cqw, 288px);
-    align-items: end;
+    align-items: center;
 }
 
 .hero-carousel-slide[data-layout="banner"] .hero-carousel-img { object-position: center var(--slide-focus, center); }
 .hero-carousel-slide[data-layout="banner"][data-focus="top"] { --slide-focus: top; }
 .hero-carousel-slide[data-layout="banner"][data-focus="bottom"] { --slide-focus: bottom; }
-.hero-carousel-slide[data-layout="banner"].has-photo:not(.is-photo-only) .hero-carousel-overlay {
-    --banner-fade-width: clamp(56px, 13cqw, 160px);
-    --slide-text: #fff;
-    --slide-muted: #f1f5f9;
-    isolation: isolate;
-    align-self: end;
-    justify-self: start;
-    max-width: min(52%, 36rem);
-    padding-block: 28px calc(24px + var(--slide-control-space, 0px));
-}
-
-.hero-carousel-slide[data-layout="banner"].has-photo:not(.is-photo-only) .hero-carousel-overlay::before {
+.hero-carousel-slide[data-layout="banner"].has-photo:not(.is-photo-only):not(.has-light-graphic)::after {
     content: "";
     position: absolute;
-    z-index: -1;
-    inset: 0 calc(-1 * var(--banner-fade-width)) 0 0;
-    background: linear-gradient(to right, rgb(10 17 30 / 86%) calc(100% - var(--banner-fade-width)), transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 24px);
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+        90deg,
+        rgb(10 17 30 / 84%) 0%,
+        rgb(10 17 30 / 68%) 34%,
+        rgb(10 17 30 / 26%) 56%,
+        transparent 76%
+    );
     pointer-events: none;
+}
+
+.hero-carousel-slide[data-layout="banner"].has-photo.has-light-scrim:not(.is-photo-only):not(.has-light-graphic)::after {
+    background: linear-gradient(
+        90deg,
+        rgb(255 255 255 / 90%) 0%,
+        rgb(255 255 255 / 74%) 34%,
+        rgb(255 255 255 / 28%) 56%,
+        transparent 76%
+    );
+}
+
+.hero-carousel-slide[data-layout="banner"].has-photo:not(.is-photo-only) .hero-carousel-overlay {
+    --slide-text: #fff;
+    --slide-muted: #f1f5f9;
+    align-self: center;
+    justify-self: start;
+    max-width: min(52%, 36rem);
+    padding-block: 26px calc(24px + var(--slide-control-space, 0px));
+}
+
+.hero-carousel-slide[data-layout="banner"].has-photo.has-light-scrim:not(.is-photo-only) .hero-carousel-overlay {
+    --slide-text: #172130;
+    --slide-muted: #475569;
 }
 
 .hero-carousel-slide[data-layout="banner"].has-photo .hero-carousel-cta {
@@ -148,12 +166,25 @@
     color: #172130;
 }
 
+.hero-carousel-slide[data-layout="banner"].has-photo.has-light-scrim .hero-carousel-cta {
+    background: var(--dash-blue-dark, #343ba5);
+    color: #fff;
+}
+
 .hero-carousel-slide[data-layout="banner"].has-photo a.hero-carousel-cta:hover {
     background: #e9efff;
 }
 
+.hero-carousel-slide[data-layout="banner"].has-photo.has-light-scrim a.hero-carousel-cta:hover {
+    background: #292e95;
+}
+
 .hero-carousel-slide[data-layout="banner"].has-photo a.hero-carousel-cta:focus-visible {
     outline-color: #fff;
+}
+
+.hero-carousel-slide[data-layout="banner"].has-photo.has-light-scrim a.hero-carousel-cta:focus-visible {
+    outline-color: var(--dash-blue-dark, #343ba5);
 }
 
 .hero-carousel-slide[data-layout="banner"].has-light-graphic {
@@ -229,11 +260,25 @@
         max-width: 100%;
         width: 100%;
         box-sizing: border-box;
+        align-self: end;
     }
 
-    .hero-carousel-slide[data-layout="banner"].has-photo:not(.is-photo-only) .hero-carousel-overlay::before {
-        inset-inline-end: 0;
-        background: rgb(10 17 30 / 86%);
+    .hero-carousel-slide[data-layout="banner"].has-photo:not(.is-photo-only):not(.has-light-graphic)::after {
+        background: linear-gradient(
+            to top,
+            rgb(10 17 30 / 88%) 0%,
+            rgb(10 17 30 / 62%) 58%,
+            rgb(10 17 30 / 18%) 100%
+        );
+    }
+
+    .hero-carousel-slide[data-layout="banner"].has-photo.has-light-scrim:not(.is-photo-only):not(.has-light-graphic)::after {
+        background: linear-gradient(
+            to top,
+            rgb(255 255 255 / 92%) 0%,
+            rgb(255 255 255 / 72%) 58%,
+            rgb(255 255 255 / 18%) 100%
+        );
     }
 
     .hero-carousel-slide[data-layout="split"].is-current.has-photo:not(.is-photo-only) {
