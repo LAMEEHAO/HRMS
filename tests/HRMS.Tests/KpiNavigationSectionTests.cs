@@ -33,7 +33,9 @@ public sealed partial class CompanyScopedAuthorizationTests
         var fallback = await Navigation(db,http).GetDefinitionAsync(http.HttpContext.User);
         var fallbackItems = fallback!.Groups.Single(g=>g.Title=="KPI & Appraisal").Items;
         Assert.Contains(fallbackItems, item => item.Slug == "self-assessment" && item.Title == "My Appraisal");
-        Assert.Contains(fallbackItems, item => item.Slug == "review-subordinates" && item.Title == "Team Appraisals");
+        var queue = Assert.Single(fallbackItems, item => AppraisalAuthorization.IsAssignedQueue(item.Slug));
+        Assert.Equal("review-subordinates", queue.Slug);
+        Assert.Equal("Assigned to Me", queue.Title);
         Assert.Equal(grants,await db.RoleModulePermissions.CountAsync());
     }
 }

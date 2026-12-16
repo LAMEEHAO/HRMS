@@ -301,5 +301,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApproveKpiAppraisal',@value=1;");await db.Database.ExecuteSqlRawAsync(script);await db.Database.ExecuteSqlRawAsync(script);
         Assert.Equal(grants,await db.RoleModulePermissions.CountAsync());Assert.Equal(allowed,await db.RoleModuleActionPermissions.CountAsync());Assert.Equal(reviews,await db.Set<Appraisal>().CountAsync());
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/144_VerifyKpiAppraisalWorkflow.sql")));
+        // Replaying the original migration replaces the trigger used by later tests in this fixture.
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/230_AppraisalWrittenGoals.sql")));
     }
 }
