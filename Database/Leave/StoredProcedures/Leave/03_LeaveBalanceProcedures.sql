@@ -54,7 +54,7 @@ BEGIN
               @IsPaid = LT.IsPaid,
               @ProrationBasis = LT.ProrationBasis,
               @ProrationFixedDays = LT.ProrationFixedDays,
-              @IsFirstYearProrationEnabled = LT.ProRateFirstYear,
+              @IsFirstYearProrationEnabled = LT.IsProrated,
               @FirstYearProrationRounding = LT.ProRateRounding
        FROM   dbo.LeaveTypes AS LT
        WHERE  LT.LeaveTypeID = @LeaveTypeId
@@ -281,7 +281,7 @@ BEGIN
                      E.employment_type_id AS EmploymentTypeId,
                      LT.DefaultDays,
                      LT.AccrualMethod,
-                     LT.ProRateFirstYear AS IsFirstYearProrationEnabled,
+                     LT.IsProrated AS IsFirstYearProrationEnabled,
                      LT.ProRateRounding AS FirstYearProrationRounding,
                      CAST (COALESCE (R.EntitlementDays, LT.DefaultDays) AS DECIMAL (18, 2)) AS AnnualEntitlement
               INTO   #Candidates
