@@ -334,7 +334,10 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Equal(2, townhallFiles.Count);
         var posterFile = townhallFiles.Single(f => f.Name == "poster.png");
         Assert.Equal("image/png", (await client.GetAsync($"{announcements}/{townhall.Id}?handler=File&file={posterFile.Id}&inline=true")).Content.Headers.ContentType?.MediaType);
+        await check.Companies.Where(c => c.Id == company.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.LogoUrl, "https://example.com/company-logo.png"));
         var townhallEmail = await new CommunicationsService(check, null!, null!, null!).BuildEmailAsync(townhall, "comms@gmail.com", company.Id, "https://hrms.example.invalid/test");
+        Assert.Contains("https://example.com/company-logo.png", townhallEmail.Html);
         Assert.Contains("2 attachments included", townhallEmail.Html);
         Assert.Contains("poster.png", townhallEmail.Html);
         Assert.Contains("agenda.txt", townhallEmail.Html);

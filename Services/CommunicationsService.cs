@@ -391,7 +391,7 @@ public sealed class CommunicationsService(
         var companyName = string.IsNullOrWhiteSpace(company?.CompanyName) ? "HRMS" : company!.CompanyName;
 
         var inlineImages = new List<EmailInlineImage>();
-        string? logoCid = null;
+        string? logoSrc = null;
         var safeLogo = ProfileImageService.SafeSource(company?.LogoUrl);
         if (!string.IsNullOrWhiteSpace(safeLogo))
         {
@@ -409,8 +409,9 @@ public sealed class CommunicationsService(
                         var (mime, ext) = DetectLogoMime(bytes);
                         if (mime is not null && bytes.Length <= 2 * 1024 * 1024)
                         {
-                            logoCid = "company-logo@hrms";
-                            inlineImages.Add(new EmailInlineImage(logoCid, $"company-logo{ext}", mime, bytes));
+                            const string cid = "company-logo@hrms";
+                            logoSrc = $"cid:{cid}";
+                            inlineImages.Add(new EmailInlineImage(cid, $"company-logo{ext}", mime, bytes));
                         }
                     }
                 }
@@ -430,10 +431,15 @@ public sealed class CommunicationsService(
                     var (mime, ext) = DetectLogoMime(bytes);
                     if (mime is not null && bytes.Length is > 0 and <= 2 * 1024 * 1024)
                     {
-                        logoCid = "company-logo@hrms";
-                        inlineImages.Add(new EmailInlineImage(logoCid, $"company-logo{ext}", mime, bytes));
+                        const string cid = "company-logo@hrms";
+                        logoSrc = $"cid:{cid}";
+                        inlineImages.Add(new EmailInlineImage(cid, $"company-logo{ext}", mime, bytes));
                     }
                 }
+            }
+            else if (Uri.TryCreate(safeLogo, UriKind.Absolute, out var logoUri) && logoUri.Scheme is "https" or "http")
+            {
+                logoSrc = safeLogo;
             }
         }
 
@@ -463,7 +469,7 @@ public sealed class CommunicationsService(
         }
 
         var attachmentNames = files.Select(f => f.Name).ToArray();
-        return Email(item, address, companyId, link ?? "", test, reminder, companyName, logoCid, inlineImages, attachmentNames, attachmentImageCids);
+        return Email(item, address, companyId, link ?? "", test, reminder, companyName, logoSrc, inlineImages, attachmentNames, attachmentImageCids);
     }
 
     public static EmailMessage Email(
@@ -527,8 +533,16 @@ public sealed class CommunicationsService(
             ? "<p style=\"margin:0 0 14px;padding:10px 12px;border-radius:8px;background:#eff6ff;color:#1e40af;font-size:13px;\">Please review this announcement in HRMS and select <strong>Acknowledge reading</strong>.</p>"
             : "";
 
-        var headerBrandHtml = !string.IsNullOrWhiteSpace(logoCid)
-            ? $"<img src=\"cid:{WebUtility.HtmlEncode(logoCid)}\" alt=\"{encBrand}\" style=\"max-height:44px;max-width:180px;display:block;border:0;\" />"
+        var resolvedLogoSrc = string.IsNullOrWhiteSpace(logoCid)
+            ? null
+            : (logoCid.StartsWith("cid:", StringComparison.OrdinalIgnoreCase) ||
+               logoCid.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+               logoCid.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                ? logoCid
+                : $"cid:{logoCid}";
+
+        var headerBrandHtml = !string.IsNullOrWhiteSpace(resolvedLogoSrc)
+            ? $"<img src=\"{WebUtility.HtmlEncode(resolvedLogoSrc)}\" alt=\"{encBrand}\" style=\"max-height:44px;max-width:180px;display:block;border:0;\" />"
             : $"<span style=\"font-size:16px;font-weight:700;color:#1e293b;\">{encBrand}</span>";
 
         var inlineGalleryHtml = attachmentImageCids is { Count: > 0 }
