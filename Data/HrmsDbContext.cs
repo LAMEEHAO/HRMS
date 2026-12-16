@@ -429,10 +429,6 @@ public sealed partial class HrmsDbContext(
             entity.HasIndex(x => new { x.CompanyId, x.Status });
         });
         builder
-            .Entity<LeaveEntitlementTier>()
-            .HasIndex(t => new { t.LeaveTypeID, t.MinYearsOfService })
-            .IsUnique();
-        builder
             .Entity<LeaveBalance>()
             .HasIndex(b => new
             {
