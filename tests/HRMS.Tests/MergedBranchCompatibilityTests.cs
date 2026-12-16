@@ -89,7 +89,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         Assert.IsType<ForbidResult>(await page.OnPostDeleteRuleAsync(1,1));
     }
     [Fact]
-    public async Task Merged_setup_replays_and_entitlements_use_editor_rules_with_legacy_tier_fallback()
+    public async Task Merged_setup_replays_and_entitlements_use_editor_rules_and_leave_type_defaults()
     {
         await using var db=fixture.NewContext();
         await db.Database.OpenConnectionAsync();
@@ -99,7 +99,16 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         var c=new Company{CompanyCode="MERGE",CompanyName="Merge verification",IsActive=true,CreatedAt=DateTimeOffset.UtcNow};db.Add(c);await db.SaveChangesAsync();
         var e=new Employee{CompanyId=c.Id,EmployeeNo="CHECK",FullName="Compatibility employee",DateOfJoining=new(2020,1,1),IsActive=true,CreatedAt=DateTimeOffset.UtcNow};db.Add(e);
         var t=new LeaveType{CompanyId=c.Id,Name="Compatibility leave",DefaultDays=12,IsPaid=true,IsActive=true,AccrualMethod="Upfront"};db.Add(t);await db.SaveChangesAsync();
-        db.LeaveEntitlementTiers.Add(new(){LeaveTypeID=t.LeaveTypeID,MinYearsOfService=0,Days=14});await db.SaveChangesAsync();
+        // The historical compatibility migration still reads this table. The current calculation view ignores it.
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE dbo.LeaveEntitlementTiers (
+                Id int IDENTITY PRIMARY KEY, LeaveTypeID int NOT NULL,
+                MinYearsOfService int NOT NULL, Days decimal(18,2) NOT NULL);
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT dbo.LeaveEntitlementTiers (LeaveTypeID, MinYearsOfService, Days)
+            VALUES ({t.LeaveTypeID}, 0, 14);
+            """);
         for(var i=0;i<2;i++){
             await Script(db,"Leave/143_LeaveAccrualTransactions.sql");
             await Script(db,"Leave/179_MergedLeaveAccountingCompatibility.sql");
@@ -112,7 +121,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         foreach(var p in new[]{"usp_GetLeaveEntitlement","usp_EnsureLeaveBalances","usp_GetLeaveBalances","usp_AdjustLeaveBalance"})
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_refreshsqlmodule {"dbo."+p}");
         var svc=new HrmsLogin.Services.LeaveBalanceService(db,new HrmsLogin.Services.LeaveYearService(db));
-        Assert.Equal(14,await Entitlement(db,e.Id,t.LeaveTypeID));
+        Assert.Equal(12,await Entitlement(db,e.Id,t.LeaveTypeID));
         db.LeaveEntitlementRules.Add(new(){LeaveTypeID=t.LeaveTypeID,MinYearsService=0,Days=20,IsActive=true});await db.SaveChangesAsync();
         Assert.Equal(20,await Entitlement(db,e.Id,t.LeaveTypeID));
         await svc.EnsureBalancesAsync(e.Id,2026);
