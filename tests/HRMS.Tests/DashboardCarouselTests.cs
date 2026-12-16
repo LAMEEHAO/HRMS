@@ -79,6 +79,40 @@ public sealed class DashboardCarouselTests
         Assert.Contains("Company announcement from i-Ruma solutions sdn bhd via HRMS.", html);
     }
 
+    [Theory]
+    [InlineData("important", "banner", "important", "center")]
+    [InlineData("s:important:c", "split", "important", "center")]
+    [InlineData("photo", "banner", "brand", "center")]
+    [InlineData("i:success:c", "caption", "success", "center")]
+    [InlineData("p:urgent:b", "banner", "urgent", "bottom")]
+    [InlineData(null, "banner", "brand", "center")]
+    public void Slide_appearance_roundtrips_and_preserves_legacy_badges(string? stored, string layout, string accent, string focus)
+    {
+        var decoded = DashboardCarouselService.ReadAppearance(stored);
+        Assert.Equal((layout, accent, focus), decoded);
+        var encoded = DashboardCarouselService.SaveAppearance(decoded.Layout, decoded.Accent, decoded.Focus);
+        Assert.True(encoded.Length <= 16);
+        Assert.Equal(decoded, DashboardCarouselService.ReadAppearance(encoded));
+    }
+
+    [Fact]
+    public void Original_image_keeps_portrait_proportions_and_transparency()
+    {
+        using var original = new SKBitmap(120, 240);
+        original.Erase(SKColors.Transparent);
+        original.SetPixel(60, 120, SKColors.Blue);
+        using var image = SKImage.FromBitmap(original);
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+
+        var upload = DashboardCarouselService.ProcessBannerImage(png.ToArray(), "logo.png",
+            new CarouselImageTransform(OutputSize: "original"));
+
+        using var saved = SKBitmap.Decode(upload.Content);
+        Assert.Equal(120, saved.Width);
+        Assert.Equal(240, saved.Height);
+        Assert.Equal(0, saved.GetPixel(0, 0).Alpha);
+    }
+
     [Fact]
     public void ProcessBannerImage_crops_selected_region_and_resizes_to_target_output()
     {
