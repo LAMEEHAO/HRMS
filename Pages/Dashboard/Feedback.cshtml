@@ -7,7 +7,8 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = Model.Title;
     ViewData["DashboardDefinition"] = Model.Definition;
-    ViewData["CurrentModule"] = Model.IsHr ? "appraisal-360" : (Model.Definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == "assigned-peer-reviews") ? "assigned-peer-reviews" : "assigned-360-reviews");
+    ViewData["CurrentModule"] = Model.IsHr ? "appraisal-360" : Model.Definition.Groups.SelectMany(g => g.Items)
+        .FirstOrDefault(item => AppraisalAuthorization.IsAssignedQueue(item.Slug))?.Slug ?? Model.Section;
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
@@ -32,6 +33,10 @@
         </div>
     }
     <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+    @if (!Model.IsHr && Model.Current == null)
+    {
+        @await Html.PartialAsync("_AssignedReviewTabs", (Model.Definition.Slug, false))
+    }
     @if (!Model.Ready)
     { <section class="feedback-empty"><h2>@L["Feedback setup required"]</h2><p>@L["The feedback database migration must be installed before rounds can be created. Existing appraisals are unchanged."]</p></section> }
     else if (Model.Current != null) { @await Html.PartialAsync("_FeedbackReview", Model) }

@@ -95,10 +95,71 @@
 .my-goal-card dl { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; font-size: 13px; }
 .my-goal-card dt { color: var(--score-muted); font-size: 12px; }
 .my-goal-card dd { margin: 0; }
-.my-goal-card .my-goal-heading { margin-top: 12px; justify-content: flex-start; }
+.my-goal-actions {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--score-border);
+}
+.my-goal-remove { min-width: 0; max-width: 100%; }
+.my-review-detail .my-goal-remove > summary.dashboard-button {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 38px;
+    width: 38px;
+    padding: 0;
+    list-style: none;
+    cursor: pointer;
+    font-weight: 650;
+    border-color: light-dark(#f2c5cb, #73464f);
+    background: light-dark(#fff7f8, #36232a);
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+.my-review-detail .my-goal-remove > summary.dashboard-button:hover,
+.my-review-detail .my-goal-remove[open] > summary.dashboard-button {
+    border-color: light-dark(#e8a4ae, #a2606e);
+    background: light-dark(#ffecef, #492c35);
+}
+.my-goal-remove > summary svg { width: 16px; height: 16px; flex: none; }
+.my-goal-remove > summary::-webkit-details-marker { display: none; }
+.my-review-detail .my-goal-remove :is(summary, button) { color: light-dark(#a62333, #ffacb5); }
+.my-goal-remove-form {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 12px;
+    border: 1px solid var(--score-border);
+    border-radius: 10px;
+}
+.my-goal-remove-form label {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 160px;
+    min-width: 0;
+    font-size: 13px;
+}
+.my-review-detail .my-goal-remove-form input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--score-border);
+    border-radius: 8px;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
+    color: var(--score-ink);
+}
+.my-goal-remove-form input:focus-visible {
+    outline: 2px solid var(--score-blue);
+    outline-offset: 2px;
+}
 .my-weight { display: grid; gap: 5px; margin-top: 10px; font-size: 12px; }
 .my-weight progress { width: 100%; height: 7px; accent-color: var(--score-blue); }
-.my-goal-card .appraisal-inline-form { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .my-detail-checklist, .my-detail-timeline { padding: 0; margin: 0; list-style: none; }
 .my-detail-checklist { display: grid; gap: 10px; }

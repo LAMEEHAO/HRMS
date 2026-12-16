@@ -1,6 +1,6 @@
 {
   "Create a round. Add questions and choose who reviews whom.": "Cipta pusingan. Tambah soalan dan pilih siapa yang menilai setiap pekerja.",
-  "Open the round. Reviewers rate and submit in Assigned Reviews.": "Buka pusingan. Penilai memberi penarafan dan menghantar penilaian dalam Penilaian Diberikan.",
+  "Open the round. Reviewers rate and submit in Assigned to Me under 360° Feedback.": "Buka pusingan. Penilai memberi penarafan dan menghantar maklum balas melalui tab Maklum Balas 360° dalam Ditugaskan kepada Saya.",
   "Once all assigned reviews are in, independent HR can release a summary. At least one reviewer group needs 3 responses.": "Selepas semua penilaian dihantar, HR bebas boleh mengeluarkan ringkasan. Sekurang-kurangnya satu kumpulan penilai mesti mempunyai 3 respons.",
   "Employees see their summary in My Appraisal. Ratings appear only for groups with 3 or more responses.": "Pekerja melihat ringkasan dalam Penilaian Prestasi Saya. Hanya kumpulan dengan 3 respons atau lebih memaparkan penarafan.",
   "+{0} more": "+{0} lagi",
@@ -76,6 +76,9 @@
   "Assigned 360° Reviews": "Penilaian 360° Diberikan",
   "Assigned Peer Reviews": "Penilaian Rakan Sekerja Diberikan",
   "Assigned Reviews": "Penilaian Diberikan",
+  "Assigned to Me": "Ditugaskan kepada Saya",
+  "Back to Assigned to Me": "Kembali ke Ditugaskan kepada Saya",
+  "360° Feedback": "Maklum Balas 360°",
   "Assigned task": "Tugasan diberikan",
   "Assignment & History": "Penempatan & Sejarah",
   "Assignment / Transfer": "Penempatan / Pertukaran",

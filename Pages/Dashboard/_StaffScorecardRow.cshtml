@@ -59,6 +59,14 @@
             else { <span class="staff-result-lock">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Not released"]</span> }
         </div>
     </td>
+    <td class="staff-finalizer-cell">
+        <div class="staff-finalizer" data-staff-preview-field>
+            <span class="staff-finalizer-label">@L["HR finalizer"]</span>
+            <span class="@(row.AssignedHrId.HasValue ? null : "staff-muted")">
+                @(row.Legacy ? "—" : AppraisalsModel.HrFinalizerLabel(row.AssignedHrId, row.HrFinalizer, row.State))
+            </span>
+        </div>
+    </td>
     <td class="staff-actions-cell">
         <div class="staff-actions">
             <a class="dashboard-button company-cancel-button" data-staff-review href="@reviewLink">@L[action]</a>

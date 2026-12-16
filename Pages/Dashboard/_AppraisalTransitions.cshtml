@@ -1,19 +1,41 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 @using HrmsLogin.Services
 @{
-    var d=Model.Detail!;var own=Model.IsOwn;var team=Model.IsTeam;var hr=Model.Section=="staff-scorecard";
+    var d=Model.Detail!;var own=Model.IsOwn;var team=Model.IsTeam;
+    var hr=Model.Section=="staff-scorecard";
     var independent=Model.Actor.EmployeeId.HasValue&&Model.Actor.EmployeeId!=d.EmployeeId;
     var finalizer=independent&&Model.Actor.EmployeeId!=d.ReviewerId&&(!d.AssignedHrId.HasValue||d.AssignedHrId==Model.Actor.EmployeeId);
     var actions=new List<(string Operation,string Label,bool Reason,bool Comments)>();
-    if(d.State=="GOAL_DRAFT"&&own&&(Model.Section!="my-appraisal"||d.CycleState=="OPEN")&&Model.Can("edit","goals.submit"))actions.Add(("submit-goals",L["Submit goal set"].Value,false,false));
-    if(d.State=="GOALS_PENDING"&&team&&independent){if(Model.Can("approve","goals.agree"))actions.Add(("agree-goals",L["Agree goals"].Value,true,false));if(Model.Can("approve","goals.return"))actions.Add(("return-goals",L["Return goal set"].Value,true,false));}
-    if(d.State=="MANAGER_REVIEW"&&team&&independent&&Model.Can("approve","return"))actions.Add(("return-self",L["Return to employee"].Value,true,false));
+    if(d.Goals.Count>0&&d.State=="GOAL_DRAFT"&&own&&(Model.Section!="my-appraisal"||d.CycleState=="OPEN")&&Model.Can("edit","goals.submit"))actions.Add(("submit-goals",L["Submit goal set"].Value,false,false));
+    if (d.CycleState == "OPEN" && d.State == "GOALS_PENDING" && independent)
+    {
+        if (team && Model.Can("approve", "goals.agree"))
+            actions.Add(("agree-goals", L["Agree goals"].Value, true, false));
+        if (team && Model.Can("approve", "goals.return"))
+            actions.Add(("return-goals", L["Return goal set"].Value, true, false));
+    }
+    if (d.CycleState == "OPEN" && d.State == "MANAGER_REVIEW" && independent &&
+        team && Model.Can("approve", "return"))
+        actions.Add(("return-self", L["Return to employee"].Value, true, false));
     if(d.State=="HR_REVIEW"&&d.CycleState=="OPEN"&&hr&&independent){if(finalizer&&Model.Can("approve","finalize"))actions.Add(("finalize",L["Finalize appraisal"].Value,true,true));if(Model.Can("approve","return")){actions.Add(("return-manager",L["Return to reviewer"].Value,true,false));actions.Add(("return-self",L["Return to employee"].Value,true,false));}}
     if(d.State=="RELEASED"&&d.ReleasedAt.HasValue&&own&&Model.Can("edit","acknowledge"))actions.Add(("acknowledge",L["Acknowledge reading result"].Value,false,true));
     if(d.State=="FINALIZED"&&hr&&finalizer&&(d.CycleState is "OPEN" or "CLOSED")&&Model.Can("approve","finalize"))actions.Add(("release-result",L["Release result"].Value,false,false));
-    if(d.State is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED"&&hr&&finalizer&&Model.Can("approve","reopen"))actions.Add(("reopen",L["Reopen review"].Value,true,false));
+    if(d.State is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED"&&d.CycleState=="OPEN"&&hr&&finalizer&&Model.Can("approve","reopen"))actions.Add(("reopen",L["Reopen review"].Value,true,false));
     if(AppraisalTransitions.Allows("change-goals",d.State)&&hr&&finalizer&&Model.Can("edit","goals.change"))actions.Add(("change-goals",L["Revise goal agreement"].Value,true,false));
     if(d.State is not("FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED")&&hr&&independent&&Model.Can("edit","cancel"))actions.Add(("cancel",L["Cancel this appraisal"].Value,true,false));
 }
-@if(actions.Count>0){<section class="content-card appraisal-panel"><h2>@L["Next actions"]</h2><div class="appraisal-transition-grid">@foreach(var action in actions){<form method="post" class="appraisal-transition" id="@(Model.Section is ("my-scorecard" or "my-appraisal") && action.Operation == "acknowledge" ? "appraisal-action-acknowledge" : null)" data-confirm="@(action.Operation=="acknowledge"? L["Confirm you have read this result? Acknowledgement does not indicate agreement."] : action.Operation=="release-result" ? L["Release the official result to the employee?"] : L["Confirm this workflow action? The server will check permissions and preserve the current history."])"><input name="Input.Id" value="@d.Id" type="hidden"/><input name="Input.Version" value="@d.Version" type="hidden"/><input name="Input.OperationId" value="@Guid.NewGuid()" type="hidden"/><h3>@action.Label</h3>@if(action.Reason){<label><span>@L["Reason"]</span><textarea name="Input.Reason" rows="2" required maxlength="1000"></textarea></label>}@if(action.Comments){<label><span>@(action.Operation=="acknowledge"? L["Comment / disagreement (optional)"] : L["Employee-visible final feedback"])</span><textarea name="Input.Comments" rows="3" maxlength="8000"></textarea></label>}<button name="operation" value="@action.Operation" class="dashboard-button company-primary-button">@action.Label</button></form>}</div></section>}
+@if(actions.Count>0){<section class="content-card appraisal-panel"><h2>@L["Next actions"]</h2><div class="appraisal-transition-grid">@foreach(var action in actions){<form method="post" class="appraisal-transition" id="@(Model.Section is ("my-scorecard" or "my-appraisal") && action.Operation == "acknowledge" ? "appraisal-action-acknowledge" : null)" data-confirm="@(action.Operation=="acknowledge"? L["Confirm you have read this result? Acknowledgement does not indicate agreement."] : action.Operation=="release-result" ? L["Release the official result to the employee?"] : L["Confirm this workflow action? The server will check permissions and preserve the current history."])"><input name="Input.Id" value="@d.Id" type="hidden"/><input name="Input.Version" value="@d.Version" type="hidden"/><input name="Input.OperationId" value="@Guid.NewGuid()" type="hidden"/><h3>@action.Label</h3>
+    @if (action.Operation == "reopen")
+    {
+        <label>
+            <span>@L["Reopen for"]</span>
+            <select name="Input.ReopenFor" required>
+                <option value="">@L["Choose who needs to make changes"]</option>
+                <option value="reviewer">@L["Reviewer · Manager review"]</option>
+                <option value="employee">@L["Employee · Self-assessment"]</option>
+            </select>
+        </label>
+        <p>@L["Reopening starts a new revision. Any released result is withdrawn until HR releases the revised result."]</p>
+    }
+    @if(action.Reason){<label><span>@L["Reason"]</span><textarea name="Input.Reason" rows="2" required maxlength="1000"></textarea></label>}@if(action.Comments){<label><span>@(action.Operation=="acknowledge"? L["Comment / disagreement (optional)"] : L["Employee-visible final feedback"])</span><textarea name="Input.Comments" rows="3" maxlength="8000"></textarea></label>}<button name="operation" value="@action.Operation" class="dashboard-button company-primary-button">@action.Label</button></form>}</div></section>}
 @if(hr&&d.State is not("FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED")&&Model.Can("edit","reassign")){<section class="content-card appraisal-panel"><h2>@L["Reassign reviewer"]</h2><p>@L["Requires an independent eligible reviewer with explicit permissions. Submitted reviewer attribution is preserved."]</p><form method="post" class="appraisal-action-form" data-confirm="@L["Reassign this review? Any submitted manager review will need the new reviewer's submission."]"><input name="Input.Id" value="@d.Id" type="hidden"/><input name="Input.Version" value="@d.Version" type="hidden"/><label><span>@L["New reviewer"]</span><select name="Input.ReviewerId" required><option value="">@L["Choose reviewer"]</option>@foreach(var p in Model.People.Where(p=>p.Eligible&&p.Id!=d.EmployeeId)){<option value="@p.Id">@p.Number · @p.Name</option>}</select></label><label><span>@L["Reason"]</span><input name="Input.Reason" required maxlength="1000"/></label><button name="operation" value="reassign" class="dashboard-button company-cancel-button">@L["Reassign"]</button></form></section>}

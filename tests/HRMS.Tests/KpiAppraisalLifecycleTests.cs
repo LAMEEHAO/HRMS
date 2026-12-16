@@ -14,6 +14,35 @@ public sealed partial class CompanyScopedAuthorizationTests
         var manager=KpiService(db,s.ManagerUser,s.Company,out _);await manager.ExecuteAsync("team-appraisals","agree-goals",await KpiEdit(db,ids.Appraisal));return ids;
     }
     [Fact]
+    public async Task Rating_only_appraisal_requires_a_written_goal_before_submission()
+    {
+        var scenario = await KpiSeed();
+        var template = KpiTemplate();
+        template.Sections = template.Sections.Where(section => section.Kind == "RATING").ToList();
+        template.Sections.Single().Weight = 100;
+        var ids = await KpiAssign(scenario, template);
+        await using var db = fixture.NewScopedContext(scenario.Company);
+        var employee = KpiService(db, scenario.EmployeeUser, scenario.Company, out _);
+
+        await Assert.ThrowsAsync<AppraisalRuleException>(async () =>
+            await employee.ExecuteAsync("my-appraisal", "submit-goals", await KpiEdit(db, ids.Appraisal)));
+
+        var draft = await KpiEdit(db, ids.Appraisal);
+        draft.Name = "Improve the team handover";
+        draft.Description = "Write a checklist for recurring tasks.";
+        await employee.ExecuteAsync("my-appraisal", "save-goal", draft);
+        await employee.ExecuteAsync("my-appraisal", "submit-goals", await KpiEdit(db, ids.Appraisal));
+
+        var manager = KpiService(db, scenario.ManagerUser, scenario.Company, out _);
+        var review = await manager.DetailAsync("team-appraisals", ids.Appraisal);
+        Assert.Equal("GOALS_PENDING", review.State);
+        var goal = Assert.Single(review.Goals);
+        Assert.Equal(draft.Name, goal.Title);
+        Assert.Equal(draft.Description, goal.Description);
+        Assert.Null(goal.SectionId);
+    }
+
+    [Fact]
     public async Task Kpi_due_today_status_matches_cycle_summary_for_missing_and_below_target_results()
     {
         var scenario = await KpiSeed(); var ids = await KpiAssign(scenario);
@@ -43,7 +72,15 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Equal("AGREED",(await db.Set<AppraisalGoalAgreement>().AsNoTracking().SingleAsync(g=>g.Id==oldAgreement)).State);Assert.Equal("Synthetic agreed goal",(await db.Set<AppraisalGoalVersion>().AsNoTracking().SingleAsync(v=>v.Id==oldGoal.Id)).Title);
         await employee.ExecuteAsync("my-appraisal","submit-goals",await KpiEdit(db,ids.Appraisal));var manager=KpiService(db,s.ManagerUser,s.Company,out _);await manager.ExecuteAsync("team-appraisals","return-goals",await KpiEdit(db,ids.Appraisal));
         Assert.Equal("GOAL_DRAFT",(await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==ids.Appraisal)).WorkflowState);
+        var (processor, mail) = AppraisalMail(db, s.EmployeeUser, s.Company);
+        await DeliverAppraisalMail(db, processor);
+        await AssertAppraisalEmail(db, mail, s.EmployeeUser, "Appraisal returned for changes", "appraisal/my-appraisal");
+        await employee.ExecuteAsync("my-appraisal", "submit-goals", await KpiEdit(db, ids.Appraisal));
+        await DeliverAppraisalMail(db, processor);
         var reassignment=await KpiEdit(db,ids.Appraisal);reassignment.ReviewerId=s.Hr;await hr.ExecuteAsync("staff-scorecard","reassign",reassignment);
+        await DeliverAppraisalMail(db, processor);
+        await AssertAppraisalEmail(db, mail, s.HrUser, "Appraisal assignment updated", "appraisal/team-appraisals");
+        await AssertAppraisalEmail(db, mail, s.ManagerUser, "Appraisal assignment removed", "appraisal/team-appraisals");
         var changed=await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==ids.Appraisal);Assert.Equal(s.Hr,changed.SupervisorId);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>manager.DetailAsync("team-appraisals",ids.Appraisal));
         var noReason=await KpiEdit(db,ids.Appraisal);noReason.Reason="";await Assert.ThrowsAsync<AppraisalRuleException>(()=>hr.ExecuteAsync("staff-scorecard","change-goals",noReason));

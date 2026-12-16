@@ -13,6 +13,9 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
     public static readonly string[] Slugs = ["appraisal-cycles", "corporate-kpi", "site-operational-kpi", "staff-scorecard", "my-scorecard", "team-scorecards", "my-appraisal", "self-assessment", "team-appraisals", "review-subordinates"];
     public static bool IsOwn(string slug) => slug is "my-scorecard" or "my-appraisal" or "self-assessment";
     public static bool IsTeam(string slug) => slug is "team-scorecards" or "team-appraisals" or "review-subordinates";
+    public static readonly string[] AssignedAppraisalRoutes = ["team-appraisals", "review-subordinates", "team-scorecards"];
+    public static readonly string[] AssignedFeedbackRoutes = ["assigned-360-reviews", "assigned-peer-reviews"];
+    public static bool IsAssignedQueue(string slug) => IsTeam(slug) || AssignedFeedbackRoutes.Contains(slug);
     public static bool IsReview(string slug) => IsOwn(slug) || IsTeam(slug) || slug == "staff-scorecard";
     public static string? ReviewWorkspace(string slug) => slug switch
     {

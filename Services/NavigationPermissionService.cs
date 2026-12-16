@@ -571,12 +571,34 @@ public sealed class NavigationPermissionService(
             }
         }
 
+        var appraisalRoot = modules.FirstOrDefault(module =>
+            module.ModuleCode == "APPRAISAL" && module.ModuleType == "GROUP" && module.ParentModuleId == null);
+        var assignedQueue = modules.FirstOrDefault(module => module.RouteSlug == AppraisalAuthorization.AssignedAppraisalRoutes[0]);
+        var queueParentId = appraisalRoot?.Id;
+        if (appraisalRoot != null && assignedQueue?.ParentModuleId is { } configuredParentId)
+        {
+            var parents = modules.ToDictionary(module => module.Id, module => module.ParentModuleId);
+            var visited = new HashSet<long>();
+            for (long? id = configuredParentId; id is { } parentId && visited.Add(parentId); id = parents.GetValueOrDefault(parentId))
+            {
+                if (parentId != appraisalRoot.Id) continue;
+                queueParentId = configuredParentId;
+                break;
+            }
+        }
+
+        // Use the configured queue slot for every authorized route into the shared page.
         var childrenOf = modules
+            .Select(module => queueParentId.HasValue && module.RouteSlug is { } slug && AppraisalAuthorization.IsAssignedQueue(slug)
+                ? module with { ParentModuleId = queueParentId, SortOrder = assignedQueue?.SortOrder ?? module.SortOrder }
+                : module)
             .Where(x => x.ParentModuleId.HasValue)
             .GroupBy(x => x.ParentModuleId!.Value)
             .ToDictionary(
                 group => group.Key,
-                group => group.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList());
+                group => group.OrderBy(x => x.SortOrder)
+                    .ThenBy(x => x.RouteSlug is { } slug && AppraisalAuthorization.IsAssignedQueue(slug) ? assignedQueue?.Id ?? x.Id : x.Id)
+                    .ToList());
 
         var access = new Dictionary<string, ModuleAccess>(StringComparer.OrdinalIgnoreCase);
         var topLevelItems = new List<DashboardNavItem>();
@@ -595,9 +617,7 @@ public sealed class NavigationPermissionService(
             // Appraisal task modules remain separate authorization boundaries inside workspace tabs.
             foreach (var (workspaceSlug, taskSlug, title) in new[]
             {
-                ("my-appraisal", "self-assessment", "My Appraisal"),
-                ("team-appraisals", "review-subordinates", "Team Appraisals"),
-                ("assigned-peer-reviews", "assigned-360-reviews", "Assigned Reviews")
+                ("my-appraisal", "self-assessment", "My Appraisal")
             })
             {
                 var taskIndex = items.FindIndex(item => !item.IsSection && item.Slug == taskSlug);
@@ -608,8 +628,7 @@ public sealed class NavigationPermissionService(
 
             foreach (var (scorecard, workspace, title) in new[]
             {
-                ("my-scorecard", "my-appraisal", "My Appraisal"),
-                ("team-scorecards", "team-appraisals", "Team Appraisals")
+                ("my-scorecard", "my-appraisal", "My Appraisal")
             })
             {
                 var index = items.FindIndex(item => item.Slug == scorecard);
@@ -621,15 +640,14 @@ public sealed class NavigationPermissionService(
                     !items.Any(item => AppraisalAuthorization.ReviewWorkspace(item.Slug) == workspace && item.Slug != scorecard))
                     items[index] = items[index] with { Title = title };
             }
-            var staffIndex = items.FindIndex(item => item.Slug == "staff-scorecard");
-            if (staffIndex >= 0) items[staffIndex] = items[staffIndex] with { Title = "Individual Appraisals" };
-
-            // Feedback stays a single workspace; source grants remain independent.
-            for (var index = 0; index < items.Count; index++)
+            var reviewerEntry = AppraisalAuthorization.AssignedAppraisalRoutes
+                .Concat(AppraisalAuthorization.AssignedFeedbackRoutes).FirstOrDefault(slug => items.Any(item => item.Slug == slug));
+            if (reviewerEntry != null)
             {
-                var item = items[index];
-                if (item.IsSection && item.Title.StartsWith("Peer & 360", StringComparison.OrdinalIgnoreCase)) items[index] = item with { Title = "Feedback" };
-                else if (item.Slug is "assigned-peer-reviews" or "assigned-360-reviews") items[index] = item with { Title = "Assigned Reviews" };
+                // The accessible variants remain available through the queue's tabs.
+                items.RemoveAll(item => AppraisalAuthorization.IsAssignedQueue(item.Slug) && item.Slug != reviewerEntry);
+                var reviewerIndex = items.FindIndex(item => item.Slug == reviewerEntry);
+                items[reviewerIndex] = items[reviewerIndex] with { Title = assignedQueue?.ModuleName ?? "Assigned to Me" };
             }
 
             // Groups are containers only. Do not manufacture an Overview page for

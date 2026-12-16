@@ -8,7 +8,7 @@
     var answered = Model.Input.Answers.Count(a => a.Rating.HasValue);
     string[] labels = [L["Rarely"].Value, L["Sometimes"].Value, L["Usually"].Value, L["Consistently"].Value, L["Exceptionally"].Value];
 }
-<a data-dashboard-return class="feedback-back" href="@Model.Link(tab: task.Assignment.SubmittedAt != null ? "submitted" : null)">@L["Back to assigned reviews"]</a>
+<a data-dashboard-return class="feedback-back" href="@Model.Link(tab: task.Assignment.SubmittedAt != null ? "submitted" : null)">@L["Back to Assigned to Me"]</a>
 <div class="feedback-notice"><strong>@L["Confidential feedback"]</strong><span>@L["Your answers are visible to authorized HR only. Colleagues receive an HR-written summary and grouped ratings, never reviewer names or raw comments."]</span></div>
 <form method="post" asp-route-Review="@task.Assignment.Id" data-feedback-review data-feedback-readonly="@readOnly.ToString().ToLowerInvariant()">
     <input asp-for="Input.Version" type="hidden" />

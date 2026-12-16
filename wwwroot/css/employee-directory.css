@@ -320,6 +320,30 @@
 .directory-ui .directory-copy svg, .directory-ui .directory-account-icon svg { width: 14px; height: 14px; }
 .directory-ui .directory-account-icon { box-sizing: border-box; flex: 0 0 20px; justify-content: center; align-items: center; width: 20px; height: 20px; padding: 2px; background: transparent; color: var(--directory-accent); }
 .directory-ui .directory-account-icon:not(.linked) { color: light-dark(#875007,#ffd189); }
+.directory-ui .directory-account-help { position: relative; flex: none; }
+.directory-ui .directory-account-help summary { display: inline-flex; vertical-align: middle; cursor: pointer; list-style: none; }
+.directory-ui .directory-account-help summary::-webkit-details-marker { display: none; }
+.directory-ui .directory-account-tooltip {
+    display: none;
+    position: absolute;
+    z-index: 5;
+    inset-block-start: calc(100% + 4px);
+    inset-inline-start: 0;
+    inline-size: max-content;
+    max-inline-size: min(240px, 48vw);
+    padding: 8px 12px;
+    border: 1px solid var(--dash-border);
+    border-radius: 8px;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    box-shadow: 0 4px 12px rgb(20 30 60 / 12%);
+    font-size: 12px;
+    white-space: normal;
+}
+.directory-ui .directory-account-help:is(:hover, :has(summary:focus-visible), :has(details[open])) .directory-account-tooltip {
+    display: block;
+}
+
 .directory-ui .directory-status { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 99px; background: var(--directory-tint); color: var(--dash-ink); font-size: .75rem; overflow-wrap: normal; word-break: normal; }
 .directory-ui .directory-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
 .directory-ui .directory-position-meta { display: flex; align-items: center; gap: 4px; min-width: 0; }

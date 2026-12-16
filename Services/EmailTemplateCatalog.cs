@@ -329,6 +329,10 @@ public static class EmailTemplateCatalog
             "BranchName"
         );
 
+        foreach (var (stage, subject, message) in AppraisalEmail.Templates)
+            Add(AppraisalEmail.Prefix + stage, "KPI & Appraisal", subject, subject,
+                message + "\n{{Deadline}}\nOpen HRMS\n{{ActionLink}}", "ActionLink");
+
         foreach (var category in new[] { "recruitment", "leave", "payroll", "assets", "appraisal", "general" })
         foreach (var reminder in new[] { false, true })
             Add(
@@ -397,6 +401,7 @@ public static class EmailTemplateCatalog
                     "Comment" => "Approved. Enjoy your time off. (sample)",
                     "LevelName" => "Supervisor",
                     "Summary" => "Annual Leave · 02 Jan 2030 to 03 Jan 2030 (sample)",
+                    "Deadline" => "Due 02 Jan 2030",
                     "HrNote" => "Please re-upload the signed offer letter PDF with all pages and signature visible.",
                     _ => "Sample " + Regex.Replace(x, "([a-z])([A-Z])", "$1 $2"),
                 }

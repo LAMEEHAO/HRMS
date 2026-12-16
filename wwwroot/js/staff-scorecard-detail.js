@@ -70,8 +70,10 @@
     });
 
     const dialog = root.querySelector('[data-staff-manage-dialog]');
-    root.querySelector('[data-staff-manage]').addEventListener('click', () => dialog.showModal());
-    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    if (dialog) {
+        root.querySelector('[data-staff-manage]')?.addEventListener('click', () => dialog.showModal());
+        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    }
 
     const historyToggle = root.querySelector('[data-staff-history]');
     if (historyToggle) {

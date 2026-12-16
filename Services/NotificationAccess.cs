@@ -135,6 +135,9 @@ public sealed class NotificationAccess(
         {
             case "Course":
                 return await CourseEntities(r.UserId, r.CompanyId, employeeId).AnyAsync(id => id == r.EntityId, ct);
+            case FeedbackNotificationPolicy.ReadyType:
+            case nameof(FeedbackSummary):
+                return await FeedbackNotificationPolicy.MilestoneVisibleAsync(db, r, permission, employeeId, ct);
             case nameof(FeedbackAssignment):
                 return await FeedbackNotificationPolicy.VisibleAsync(db, r, permission, employeeId, ct);
             case nameof(AppraisalTask):
@@ -144,6 +147,8 @@ public sealed class NotificationAccess(
                 if (r.ModuleSlug == AppraisalTaskService.PersonalSlug) return task.EmployeeId == staff;
                 if (r.ModuleSlug != AppraisalTaskService.TeamSlug || permission?.CanApprove != true) return false;
                 return AppraisalTaskService.Reports(await AppraisalTaskService.PeopleAsync(db, r.CompanyId, ct), staff).Contains(task.EmployeeId);
+            case AppraisalEmail.AssignmentType:
+                return await AppraisalNotificationPolicy.AssignmentNoticeVisibleAsync(db, r, permission, employeeId, ct);
             case nameof(Appraisal):
                 return await AppraisalNotificationPolicy.VisibleAsync(db,r,permission,employeeId,ct);
             case nameof(JobRequisition):
@@ -317,6 +322,8 @@ public sealed class NotificationAccess(
     {
         if (!r.RequiresAction || r.ResolvedAt != null)
             return false;
+        if (r.EntityType == FeedbackNotificationPolicy.ReadyType)
+            return await CanViewAsync(r, ct);
         if (r.EntityType == nameof(FeedbackAssignment))
         {
             var principal = await PrincipalAsync(r.UserId, r.CompanyId, ct);
@@ -425,8 +432,11 @@ public sealed class NotificationAccess(
         return r.EntityType switch
         {
             nameof(ScheduledEmployeeAssignment) => root + "/employee-lifecycle/assignment?id=" + r.EntityId + "#assignment-history-heading",
+            FeedbackNotificationPolicy.ReadyType => root + "/feedback/appraisal-360" + (FeedbackNotificationPolicy.RoundId(r.State) is long round ? "?Id=" + round : ""),
+            nameof(FeedbackSummary) => root + "/appraisal/my-appraisal" + (long.TryParse(r.State, out var appraisal) ? "?Mode=view&Id=" + appraisal : ""),
             nameof(FeedbackAssignment) => root + "/feedback/" + Uri.EscapeDataString(r.ModuleSlug) + "?Review=" + r.EntityId,
             nameof(AppraisalTask) => root + "/tasks/" + Uri.EscapeDataString(r.ModuleSlug) + "?Id=" + r.EntityId,
+            AppraisalEmail.AssignmentType => root + "/appraisal/" + Uri.EscapeDataString(r.ModuleSlug),
             nameof(Appraisal) => root + "/appraisal/" + Uri.EscapeDataString(r.ModuleSlug) + "?Mode=view&Id=" + r.EntityId,
             nameof(JobRequisition) => root + "/recruitment-workflow/requisitions?mode=view&id=" + r.EntityId,
             nameof(JobApplication) => root + "/recruitment/candidates-applicants?mode=view&id=" + r.EntityId,

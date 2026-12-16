@@ -268,13 +268,19 @@ public sealed class NotificationProcessor(
                     )
                 )
                 {
-                    var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(row.Category,true),row.CompanyId,ct,await EmailLanguage.ForUserAsync(db,row.UserId,ct));
+                    var templateKey = row.EntityType switch
+                    {
+                        nameof(Appraisal) => AppraisalEmail.Prefix + "REMINDER",
+                        nameof(FeedbackAssignment) => AppraisalEmail.Prefix + "FEEDBACK_REMINDER",
+                        _ => EmailTemplateCatalog.NotificationKey(row.Category, true),
+                    };
+                    var pin=templates==null?null:await templates.PinAsync(templateKey,row.CompanyId,ct,await EmailLanguage.ForUserAsync(db,row.UserId,ct));
                     db.NotificationDeliveries.Add(
                         new NotificationDelivery
                         {
                             RecipientId = row.Id,
                             Channel = channel,
-                            EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(row.Category,true),
+                            EmailTemplateKey=templates == null && !templateKey.StartsWith(AppraisalEmail.Prefix, StringComparison.Ordinal) ? null : templateKey,
                             EmailTemplateVersionId=pin?.VersionId,
                             EmailTemplateDefaultSubject=pin?.DefaultSubject,
                             EmailTemplateDefaultBody=pin?.DefaultBody,
@@ -423,6 +429,10 @@ public sealed class NotificationProcessor(
                     )
                         continue;
                     var culture = await EmailLanguage.ForUserAsync(db, recipient.UserId, ct);
+                    var appraisalEmail = delivery.EmailTemplateKey?.StartsWith(AppraisalEmail.Prefix, StringComparison.Ordinal) == true;
+                    // Appraisal and feedback routes normalize this segment to the signed-in user's dashboard.
+                    var path = appraisalEmail ? NotificationAccess.RecordUrl(recipient, "workspace") : null;
+                    var link = origin.ToString().TrimEnd('/') + (path ?? "/Dashboard/notifications");
                     var outgoing = new EmailMessage(
                             address,
                             Loc.For(culture, "HRMS notification"),
@@ -431,14 +441,28 @@ public sealed class NotificationProcessor(
                                 delivery.Channel.StartsWith("REMINDER")
                                     ? "You have an HRMS update requiring attention. Sign in to review your notifications: {0}"
                                     : "You have an HRMS update. Sign in to review your notifications: {0}",
-                                origin.ToString().TrimEnd('/') + "/Dashboard/notifications"
+                                link
                             ),
                             CompanyId: recipient.CompanyId
                         );
+                    var variables = new Dictionary<string, string> { ["ActionLink"] = link };
+                    if (appraisalEmail && recipient.DueAt is { } due)
+                    {
+                        var timezone = await db.Companies.Where(c => c.Id == recipient.CompanyId)
+                            .Select(c => c.Timezone).SingleAsync(timeout.Token);
+                        var date = TimeZoneInfo.ConvertTime(due, CompanyTimeService.Resolve(timezone));
+                        variables["Deadline"] = $"Due {date:dd MMM yyyy}";
+                    }
+                    else if (appraisalEmail) variables["Deadline"] = string.Empty;
                     if(templates!=null && delivery.EmailTemplateKey is {} templateKey)
                     {
-                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token,recipient.CompanyId,delivery.EmailTemplateDefaultSubject,delivery.EmailTemplateDefaultBody,culture);
+                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,variables,timeout.Token,recipient.CompanyId,delivery.EmailTemplateDefaultSubject,delivery.EmailTemplateDefaultBody,culture);
                         outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html,InlineImages=rendered.Images};
+                    }
+                    else if (appraisalEmail)
+                    {
+                        var definition = EmailTemplateCatalog.Find(delivery.EmailTemplateKey!);
+                        outgoing = outgoing with { Subject = definition.Subject, Text = EmailTemplateCatalog.Token.Replace(definition.Body, token => variables[token.Groups[1].Value]) };
                     }
                     await sender.SendAsync(outgoing,timeout.Token);
                     delivery.Status = "DELIVERED";

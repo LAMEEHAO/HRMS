@@ -20,7 +20,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public string Title => Section switch
     {
         "self-assessment" => Loc.T("My Appraisal"),
-        "review-subordinates" => Loc.T("Team Appraisals"),
+        "team-appraisals" or "review-subordinates" or "team-scorecards" => Loc.T("Assigned to Me"),
         "staff-scorecard" => Loc.T("Individual Appraisals"),
         _ => Loc.T(Actor.Access.ModuleName)
     };
@@ -93,8 +93,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public bool CanManageAssignment(string action) => Enabled && AssignmentAccess is { CanEdit: true } access &&
         access.AllowedActions.Contains("appraisal." + action);
     public bool CanOpenAssignments => CanManageAssignment("assign") || CanManageAssignment("reassign") || CanManageAssignment("cancel");
-    public bool CanEditAssignedAssessment { get; private set; }
-    public bool CanSubmitAssignedAssessment { get; private set; }
+    public string? AssignedReviewerRoute { get; private set; }
     public bool IsStaffRegister => Section == "staff-scorecard" && Mode == null && !Id.HasValue;
     public bool IsMyScorecardRegister => Section == "my-scorecard" && !Id.HasValue;
     public bool IsSelfAssessmentRegister => Section == "self-assessment" && !Id.HasValue;
@@ -174,6 +173,13 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
     public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter = CycleFilter ?? (Section == "corporate-kpi" ? 0L : (long?)null), Search, State, Archived = Archived ? true : (bool?)null, Attention, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber, ReviewFilter, ReviewSort, ReviewDescending = ReviewDescending ? true : (bool?)null, ReviewPageSize = Section == "staff-scorecard" ? StaffPageSize : (int?)null, ReviewView, DepartmentFilter, SiteFilter })!;
     public static string Label(string value) => value == "HR_REVIEW" ? Loc.T("Pending Finalization") : Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant()));
+    public static string HrFinalizerLabel(long? assignedId, string? name, string state) =>
+        assignedId.HasValue
+            ? (string.IsNullOrWhiteSpace(name) ? Loc.T("Assigned finalizer unavailable") : name)
+            : state is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED"
+                ? Loc.T("No HR finalizer was assigned")
+                : Loc.T("Any eligible HR can finalize");
+
     public static int PersonalReviewStage(AppraisalListRow row) => row.State switch
     {
         "GOAL_DRAFT" or "GOALS_PENDING" => 0,
@@ -203,7 +209,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         var workspace = Section switch
         {
             "my-appraisal" or "self-assessment" => new[] { ("my-appraisal", Loc.T("My reviews")), ("self-assessment", Loc.T("Self assessment")) },
-            "team-appraisals" or "review-subordinates" => new[] { ("team-appraisals", Loc.T("All appraisals")), ("review-subordinates", Loc.T("Review tasks")) },
+            "team-appraisals" or "review-subordinates" or "team-scorecards" => new[] { ("team-appraisals", Loc.T("My assignments")), ("review-subordinates", Loc.T("Review tasks")), ("team-scorecards", Loc.T("Scorecards")) },
             _ => Array.Empty<(string, string)>()
         };
         var tabs = new List<(string Slug, string Label)>();
@@ -486,18 +492,14 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                 if (Section == "staff-scorecard")
                 {
                     People = await service.PeopleAsync(Section, ct);
-                    if (Enabled && !Detail.Legacy && Detail.State == "MANAGER_REVIEW" && Detail.CycleState == "OPEN")
-                    {
-                        CanEditAssignedAssessment = await service.AssignedReviewerAccessAsync(Actor, Detail.Id, false, ct) != null;
-                        CanSubmitAssignedAssessment = CanEditAssignedAssessment &&
-                            await service.AssignedReviewerAccessAsync(Actor, Detail.Id, true, ct) != null;
-                    }
+                    if (Detail.State is "GOALS_PENDING" or "MANAGER_REVIEW")
+                        AssignedReviewerRoute = await service.AssignedReviewerRouteAsync(Actor, Detail.Id, ct);
                 }
                 if (editor)
                 {
                     Input = new() { Id = Detail.Id, Version = Detail.Version, Comments = IsOwn ? Detail.SelfComments : Detail.ManagerComments, DueDate = Today };
                     var existing = IsOwn ? Detail.SelfInputs : Detail.ManagerInputs;
-                    Input.Inputs = Detail.Criteria.Where(c => c.CriterionKind == "RATING").Select(c => { var x = existing.SingleOrDefault(e => e.CriterionId == c.Id); return new AppraisalInputDraft { CriterionId = c.Id, Value = x?.Value, NotApplicable = x?.NotApplicable ?? false, NotApplicableReason = x?.NotApplicableReason, Comments = x?.Comments }; }).Concat(Detail.Goals.Select(g => { var x = existing.SingleOrDefault(e => e.GoalVersionId == g.Id); return new AppraisalInputDraft { GoalVersionId = g.Id, Value = x?.Value, NotApplicable = x?.NotApplicable ?? false, NotApplicableReason = x?.NotApplicableReason, Comments = x?.Comments }; })).ToList();
+                    Input.Inputs = Detail.Criteria.Where(c => c.CriterionKind == "RATING").Select(c => { var x = existing.SingleOrDefault(e => e.CriterionId == c.Id); return new AppraisalInputDraft { CriterionId = c.Id, Value = x?.Value, NotApplicable = x?.NotApplicable ?? false, NotApplicableReason = x?.NotApplicableReason, Comments = x?.Comments }; }).Concat(Detail.Goals.Where(g => g.SectionId.HasValue).Select(g => { var x = existing.SingleOrDefault(e => e.GoalVersionId == g.Id); return new AppraisalInputDraft { GoalVersionId = g.Id, Value = x?.Value, NotApplicable = x?.NotApplicable ?? false, NotApplicableReason = x?.NotApplicableReason, Comments = x?.Comments }; })).ToList();
                     if (Mode == "goal" && Request.Query.TryGetValue("goal", out var goal) && long.TryParse(goal, out var goalId))
                     {
                         var g = Detail.Goals.SingleOrDefault(x => x.GoalId == goalId) ?? throw new KeyNotFoundException(); Input.GoalId = goalId; Input.Name = g.Title; Input.Description = g.Description; Input.Direction = g.Direction; Input.Unit = g.Unit; Input.Target = g.Target; Input.Weight = g.Weight; Input.SectionId = g.SectionId; Input.DueDate = g.DueDate; Input.IsRequired = g.IsRequired; Input.ParentVersionId = g.ParentVersionId;
