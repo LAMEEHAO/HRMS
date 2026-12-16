@@ -266,7 +266,13 @@ public sealed class FeedbackService(
             ValidateAnswers(Read<string[]>(task.Round.QuestionsJson), answers, submit);
             var assignment = await db.Set<FeedbackAssignment>().SingleAsync(a => a.Id == id, ct);
             assignment.AnswersJson = JsonSerializer.Serialize(answers); assignment.SavedAt = DateTimeOffset.UtcNow;
-            if (submit) { assignment.SubmittedAt = assignment.SavedAt; assignment.SubmittedBy = actor.UserId; }
+            if (submit)
+            {
+                assignment.SubmittedAt = assignment.SavedAt;
+                assignment.SubmittedBy = actor.UserId;
+                db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = FeedbackNotificationPolicy.ReadyType,
+                    EntityId = id, State = "READY", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
+            }
             Log(actor, task.Round.Id, submit ? "Submit response" : "Save draft", new { assignmentId = id, answered = answers.Count(a => a.Rating.HasValue) });
         }, ct);
     }
@@ -395,9 +401,12 @@ public sealed class FeedbackService(
                     throw new AppraisalRuleException(Loc.T("Write strengths and development areas, up to 4,000 characters each. Exclude names and quotations."));
                 if (await db.Set<FeedbackSummary>().AnyAsync(s => s.RoundId == id && s.EmployeeId == employee, ct))
                     throw new AppraisalRuleException(Loc.T("This summary has already been released."));
-                db.Add(new FeedbackSummary { RoundId = id, EmployeeId = employee, RatingsJson = JsonSerializer.Serialize(ratings),
-                    Strengths = strengths.Trim(), Development = development.Trim(), ReleasedAt = DateTimeOffset.UtcNow, ReleasedBy = actor.UserId });
+                var summary = new FeedbackSummary { RoundId = id, EmployeeId = employee, RatingsJson = JsonSerializer.Serialize(ratings),
+                    Strengths = strengths.Trim(), Development = development.Trim(), ReleasedAt = DateTimeOffset.UtcNow, ReleasedBy = actor.UserId };
+                db.Add(summary);
                 await db.SaveChangesAsync(ct);
+                db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(FeedbackSummary),
+                    EntityId = summary.Id, State = "RELEASED", CreatedAt = summary.ReleasedAt ?? DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
                 if (await db.Set<FeedbackSummary>().CountAsync(s => s.RoundId == id, ct) == assignments.Select(a => a.EmployeeId).Distinct().Count()) round.State = "RELEASED";
             }
             else throw new AppraisalRuleException(Loc.T("Unknown feedback action."));

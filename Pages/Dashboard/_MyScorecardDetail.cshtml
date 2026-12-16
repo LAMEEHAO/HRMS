@@ -26,7 +26,9 @@
     var released = AppraisalsModel.Payload(review.ReleasedVersions.FirstOrDefault(version => version.Kind == "FINAL" && version.Revision == review.Revision));
     var score = released?.GetProperty("total").GetDecimal() ?? review.ReleasedScore;
     var canPrepareGoals = cycleOpen && !review.Legacy && review.State == "GOAL_DRAFT" && Model.Can("edit");
-    var canSubmitGoals = cycleOpen && !review.Legacy && review.State == "GOAL_DRAFT" && Model.Can("edit", "goals.submit");
+    var goalsReady = review.Goals.Count > 0 && review.Sections.Where(s => s.Kind == "KPI")
+        .All(s => review.Goals.Where(g => g.SectionId == s.Id).Sum(g => g.Weight) == 100);
+    var canSubmitGoals = goalsReady && cycleOpen && !review.Legacy && review.State == "GOAL_DRAFT" && Model.Can("edit", "goals.submit");
     var canAssess = cycleOpen && !review.Legacy && review.State == "SELF_ASSESSMENT" && Model.Can("edit");
     var canAcknowledge = (cycleOpen || review.CycleState == "CLOSED") && !review.Legacy && review.State == "RELEASED" && Model.Can("edit", "acknowledge");
     var assessmentUnlocked = current >= 2;
@@ -170,9 +172,9 @@
             {
                 <a class="dashboard-button company-primary-button" href="#my-submit-goals" data-my-confirm>@L["Submit goal set"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
             }
-            else if (appraisal && canPrepareGoals)
+            else if (canPrepareGoals)
             {
-                <a class="dashboard-button company-primary-button" href="#appraisal-goals" data-my-tab-link>@L["Prepare goals"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+                <a class="dashboard-button company-primary-button" href="@Model.Link(review.Goals.Count == 0 ? "goal" : "view", review.Id)#appraisal-goals">@L["Prepare goals"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
             }
             else if (canAssess || canAcknowledge)
             {

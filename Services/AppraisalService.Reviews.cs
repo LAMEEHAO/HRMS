@@ -17,7 +17,7 @@ public sealed partial class AppraisalService
         if (own) await ActiveStaff(a.EmployeeId, actor.CompanyId, ct); else AppraisalAuthorization.Independent(actor, a);
         var phase = own ? "SELF" : "MANAGER";
         var criterionIds = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == a.FormVersionId && c.CriterionKind == "RATING" && c.DeletedAt == null).Select(c => c.Id).ToListAsync(ct);
-        var goals = await AgreedGoals(a, ct); var goalIds = goals.Select(g => g.Id).ToHashSet();
+        var goals = await AgreedGoals(a, ct); var goalIds = goals.Where(g => g.SectionId.HasValue).Select(g => g.Id).ToHashSet();
         if (i.Inputs.Count > 300 || i.Inputs.Select(x => (x.CriterionId, x.GoalVersionId)).Distinct().Count() != i.Inputs.Count) throw new AppraisalRuleException(Loc.T("The assessment contains duplicate or too many inputs."));
         foreach (var item in i.Inputs)
         {
@@ -127,7 +127,8 @@ public sealed partial class AppraisalService
                 Demand("edit", "goals.submit", own); await ActiveStaff(a.EmployeeId, actor.CompanyId, ct);
                 if (a.WorkflowState != "GOAL_DRAFT") throw new AppraisalRuleException(Loc.T("Only a draft goal set can be submitted."));
                 var goals = await AgreedGoals(a, ct);
-                var sections = await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == a.FormVersionId && s.Kind == "KPI").ToListAsync(ct);
+                if (goals.Count == 0) throw new AppraisalRuleException(Loc.T("Write and save at least one goal before submitting."));
+                var sections = await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == a.FormVersionId && s.Kind == "KPI" && s.DeletedAt == null).ToListAsync(ct);
                 foreach (var s in sections) if (!goals.Any(g => g.SectionId == s.Id) || goals.Where(g => g.SectionId == s.Id).Sum(g => g.Weight) != 100) throw new AppraisalRuleException(Loc.T("Agreed goals in each KPI section must have weights totaling 100%."));
                 var agreement = await db.Set<AppraisalGoalAgreement>().SingleAsync(g => g.Id == a.GoalAgreementId, ct);
                 if (agreement.State != "DRAFT") throw new AppraisalRuleException(Loc.T("The goal set has already been submitted."));
@@ -140,7 +141,7 @@ public sealed partial class AppraisalService
                 var agreed = await db.Set<AppraisalGoalAgreement>().SingleAsync(g => g.Id == a.GoalAgreementId, ct);
                 var reason = Reason(); agreed.State = op == "agree-goals" ? "AGREED" : "RETURNED"; agreed.ReviewedBy = actor.UserId; agreed.ReviewedAt = DateTimeOffset.UtcNow; agreed.Reason = reason; Stamp(agreed, actor);
                 if (op == "return-goals") { await db.SaveChangesAsync(ct); await NewAgreement(a, actor, ct); }
-                await SetState(a, op == "agree-goals" ? "SELF_ASSESSMENT" : "GOAL_DRAFT", actor, reason, ct); break;
+                await SetState(a, op == "agree-goals" ? "SELF_ASSESSMENT" : "GOAL_DRAFT", actor, reason, ct, op == "return-goals" ? "RETURNED" : null); break;
             case "submit-self":
                 Demand("edit", "self.submit", own);
                 if (a.WorkflowState != "SELF_ASSESSMENT") throw new AppraisalRuleException(Loc.T("Self-assessment is not open."));
@@ -209,18 +210,37 @@ public sealed partial class AppraisalService
                 var returnReason = Reason(); await AdvanceRevision(a, actor, ct);
                 a.ManagerSubmittedBy = null; a.SupervisorSubmittedAt = null;
                 if (op == "return-self") a.SelfSubmittedAt = null;
-                await SetState(a, op == "return-self" ? "SELF_ASSESSMENT" : "MANAGER_REVIEW", actor, returnReason, ct); break;
+                await SetState(a, op == "return-self" ? "SELF_ASSESSMENT" : "MANAGER_REVIEW", actor, returnReason, ct, "RETURNED"); break;
             case "reopen":
-            case "change-goals":
-                Demand(op == "reopen" ? "approve" : "edit", op == "reopen" ? "reopen" : "goals.change", hr); AppraisalAuthorization.Independent(actor, a, true);
-                var reopenReason = Reason(); await AdvanceRevision(a, actor, ct); a.SelfSubmittedAt = null; a.SupervisorSubmittedAt = null; a.ManagerSubmittedBy = null;
-                if (op == "reopen")
+                AppraisalAuthorization.Independent(actor, a, true);
+                var reopenStage = i.ReopenFor switch
                 {
-                    a.ReleasedAt = null; a.TotalScore = null; a.FinalFeedback = null;
-                    a.FinalizedBy = null; a.HrReviewedAt = null;
-                }
-                if (op == "change-goals") await NewAgreement(a, actor, ct);
-                await SetState(a, op == "reopen" ? "SELF_ASSESSMENT" : "GOAL_DRAFT", actor, reopenReason, ct); break;
+                    null or "employee" => "SELF_ASSESSMENT",
+                    "reviewer" => "MANAGER_REVIEW",
+                    _ => throw new AppraisalRuleException(Loc.T("Choose whether to reopen for the employee or the reviewer."))
+                };
+                var reopenReason = Reason();
+                await AdvanceRevision(a, actor, ct);
+                if (reopenStage == "SELF_ASSESSMENT") a.SelfSubmittedAt = null;
+                a.SupervisorSubmittedAt = null;
+                a.ManagerSubmittedBy = null;
+                a.ReleasedAt = null;
+                a.TotalScore = null;
+                a.FinalFeedback = null;
+                a.FinalizedBy = null;
+                a.HrReviewedAt = null;
+                await SetState(a, reopenStage, actor, reopenReason, ct, "RETURNED");
+                break;
+            case "change-goals":
+                AppraisalAuthorization.Independent(actor, a, true);
+                var changeReason = Reason();
+                await AdvanceRevision(a, actor, ct);
+                a.SelfSubmittedAt = null;
+                a.SupervisorSubmittedAt = null;
+                a.ManagerSubmittedBy = null;
+                await NewAgreement(a, actor, ct);
+                await SetState(a, "GOAL_DRAFT", actor, changeReason, ct, "RETURNED");
+                break;
             case "reassign":
                 Demand("edit", "reassign", hr || setup);
                 if (a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("A finalized or cancelled appraisal cannot be reassigned."));
@@ -228,8 +248,13 @@ public sealed partial class AppraisalService
                 if(i.ReviewerId==a.AssignedHrEmployeeId)throw new AppraisalRuleException(Loc.T("Reviewer must differ from the assigned HR finalizer."));
                 await Reviewer(i.ReviewerId, a.EmployeeId, actor.CompanyId, ct); var previous = a.SupervisorId; a.SupervisorId = i.ReviewerId;
                 var reassignmentReason = Reason();
-                if (a.WorkflowState == "HR_REVIEW") { await AdvanceRevision(a, actor, ct); a.ManagerSubmittedBy = null; a.SupervisorSubmittedAt = null; await SetState(a, "MANAGER_REVIEW", actor, reassignmentReason, ct); }
-                else { await AdvanceRevision(a, actor, ct); Stamp(a, actor); db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{a.WorkflowState}", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow }); }
+                var previousHadAction = a.WorkflowState is "GOALS_PENDING" or "MANAGER_REVIEW";
+                if (a.WorkflowState == "HR_REVIEW") { await AdvanceRevision(a, actor, ct); a.ManagerSubmittedBy = null; a.SupervisorSubmittedAt = null; await SetState(a, "MANAGER_REVIEW", actor, reassignmentReason, ct, "REASSIGNED"); }
+                else { await AdvanceRevision(a, actor, ct); Stamp(a, actor); db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{a.WorkflowState}" + (a.WorkflowState is "GOALS_PENDING" or "MANAGER_REVIEW" ? ":REASSIGNED" : ""), CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow }); }
+                if (previousHadAction)
+                    QueueAssignmentNotice(a, "reviewer", previous, previous: true);
+                if (a.WorkflowState is not ("GOALS_PENDING" or "MANAGER_REVIEW"))
+                    QueueAssignmentNotice(a, "reviewer", a.SupervisorId, previous: false);
                 Audit("Appraisal", a.Id, "Reviewer reassignment", actor, new { reviewerId = previous }, new { reviewerId = a.SupervisorId, reason = reassignmentReason }); break;
             case "cancel":
                 Demand("edit", "cancel", hr || setup); AppraisalAuthorization.Independent(actor, a);

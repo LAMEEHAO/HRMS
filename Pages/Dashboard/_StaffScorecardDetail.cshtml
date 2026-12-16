@@ -33,7 +33,13 @@
     var scaleByCriterion = criteria.ToDictionary(x => x.Id);
     var employeeInitials = Initials(d.Employee);
     var reviewerInitials = Initials(d.Reviewer);
-    var defaultTab = Model.Mode == "goal" ? "goals" : "assessment";
+    var defaultTab = d.State switch
+    {
+        "RELEASED" or "ACKNOWLEDGED" => "result",
+        "GOALS_PENDING" => "goals",
+        _ when Model.Mode == "goal" => "goals",
+        _ => "assessment"
+    };
     var tabs = new[] { ("assessment", "Assessment"), ("goals", "Goals"), ("result", "Result") };
     var avatarQuotes = new[] { ("Employee reflection", d.Employee, employeeInitials, d.SelfComments), ("Manager feedback", d.Reviewer, reviewerInitials, d.ManagerComments) };
     var averages = new[] { ("Self rating avg", "circle", Average(d.SelfInputs)), ("Manager rating avg", "user-check", Average(d.ManagerInputs)) };
@@ -58,7 +64,16 @@
 <div class="staff-detail" data-staff-review data-default-tab="@defaultTab">
     <header class="staff-detail-top">
         <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Model.Link()" class="staff-back">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @Model.Title</a><span aria-hidden="true">›</span><span aria-current="page">@L["Review #{0}", d.Id]</span></nav>
-        <button type="button" class="dashboard-button @(canFinalize || canRelease ? "company-primary-button" : "company-cancel-button")" data-staff-manage>@(canFinalize ? L["Finalize appraisal"] : canRelease ? L["Release result"] : manageLabel)</button>
+        @if (Model.AssignedReviewerRoute is { } reviewerRoute)
+        {
+            <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
+               asp-route-section="@reviewerRoute" asp-route-Mode="view" asp-route-Id="@d.Id"
+               class="dashboard-button company-primary-button">@L["Open in Assigned to Me"]</a>
+        }
+        else
+        {
+            <button type="button" class="dashboard-button @(canFinalize || canRelease ? "company-primary-button" : "company-cancel-button")" data-staff-manage>@(canFinalize ? L["Finalize appraisal"] : canRelease ? L["Release result"] : manageLabel)</button>
+        }
     </header>
 
     <section class="staff-detail-card staff-detail-hero" aria-labelledby="staff-employee-name" data-staff-hero>
@@ -97,6 +112,13 @@
                         else { <span>—</span> }
                     </dd></div>
                     <div><dt>@L["Reviewer"]</dt><dd>@d.Reviewer</dd></div>
+                    @if (!d.Legacy)
+                    {
+                        <div class="staff-hero-finalizer">
+                            <dt>@L["HR finalizer"]</dt>
+                            <dd>@AppraisalsModel.HrFinalizerLabel(d.AssignedHrId, d.AssignedHrName, d.State)</dd>
+                        </div>
+                    }
                 </dl>
             </div>
         </div>
@@ -157,10 +179,6 @@
                 <span class="staff-review-indicator" aria-hidden="true"></span>
             </nav>
             <section class="staff-review-panel" id="staff-assessment" data-staff-review-panel aria-labelledby="staff-tab-assessment">
-                @if (Model.CanEditAssignedAssessment)
-                {
-                    @await Html.PartialAsync("_AppraisalAssessmentEditor", Model)
-                }
                 @if (!d.Legacy)
                 {
                     @foreach (var criterion in criteria)

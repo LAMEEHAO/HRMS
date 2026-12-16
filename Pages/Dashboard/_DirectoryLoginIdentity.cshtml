@@ -2,11 +2,24 @@
 <div class="employee-identity-copy">
     <div class="directory-employee-name">
         <strong title="@Model.FullName">@Model.FullName</strong>
-        @if (Model.LoginAccessStyle != "linked")
+        @if (Model.LoginAccessStyle != "linked" || Model.LoginAccountArchived)
         {
-            <span class="employee-login-badge @Model.LoginAccessStyle directory-account-icon" tabindex="0" aria-label="@Model.LoginAccessLabel" title="@Model.LoginAccessLabel">
-                @await Html.PartialAsync("_DirectoryIcon", "info")
-            </span>
+            var help = Model.LoginAccountArchived
+                ? L["This employee is already in the directory. Their previous HRMS login was archived."]
+                : Model.LoginAccessStyle switch
+                {
+                    "disabled" => L["This employee is already in the directory. Enable their HRMS login if they need to sign in."],
+                    "locked" => L["This employee is already in the directory. Unlock their HRMS login to restore access."],
+                    _ => L["No HRMS login. This employee is already in the directory. Create a login only if they need to sign in."]
+                };
+            <div class="directory-account-help">
+                <details>
+                    <summary class="employee-login-badge @Model.LoginAccessStyle directory-account-icon" aria-label="@help">
+                        @await Html.PartialAsync("_DirectoryIcon", "info")
+                    </summary>
+                </details>
+                <span class="directory-account-tooltip" aria-hidden="true">@help</span>
+            </div>
         }
     </div>
     <small class="employee-account-meta"><span>@Model.EmployeeNo</span>

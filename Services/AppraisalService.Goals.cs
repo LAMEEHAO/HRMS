@@ -171,7 +171,25 @@ public sealed partial class AppraisalService
         if (cycle.WorkflowState != "OPEN" || a.WorkflowState != "GOAL_DRAFT") throw new AppraisalRuleException(Loc.T("Goal definitions can be edited only during goal preparation in an open cycle."));
         if (actor.Access.RouteSlug == "staff-scorecard") AppraisalAuthorization.Operation(actor, "edit", "goals.change");
         if (AppraisalAuthorization.IsOwn(actor.Access.RouteSlug)) await ActiveStaff(a.EmployeeId, actor.CompanyId, ct);
-        if (!await db.Set<AppraisalFormSection>().AnyAsync(s => s.Id == i.SectionId && s.FormVersionId == a.FormVersionId && s.Kind == "KPI", ct)) throw new AppraisalRuleException(Loc.T("Select a KPI section from this appraisal's template."));
+        var kpiSections = db.Set<AppraisalFormSection>().Where(s =>
+            s.FormVersionId == a.FormVersionId && s.Kind == "KPI" && s.DeletedAt == null);
+        if (await kpiSections.AnyAsync(ct))
+        {
+            if (!await kpiSections.AnyAsync(s => s.Id == i.SectionId, ct))
+                throw new AppraisalRuleException(Loc.T("Select a KPI section from this appraisal's template."));
+        }
+        else
+        {
+            // A written goal participates in agreement, while rating criteria determine the score.
+            i.SectionId = null;
+            i.ParentVersionId = null;
+            i.Direction = "MILESTONE";
+            i.Target = 1;
+            i.Weight = 100;
+            i.Unit = null;
+            i.IsRequired = false;
+            i.DueDate = cycle.FinalizationDue ?? cycle.PeriodEnd;
+        }
         var agreement = await db.Set<AppraisalGoalAgreement>().SingleAsync(x => x.Id == a.GoalAgreementId, ct);
         if (agreement.State != "DRAFT") throw new AppraisalRuleException(Loc.T("The submitted goal set is locked."));
         AppraisalGoal goal;

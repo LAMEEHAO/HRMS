@@ -31,7 +31,10 @@ public sealed partial class NotificationRouter(
                 break;
             case nameof(AppraisalTask): await AppraisalTaskAsync(e, ct); break;
             case nameof(Appraisal): await AppraisalAsync(e, ct); break;
+            case AppraisalEmail.AssignmentType: await AppraisalAssignmentAsync(e, ct); break;
             case nameof(FeedbackAssignment): await FeedbackAsync(e, ct); break;
+            case FeedbackNotificationPolicy.ReadyType:
+            case nameof(FeedbackSummary): await FeedbackMilestoneAsync(e, ct); break;
             case nameof(JobRequisition): await RequestAsync(e, e.EntityId, ct); break;
             case nameof(RequisitionHrRoute):
                 var route = await db.Set<RequisitionHrRoute>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
@@ -799,7 +802,8 @@ public sealed partial class NotificationRouter(
         DateTimeOffset? due,
         bool existingEmail,
         CancellationToken ct,
-        string? key = null
+        string? key = null,
+        string? emailTemplate = null
     )
     {
         key ??= $"{e.OperationId}:{type}:{id}:{user}:{state}";
@@ -865,13 +869,14 @@ public sealed partial class NotificationRouter(
         if (!existingEmail && preference?.EmailEnabled != false)
         {
             // Pin the recipient's language version now so the queued e-mail is stable.
-            var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(category,false),company,ct,await EmailLanguage.ForUserAsync(db,user,ct));
+            var templateKey = emailTemplate ?? EmailTemplateCatalog.NotificationKey(category, false);
+            var pin=templates==null?null:await templates.PinAsync(templateKey,company,ct,await EmailLanguage.ForUserAsync(db,user,ct));
             db.NotificationDeliveries.Add(
                 new NotificationDelivery
                 {
                     RecipientId = row.Id,
                     Channel = "EMAIL",
-                    EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(category,false),
+                    EmailTemplateKey=emailTemplate ?? (templates == null ? null : templateKey),
                     EmailTemplateVersionId=pin?.VersionId,
                     EmailTemplateDefaultSubject=pin?.DefaultSubject,
                     EmailTemplateDefaultBody=pin?.DefaultBody,

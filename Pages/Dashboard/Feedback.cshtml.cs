@@ -12,7 +12,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
 {
     public string Section => RouteData.Values["section"]?.ToString() ?? "";
     public bool IsHr => Section == "appraisal-360";
-    public string Title => IsHr ? Loc.T("360° Appraisal") : Loc.T("Assigned Reviews");
+    public string Title => IsHr ? Loc.T("360° Appraisal") : Loc.T("Assigned to Me");
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public AppraisalActor Actor { get; private set; } = null!;
     public bool Ready { get; private set; }

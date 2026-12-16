@@ -12,11 +12,23 @@
         <p>@L["Recorded by user #{0}.", snapshot.CreatedBy]</p>
         @if(snapshot.Kind=="ACKNOWLEDGEMENT"){<p>@payload.GetProperty("meaning").ToString()</p><p>@payload.GetProperty("comment").ToString()</p>}
         else if(snapshot.Kind=="FINAL"){<p>@L["Official result: {0} / 100", payload.GetProperty("total").ToString()]</p><p>@payload.GetProperty("managerFeedback").ToString()</p><p>@payload.GetProperty("finalFeedback").ToString()</p>}
-        else
+        else if (snapshot.Kind == "RELEASE")
         {
-            <p>@payload.GetProperty("comments").ToString()</p>
+            var releasedAt = payload.TryGetProperty("releasedAt", out var value) &&
+                value.ValueKind == JsonValueKind.String && value.TryGetDateTimeOffset(out var recordedAt)
+                ? recordedAt
+                : snapshot.CreatedAt;
+            <p>@L["Result released on {0}.", Model.Local(releasedAt)]</p>
+        }
+        else if ((snapshot.Kind is "SELF" or "MANAGER") &&
+            payload.TryGetProperty("inputs", out var inputs) && inputs.ValueKind == JsonValueKind.Array)
+        {
+            @if (payload.TryGetProperty("comments", out var comments) && comments.ValueKind == JsonValueKind.String)
+            {
+                <p>@comments.GetString()</p>
+            }
             <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Assessment item"]</th><th>@L["Recorded value"]</th><th>@L["Supporting comments"]</th></tr></thead><tbody>
-            @foreach(var item in payload.GetProperty("inputs").EnumerateArray())
+            @foreach(var item in inputs.EnumerateArray())
             {
                 var criterion=item.GetProperty("CriterionId");var goal=item.GetProperty("GoalVersionId");
                 var name=criterion.ValueKind==JsonValueKind.Number?d.Criteria.SingleOrDefault(c=>c.Id==criterion.GetInt64())?.CriterionName:goal.ValueKind==JsonValueKind.Number?d.Goals.SingleOrDefault(g=>g.Id==goal.GetInt64())?.Title:null;

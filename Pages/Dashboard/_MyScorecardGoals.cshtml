@@ -11,7 +11,7 @@
     {
         @await Html.PartialAsync("_AppraisalGoalEditor", Model)
     }
-    @if (sections.Length > 0)
+    @if (sections.Length > 0 || (canEdit && Model.Mode != "goal"))
     {
         <section class="score-surface my-detail-card my-goal-totals">
             <div class="my-goal-heading">
@@ -33,7 +33,7 @@
         <div class="score-surface my-detail-card my-goal-empty">
             <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "target")</span>
             <p>@(review.Legacy ? L["No goal definitions were recorded for this historical appraisal."] :
-                sections.Length == 0 ? L["This template uses rating criteria only. Submit the goal-agreement stage to proceed."] :
+                sections.Length == 0 ? L["Write and save at least one goal before submitting it to your reviewer."] :
                 L["No goals yet. Add goals with weights totaling 100% in each KPI section."])</p>
         </div>
     }
@@ -42,6 +42,8 @@
         <article class="score-surface my-detail-card my-goal-card">
             <h3>@goal.Title</h3>
             @if (!string.IsNullOrWhiteSpace(goal.Description)) { <p class="my-detail-muted">@goal.Description</p> }
+            @if (goal.SectionId.HasValue)
+            {
             <dl>
                 <div><dt>@L["Target"]</dt><dd>@goal.Target.ToString("0.######") @goal.Unit · @AppraisalsModel.Label(goal.Direction)</dd></div>
                 <div><dt>@L["Due date"]</dt><dd><time datetime="@goal.DueDate.ToString("yyyy-MM-dd")">@goal.DueDate.ToString("dd MMM yyyy")</time></dd></div>
@@ -50,17 +52,26 @@
                 <strong>@L["Weight"] · @goal.Weight.ToString("0.##")%</strong>
                 <progress max="100" value="@Math.Clamp(goal.Weight, 0, 100).ToString(CultureInfo.InvariantCulture)" aria-label="@L["Goal weight"]"></progress>
             </div>
+            }
             @if (canEdit)
             {
-                <div class="my-goal-heading">
+                <div class="my-goal-actions">
                     <a href="@(Model.Link("goal", review.Id) + "&goal=" + goal.GoalId)" class="dashboard-button company-cancel-button">@L["Edit draft"]</a>
-                    <form method="post" class="appraisal-inline-form" data-confirm="@L["Remove this goal from the draft? Its earlier versions will be preserved."]">
-                        <input name="Input.Id" value="@review.Id" type="hidden" />
-                        <input name="Input.GoalId" value="@goal.GoalId" type="hidden" />
-                        <input name="Input.Version" value="@review.Version" type="hidden" />
-                        <label><span class="visually-hidden">@L["Removal reason"]</span><input name="Input.Reason" placeholder="@L["Reason"]" required maxlength="1000" /></label>
-                        <button name="operation" value="remove-goal" class="dashboard-button company-cancel-button">@L["Remove draft goal"]</button>
-                    </form>
+                    <details class="my-goal-remove">
+                        <summary class="dashboard-button company-cancel-button" aria-label="@L["Remove draft"]" title="@L["Remove draft"]">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "trash")
+                        </summary>
+                        <form method="post" class="my-goal-remove-form" data-confirm="@L["Remove this goal from the draft? Its earlier versions will be preserved."]">
+                            <input name="Input.Id" value="@review.Id" type="hidden" />
+                            <input name="Input.GoalId" value="@goal.GoalId" type="hidden" />
+                            <input name="Input.Version" value="@review.Version" type="hidden" />
+                            <label>
+                                <span>@L["Reason for removal"]</span>
+                                <input name="Input.Reason" required maxlength="1000" />
+                            </label>
+                            <button name="operation" value="remove-goal" class="dashboard-button company-cancel-button">@L["Confirm removal"]</button>
+                        </form>
+                    </details>
                 </div>
             }
         </article>

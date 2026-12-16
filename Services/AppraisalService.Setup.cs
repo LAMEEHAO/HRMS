@@ -239,11 +239,14 @@ public sealed partial class AppraisalService
         var reason=Required(input.Reason, Loc.T("a reason"));var previous=a.AssignedHrEmployeeId;a.AssignedHrEmployeeId=input.HrFinalizerId;Stamp(a,actor);
         Audit("Appraisal",a.Id,"HR finalizer assignment",actor,new{hrEmployeeId=previous},new{hrEmployeeId=a.AssignedHrEmployeeId,reason});
         // Resolve old HR task routing and generate fresh tasks using the existing outbox.
-        if(a.WorkflowState=="HR_REVIEW"){
+        if(a.WorkflowState=="HR_REVIEW" && previous != a.AssignedHrEmployeeId){
             var tasks=await db.NotificationRecipients.Where(n=>n.CompanyId==actor.CompanyId&&n.EntityType==nameof(Appraisal)&&n.EntityId==a.Id&&n.RequiresAction&&n.ResolvedAt==null).ToListAsync(ct);
             foreach(var task in tasks)task.ResolvedAt=DateTimeOffset.UtcNow;
-            db.NotificationEvents.Add(new(){OperationId=Guid.NewGuid(),EntityType=nameof(Appraisal),EntityId=a.Id,State=$"{a.ReviewRevision}:{a.WorkflowState}",CreatedAt=DateTimeOffset.UtcNow,NextAttemptAt=DateTimeOffset.UtcNow});
+            db.NotificationEvents.Add(new(){OperationId=Guid.NewGuid(),EntityType=nameof(Appraisal),EntityId=a.Id,State=$"{a.ReviewRevision}:{a.WorkflowState}:REASSIGNED",CreatedAt=DateTimeOffset.UtcNow,NextAttemptAt=DateTimeOffset.UtcNow});
+            QueueAssignmentNotice(a, "hr", previous, previous: true);
         }
+        else if (previous != a.AssignedHrEmployeeId)
+            QueueAssignmentNotice(a, "hr", a.AssignedHrEmployeeId, previous: false);
         return a.Id;
     }
     private async Task Reviewer(long reviewer, long subject, long company, CancellationToken ct)

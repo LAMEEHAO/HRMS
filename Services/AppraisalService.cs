@@ -17,6 +17,7 @@ public sealed class AppraisalEdit
     public string? Version { get; set; }
     public Guid OperationId { get; set; } = Guid.NewGuid();
     [StringLength(1000)] public string? Reason { get; set; }
+    [StringLength(20)] public string? ReopenFor { get; set; }
     [StringLength(8000)] public string? Comments { get; set; }
     [MaxLength(100)] public List<long> EmployeeIds { get; set; } = [];
     public long EmployeeId { get; set; }
@@ -84,21 +85,29 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
     public async Task<bool> ReadyAsync(CancellationToken ct = default) => await db.Database.SqlQueryRaw<int>(
         "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL OR OBJECT_ID('dbo.appraisal_kpi_measurements','U') IS NULL OR COL_LENGTH('dbo.appraisal_review_versions','requires_release') IS NULL OR COL_LENGTH('dbo.appraisal_cycles','cycle_managers_json') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
     public Task<AppraisalActor> AccessAsync(string slug, CancellationToken ct = default) => authorization.DemandAsync(slug, ct);
-    // Individual Appraisals can reuse a reviewer's existing team grants for the assigned record.
-    public async Task<AppraisalActor?> AssignedReviewerAccessAsync(AppraisalActor register, long id, bool submit, CancellationToken ct)
+    public async Task<string?> AssignedReviewerRouteAsync(AppraisalActor register, long id, CancellationToken ct)
     {
-        if (register.Access.RouteSlug != "staff-scorecard") return null;
+        if (register.Access.RouteSlug != "staff-scorecard" || !register.EmployeeId.HasValue) return null;
         var record = await Review(id, register, ct);
-        if (record.SupervisorId != register.EmployeeId || record.EmployeeId == register.EmployeeId) return null;
+        if (!Enabled || record.WorkflowVersion == 1 || record.SupervisorId != register.EmployeeId ||
+            record.EmployeeId == register.EmployeeId || record.WorkflowState is not ("GOALS_PENDING" or "MANAGER_REVIEW"))
+            return null;
+        if ((await Cycle(record.AppraisalCycleId, register, ct)).WorkflowState != "OPEN") return null;
+
         foreach (var route in new[] { "team-appraisals", "review-subordinates", "team-scorecards" })
         {
             AppraisalActor candidate;
             try { candidate = await AccessAsync(route, ct); }
             catch (UnauthorizedAccessException) { continue; }
-            if (candidate.CompanyId == register.CompanyId && candidate.EmployeeId == register.EmployeeId &&
-                candidate.Access.CanViewSensitive && candidate.Access.CanEdit &&
-                (!submit || candidate.Access.CanApprove && candidate.Access.AllowedActions.Contains("appraisal.manager.submit")))
-                return candidate;
+            if (candidate.CompanyId != register.CompanyId || candidate.EmployeeId != register.EmployeeId ||
+                !candidate.Access.CanViewSensitive) continue;
+
+            var access = candidate.Access;
+            var actionable = record.WorkflowState == "GOALS_PENDING"
+                ? access.CanApprove && (access.AllowedActions.Contains("appraisal.goals.agree") ||
+                    access.AllowedActions.Contains("appraisal.goals.return"))
+                : access.CanEdit || (access.CanApprove && access.AllowedActions.Contains("appraisal.return"));
+            if (actionable) return route;
         }
         return null;
     }
@@ -156,9 +165,6 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
             {
                 db.ChangeTracker.Clear(); await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
                 var actor = await AccessAsync(slug, ct);
-                if (slug == "staff-scorecard" && operation is ("submit-manager" or "save-inputs"))
-                    actor = await AssignedReviewerAccessAsync(actor, input.Id, operation == "submit-manager", ct)
-                        ?? throw new UnauthorizedAccessException();
                 // A committed transition can be safely retried with the same form operation ID.
                 if (input.OperationId == Guid.Empty) throw new AppraisalRuleException(Loc.T("Refresh this form before submitting."));
                 var prior = await db.Set<AppraisalReviewVersion>().AsNoTracking().SingleOrDefaultAsync(v => v.OperationId == input.OperationId, ct);
@@ -204,14 +210,22 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException sql && sql.Number is 2601 or 2627)
         { throw new AppraisalRuleException(Loc.T("A matching record already exists or this form was already submitted. Refresh the list before trying again.")); }
     }
-    private async Task SetState(Appraisal a, string next, AppraisalActor actor, string reason, CancellationToken ct)
+    private async Task SetState(Appraisal a, string next, AppraisalActor actor, string reason, CancellationToken ct, string? emailEvent = null)
     {
         var old = a.WorkflowState; var oldStatus = a.StatusId; a.WorkflowState = next; a.StatusId = await Status(next, ct); Stamp(a, actor);
         var changedAt = DateTimeOffset.UtcNow;
         db.Add(new AppraisalStatusHistory { AppraisalId = a.Id, OldStatusId = oldStatus, NewStatusId = a.StatusId, ChangedBy = actor.UserId, Remarks = Required(reason, Loc.T("a transition reason")), ChangedAt = changedAt });
         Audit("Appraisal", a.Id, next, actor, new { state = old, revision = a.ReviewRevision }, new { state = next, revision = a.ReviewRevision, reason });
-        db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{next}", CreatedAt = changedAt, NextAttemptAt = DateTimeOffset.UtcNow });
+        db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{next}" + (emailEvent == null ? "" : ":" + emailEvent), CreatedAt = changedAt, NextAttemptAt = DateTimeOffset.UtcNow });
     }
+    private void QueueAssignmentNotice(Appraisal appraisal, string audience, long? employee, bool previous)
+    {
+        if (!employee.HasValue) return;
+        db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = AppraisalEmail.AssignmentType,
+            EntityId = appraisal.Id, State = $"{audience}:{employee}:{(previous ? "UNASSIGNED" : "REASSIGNED")}",
+            CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
+    }
+
     private async Task Snapshot(Appraisal a, string kind, AppraisalEdit input, AppraisalActor actor, object payload, CancellationToken ct)
     {
         db.Add(new AppraisalReviewVersion

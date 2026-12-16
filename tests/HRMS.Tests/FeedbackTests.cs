@@ -34,6 +34,14 @@ public sealed partial class CompanyScopedAuthorizationTests
         var sql = await File.ReadAllTextAsync(Path.Combine(root, "Database/177_FeedbackReviews.sql"));
         await db.Database.ExecuteSqlRawAsync(sql); await db.Database.ExecuteSqlRawAsync(sql);
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(root, "Database/178_VerifyFeedbackReviews.sql")));
+        var assignedRoutes = AppraisalAuthorization.AssignedFeedbackRoutes;
+        var originalModules = await db.Modules.Where(m => assignedRoutes.Contains(m.RouteSlug!))
+            .Select(m => m.Id).OrderBy(id => id).ToArrayAsync();
+        var navigation = await File.ReadAllTextAsync(Path.Combine(root, "Database/232_CombineAssignedReviewNavigation.sql"));
+        await db.Database.ExecuteSqlRawAsync(navigation);
+        await db.Database.ExecuteSqlRawAsync(navigation);
+        Assert.Equal(originalModules, await db.Modules.Where(m => assignedRoutes.Contains(m.RouteSlug!) && m.ParentModuleId == parent.Id)
+            .Select(m => m.Id).OrderBy(id => id).ToArrayAsync());
         Assert.Equal(grants, await db.RoleModulePermissions.CountAsync());
     }
     private async Task<(KpiScenario Scenario,long Cycle,long Appraisal,List<(long Employee,long User)> Reviewers)> FeedbackSeed()
@@ -182,11 +190,20 @@ public sealed partial class CompanyScopedAuthorizationTests
         await Assert.ThrowsAsync<AppraisalRuleException>(()=>hr.Manage(round,oldVersion,"deadline","stale",0,0,"",Today.AddDays(20),"","",default));
         await Assert.ThrowsAsync<AppraisalRuleException>(async ()=>await hr.Manage(round,await FeedbackVersion(db,round),"assign","",s.Employee,s.Hr,"PEER",Today,"","",default));
         var tasks=await hr.Assignments(round,default);Assert.Equal(3,tasks.Count);
+        var (processor, mail) = AppraisalMail(db, s.HrUser, s.Company);
+        await DeliverAppraisalMail(db, processor);
+        var assignmentIds = tasks.Select(task => task.Assignment.Id).ToArray();
+        var openEvents = await db.NotificationEvents.AsNoTracking().Where(e =>
+            e.EntityType == nameof(FeedbackAssignment) && assignmentIds.Contains(e.EntityId)).ToListAsync();
+        Assert.True(mail.Messages.Count(message => message.Subject == "Complete your assigned feedback review" &&
+            assignmentIds.Any(id => message.Text.Contains($"?Review={id}\n") || message.Text.EndsWith($"?Review={id}"))) == 3,
+            string.Join(", ", openEvents.Select(e => $"{e.Id}:{e.Status}:{e.Attempts}:{e.ErrorCode}")));
         var originalScore=(await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==appraisal)).TotalScore;
         foreach(var reviewer in reviewers)
         {
             var service=Feedback(db,reviewer.User,s.Company);var task=Assert.Single(await service.Inbox("assigned-360-reviews",default));
             Assert.Equal(1,await service.Pending(default));
+            await AssertAppraisalEmail(db, mail, reviewer.User, "Complete your assigned feedback review", $"feedback/assigned-360-reviews?Review={task.Assignment.Id}");
             var version=Convert.ToBase64String(task.Assignment.RowVersion);
             await service.Save(task.Assignment.Id,version,[new(4,"Private reviewer comment NEVER in employee summary"),new(null,null)],false,default);
             var draft=await service.Task(task.Assignment.Id,default);Assert.NotNull(draft.Assignment.SavedAt);Assert.Null(draft.Assignment.SubmittedAt);
@@ -205,7 +222,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         var ratings=FeedbackService.Aggregate((await hr.Assignments(round,default)).Select(t=>t.Assignment));Assert.Equal(4.5m,Assert.Single(ratings).Rating);
         Assert.Empty(await reviewee.Released(cycle,s.Employee,default));
         Assert.Empty(await reviewee.Released(null,s.Employee,default));
+        await DeliverAppraisalMail(db, processor);
+        await AssertAppraisalEmail(db, mail, s.HrUser, "Feedback is ready for HR release", $"feedback/appraisal-360?Id={round}");
+        Assert.Single(mail.Messages, message => message.Subject == "Feedback is ready for HR release" && message.Text.Contains($"?Id={round}"));
         await hr.Manage(round,await FeedbackVersion(db,round),"release","",s.Employee,0,"",Today,"Collaborates reliably","Continue sharing context",default);
+        await DeliverAppraisalMail(db, processor);
+        await AssertAppraisalEmail(db, mail, s.EmployeeUser, "Your feedback summary is available", $"appraisal/my-appraisal?Mode=view&Id={appraisal}");
+        Assert.Single(mail.Messages, message => message.Subject == "Your feedback summary is available" && message.Text.Contains($"Id={appraisal}"));
         // HR-released feedback is available even while the official appraisal is unreleased.
         Assert.Null((await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==appraisal)).ReleasedAt);
         var summary=Assert.Single(await reviewee.Released(cycle,s.Employee,default));
@@ -242,10 +265,62 @@ public sealed partial class CompanyScopedAuthorizationTests
         var peerTask=Assert.Single(await service.Inbox("assigned-peer-reviews",default));
         await hr.Manage(peer,await FeedbackVersion(db,peer),"cancel","Wrong reviewees selected",0,0,"",Today,"","",default);
         await Assert.ThrowsAsync<AppraisalRuleException>(()=>service.Save(peerTask.Assignment.Id,Convert.ToBase64String(peerTask.Assignment.RowVersion),[new(4,null),new(5,null)],true,default));
-        var navHttp=new KpiFixedHttp { HttpContext=Http(s.ManagerUser,s.Company).HttpContext };
-        ((System.Security.Claims.ClaimsIdentity)navHttp.HttpContext!.User.Identity!).AddClaim(new("employee_id",s.Manager.ToString()));
-        var nav=await Navigation(db,navHttp).GetDefinitionAsync(navHttp.HttpContext.User);
-        Assert.Single(nav!.Groups.SelectMany(g=>g.Items), i=>i.Title=="Assigned Reviews");
+        var section = await db.Modules.SingleAsync(m => m.ModuleCode == "APPRAISAL_PEER_REVIEWS");
+        var queueModule = await db.Modules.SingleAsync(m => m.RouteSlug == "team-appraisals");
+        var queueModules = db.Modules.Where(m => m.Id == queueModule.Id);
+        await queueModules.ExecuteUpdateAsync(set => set.SetProperty(m => m.ParentModuleId, section.Id)
+            .SetProperty(m => m.SortOrder, 0));
+        KpiFixedHttp NewNavigationRequest()
+        {
+            var request = new KpiFixedHttp { HttpContext = Http(s.ManagerUser, s.Company).HttpContext };
+            ((System.Security.Claims.ClaimsIdentity)request.HttpContext!.User.Identity!).AddClaim(new("employee_id", s.Manager.ToString()));
+            return request;
+        }
+
+        async Task<string> GetQueueRoute()
+        {
+            var navHttp = NewNavigationRequest();
+            var nav = await Navigation(db, navHttp).GetDefinitionAsync(navHttp.HttpContext!.User);
+            var group = Assert.Single(nav!.Groups, g => g.Items.Any(i => AppraisalAuthorization.IsAssignedQueue(i.Slug)));
+            Assert.Equal("APPRAISAL", group.ModuleCode);
+            var queue = Assert.Single(group.Items, i => AppraisalAuthorization.IsAssignedQueue(i.Slug));
+            Assert.Equal("Assigned to Me", queue.Title);
+            Assert.Equal(section.ModuleName, group.Items.TakeWhile(item => item != queue).Last().Title);
+            Assert.True(group.Items.TakeWhile(item => item != queue).Last().IsSection);
+            return queue.Slug;
+        }
+
+        Assert.Equal("team-appraisals", await GetQueueRoute());
+        var peerModule = await db.Modules.SingleAsync(m => m.RouteSlug == "assigned-peer-reviews");
+        await db.RoleModulePermissions.Where(p => p.CompanyId == s.Company && p.RoleId == s.Role && p.ModuleId != peerModule.Id)
+            .ExecuteUpdateAsync(p => p.SetProperty(grant => grant.CanView, false));
+        Assert.Equal("assigned-peer-reviews", await GetQueueRoute());
+
+        var mySpace = await db.Modules.SingleOrDefaultAsync(m => m.ModuleCode == "MY_SPACE");
+        if (mySpace == null)
+        {
+            mySpace = new Module { ModuleCode = "MY_SPACE", ModuleName = "My Space", ModuleType = "GROUP", WorkspaceScope = "COMPANY", IsActive = true };
+            db.Modules.Add(mySpace);
+            await db.SaveChangesAsync();
+        }
+
+        var peerModules = db.Modules.Where(m => m.Id == peerModule.Id);
+        await peerModules.ExecuteUpdateAsync(set => set.SetProperty(m => m.ParentModuleId, mySpace.Id));
+        try
+        {
+            Assert.Equal("assigned-peer-reviews", await GetQueueRoute());
+            var request = NewNavigationRequest();
+            var navigation = Navigation(db, request);
+            var user = request.HttpContext!.User;
+            Assert.NotNull(await navigation.GetModuleAccessAsync(user, "assigned-peer-reviews"));
+            Assert.Null(await navigation.GetModuleAccessAsync(user, "assigned-360-reviews"));
+        }
+        finally
+        {
+            await peerModules.ExecuteUpdateAsync(set => set.SetProperty(m => m.ParentModuleId, peerModule.ParentModuleId));
+            await queueModules.ExecuteUpdateAsync(set => set.SetProperty(m => m.ParentModuleId, queueModule.ParentModuleId)
+                .SetProperty(m => m.SortOrder, queueModule.SortOrder));
+        }
     }
     [Fact]
     public async Task Feedback_validation_privacy_threshold_and_atomic_audit_failure()

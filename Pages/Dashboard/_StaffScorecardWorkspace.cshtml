@@ -89,6 +89,7 @@
                             <a data-staff-link href="@Model.StaffLink(Model.ReviewFilter,Model.State,key,sorted && !Model.ReviewDescending)">@L[label] <span aria-hidden="true">@(sorted ? (Model.ReviewDescending ? "↓" : "↑") : "↕")</span></a>
                         </th>
                     }
+                    <th scope="col">@L["HR finalizer"]</th>
                     <th scope="col">@L["Action"]</th></tr></thead>
                     <tbody>
                     @foreach (var row in Model.Rows) { @await Html.PartialAsync("_StaffScorecardRow", (Model, row)) }

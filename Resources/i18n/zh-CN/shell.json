@@ -1,6 +1,6 @@
 {
   "Create a round. Add questions and choose who reviews whom.": "创建轮次。添加问题并为每位员工指定评估人。",
-  "Open the round. Reviewers rate and submit in Assigned Reviews.": "打开轮次。评估人在“分配的评估”中评分并提交。",
+  "Open the round. Reviewers rate and submit in Assigned to Me under 360° Feedback.": "打开轮次。评估人在“分配给我”的“360°反馈”选项卡中评分并提交。",
   "Once all assigned reviews are in, independent HR can release a summary. At least one reviewer group needs 3 responses.": "所有指定评估提交后，独立的 HR 可发布摘要。至少一个评估人群组须提交 3 份回复。",
   "Employees see their summary in My Appraisal. Ratings appear only for groups with 3 or more responses.": "员工可在“我的绩效考核”查看摘要。仅显示收到至少 3 份回复的群组评分。",
   "+{0} more": "另有 {0} 项",
@@ -76,6 +76,9 @@
   "Assigned 360° Reviews": "分配的 360° 评估",
   "Assigned Peer Reviews": "分配的同事评估",
   "Assigned Reviews": "分配的评估",
+  "Assigned to Me": "分配给我",
+  "Back to Assigned to Me": "返回“分配给我”",
+  "360° Feedback": "360°反馈",
   "Assigned task": "分配的任务",
   "Assignment & History": "调派与历史",
   "Assignment / Transfer": "调派 / 调动",

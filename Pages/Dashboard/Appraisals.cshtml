@@ -7,7 +7,10 @@
     ViewData["Title"]=Model.Title;
     ViewData["DashboardDefinition"]=Model.Definition;
     var workspaceSlug = Model.Section switch { "self-assessment" => "my-appraisal", "review-subordinates" => "team-appraisals", _ => Model.Section };
-    ViewData["CurrentModule"] = Model.Definition.Groups.SelectMany(group => group.Items).Any(item => item.Slug == workspaceSlug) ? workspaceSlug : Model.Section;
+    var menuItems = Model.Definition.Groups.SelectMany(group => group.Items);
+    ViewData["CurrentModule"] = Model.IsTeam
+        ? menuItems.FirstOrDefault(item => AppraisalAuthorization.IsAssignedQueue(item.Slug))?.Slug ?? Model.Section
+        : menuItems.Any(item => item.Slug == workspaceSlug) ? workspaceSlug : Model.Section;
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
@@ -117,6 +120,10 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
             <summary><span class="setup-guidance-trigger">@L["Read Guidance"]</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>@(Model.Section == "corporate-kpi" ? L["Track company targets"] : L["One review, clear responsibilities"])</strong><small>@(Model.Section == "corporate-kpi" ? L["How to use Corporate KPI"] : L["How goals and assessments move through review"])</small></span><span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span></summary>
             <div class="setup-guidance-body"><p>@L["Agree goals → self-assessment → manager review → independent HR finalization → result release → acknowledgement. Published templates and submitted versions retain their history. Administrative access alone does not grant confidential review content."]</p></div>
         </details>
+        }
+        @if (Model.Detail == null && Model.IsTeam)
+        {
+            @await Html.PartialAsync("_AssignedReviewTabs", (Model.Definition.Slug, true))
         }
         @if (Model.Detail == null && Model.WorkspaceTabs.Count > 0)
         {

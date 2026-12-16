@@ -129,7 +129,14 @@ button.staff-person { cursor: pointer; }
 .staff-card-view thead { display: none; }
 .staff-card-view tbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 12px; }
 .staff-card-view tr { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 12px; padding: 14px; }
-.staff-card-view :is(.staff-person-cell, .staff-cycle-cell, .staff-stage-cell, .staff-actions-cell) { grid-column: 1 / -1; }
+.staff-card-view :is(.staff-person-cell, .staff-cycle-cell, .staff-stage-cell, .staff-finalizer-cell, .staff-actions-cell) { grid-column: 1 / -1; }
+.staff-finalizer { overflow-wrap: anywhere; }
+.staff-finalizer-label { display: none; }
+:is(.staff-card-view, .staff-preview) .staff-finalizer-label {
+  display: block;
+  color: var(--staff-muted);
+  font-size: 12px;
+}
 .staff-card-view .staff-actions { justify-content: flex-start; border-top: 1px solid var(--staff-border); padding-top: 9px; }
 
 .staff-empty { padding: 36px 20px; text-align: center; }

@@ -15,7 +15,7 @@ document.querySelectorAll('[data-nav-group-code="MY_SPACE"], [data-nav-group-cod
         ['Personal', ['my-profile', 'my-companies', 'my-assets']],
         ['Time & Pay', ['my-leave', 'company-calendar', 'my-payroll', 'my-payslip', 'allowance-deductions', 'my-allowance-deduction', 'allowance-deduction', 'overtime-claim', 'my-claims']],
         ['Growth', ['my-appraisal', 'my-tasks', 'my-training', 'course-catalogue']],
-        ['Work & Approvals', ['my-interviews', 'assigned-peer-reviews', 'assigned-360-reviews', 'my-approval', 'claim-approval', 'leave-approval', 'claims-approval', 'claims-approvals']]
+        ['Work & Approvals', ['my-interviews', 'my-approval', 'claim-approval', 'leave-approval', 'claims-approval', 'claims-approvals']]
     ];
     const legacySection = new Map(team ? [
         ['people', 0], ['time and requests', 1], ['performance', 2], ['learning', 3], ['assets', 4]
