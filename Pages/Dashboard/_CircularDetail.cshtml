@@ -10,8 +10,6 @@
     var pending = total - acknowledged;
     var percent = total == 0 ? 0 : (int)Math.Round(100d * acknowledged / total);
     var publisher = Model.History.FirstOrDefault(entry => entry.Action == "Published");
-    var announcementAccess = Model.Manage && Model.Related == null && status == "Published"
-        ? await Communications.AccessAsync(User, "announcements", Model.Request.HttpContext.RequestAborted) : null;
     string? FileUrl(Guid id, bool inline = false) => Url.Page("/Dashboard/Communications", "File",
         new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = item.Id, file = id, inline, workspace = Model.Area });
 }
@@ -37,11 +35,11 @@
                     var company = Model.Companies.FirstOrDefault(c => c.Id == target.CompanyId);
                     if (company == null) { continue; }
                     if (target.Departments.Count == 0)
-                    { <span class="score-pill" data-tone="neutral">@company.Name · @company.Employees employees</span> }
+                    { <span class="score-pill" data-tone="neutral">@company.Name · @HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(company.Employees)</span> }
                     else
                     {
                         @foreach (var department in Model.Departments.Where(d => target.Departments.Any(t => t.DepartmentId == d.Id)))
-                        { <span class="score-pill" data-tone="neutral">@department.Name · @department.Employees employees</span> }
+                        { <span class="score-pill" data-tone="neutral">@department.Name · @HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(department.Employees)</span> }
                     }
                 }
             </div>
@@ -60,8 +58,8 @@
                 @await Html.PartialAsync("_CommunicationAcknowledge", (Model, item))
             }
             <div class="announcement-controls">
-                @if (Model.Manage && item.Phase == "Draft")
-                { <button type="button" class="dashboard-button circular-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">Edit draft</button> }
+                @if (Model.Manage)
+                { <button type="button" class="dashboard-button circular-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">@(item.Phase == "Draft" ? "Edit draft" : "Edit")</button> }
                 @if (main != null)
                 { <a class="dashboard-button company-cancel-button" href="@FileUrl(main.Id)" download>Download PDF</a> }
                 @if (Model.Manage) { @await Html.PartialAsync("_CircularActions", (Model, item, false)) }
@@ -178,20 +176,6 @@
                     </div>
                 }
                 @if (attachments.Length == 0) { <p class="comms-muted">No supporting files.</p> }
-            </section>
-            <section class="score-surface comms-section">
-                <h2>Related announcement</h2>
-                @if (Model.Related is { } related)
-                {
-                    <a class="score-pill" data-tone="active" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Definition.Slug"
-                       asp-route-section="announcements" asp-route-id="@related.Id" asp-route-workspace="employee">@related.Title</a>
-                }
-                else if (announcementAccess?.Permission.CanCreate == true)
-                {
-                    <a class="circular-link" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Definition.Slug"
-                       asp-route-section="announcements" asp-route-circular="@item.Id" asp-route-workspace="manage">Link an announcement</a>
-                }
-                else { <p class="comms-muted">No linked announcement.</p> }
             </section>
         </aside>
     </div>

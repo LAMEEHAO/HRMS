@@ -1,21 +1,204 @@
+@using System.Globalization
 @model ValueTuple<IReadOnlyList<HrmsLogin.Pages.Dashboard.WorkspaceBar>, string>
 @{
     var (bars, kind) = Model;
     var paired = kind == "paired";
     var currency = kind == "payroll";
-    var columns = paired || currency || kind == "joiners";
+    var donut = kind == "donut";
+    var line = kind == "line";
+    var funnel = kind == "funnel";
+    var columns = paired || kind == "joiners";
     var max = Math.Max(1m, bars.Max(b => Math.Max(b.First, b.Second)));
-    var maxText = max.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var maxText = max.ToString(CultureInfo.InvariantCulture);
     var total = bars.Sum(b => b.First);
     var currencyCode = (ViewData["CurrencyCode"] as string)?.Trim();
     if (string.IsNullOrWhiteSpace(currencyCode)) { currencyCode = "MYR"; }
+
     string Label(decimal value) => currency ? $"{currencyCode} {value:N2}" : value.ToString("N0");
-    string Height(decimal value) => Math.Clamp(value * 100m / max, 0m, 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+    string Height(decimal value) => Math.Clamp(value * 100m / max, 0m, 100m).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    // Largest-remainder rounding so percentage shares always total 100%
+    int[] SharePercents(IReadOnlyList<HrmsLogin.Pages.Dashboard.WorkspaceBar> items)
+    {
+        var sum = items.Sum(x => x.First);
+        var result = new int[items.Count];
+        if (sum <= 0) return result;
+        var remainders = new (int Index, decimal Remainder)[items.Count];
+        var floorSum = 0;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var exact = items[i].First * 100m / sum;
+            var fl = (int)Math.Floor(exact);
+            result[i] = fl;
+            floorSum += fl;
+            remainders[i] = (i, exact - fl);
+        }
+        var leftover = 100 - floorSum;
+        foreach (var item in remainders.OrderByDescending(r => r.Remainder).ThenBy(r => r.Index).Take(Math.Max(0, leftover)))
+            result[item.Index]++;
+        return result;
+    }
+
+    string SegmentColor(string label, int index) => label switch
+    {
+        "Completed" or "On track" or "Available" => "var(--chart-green)",
+        "In progress" or "Assigned" or "Manager review" => "var(--dash-blue)",
+        "Self-assessment" or "Maintenance" => "var(--chart-amber)",
+        "Overdue" or "At risk" or "Damaged / Lost" => "var(--chart-red)",
+        "HR review" => "var(--chart-purple)",
+        "Not started" or "Not measured" or "Goal setting" => "var(--chart-slate)",
+        _ => (index % 5) switch
+        {
+            0 => "var(--dash-blue)",
+            1 => "var(--chart-green)",
+            2 => "var(--chart-amber)",
+            3 => "var(--chart-purple)",
+            _ => "var(--chart-slate)"
+        }
+    };
+
+    var shares = SharePercents(bars);
 }
-@if (currency)
+
+@if (donut)
+{
+    const double r = 46;
+    const double circ = 2 * Math.PI * r;
+    double offset = 0;
+    var primaryIndex = -1;
+    for (var i = 0; i < bars.Count; i++)
+    {
+        if (bars[i].Label is "Completed" or "On track" or "Assigned") { primaryIndex = i; break; }
+    }
+    var centerMain = total > 0 && primaryIndex >= 0 ? $"{shares[primaryIndex]}%" : total.ToString("N0");
+    var centerSub = total > 0 && primaryIndex >= 0 ? L[bars[primaryIndex].Label].Value : L["Total"].Value;
+
+    <div class="workspace-donut-wrap">
+        <div class="workspace-donut-figure">
+            <svg viewBox="0 0 124 124" class="workspace-donut-svg" role="img" aria-label="@centerSub @centerMain">
+                <circle class="workspace-donut-track" cx="62" cy="62" r="@F(r)" />
+                @if (total > 0)
+                {
+                    for (var i = 0; i < bars.Count; i++)
+                    {
+                        var bar = bars[i];
+                        if (bar.First <= 0) continue;
+                        var frac = (double)(bar.First / total);
+                        var segLen = Math.Max(2.0, frac * circ);
+                        var dashOffset = -offset;
+                        offset += frac * circ;
+                        var tip = $"{L[bar.Label].Value}: {Label(bar.First)} ({shares[i]}%)";
+                        <circle class="workspace-donut-seg"
+                                cx="62" cy="62" r="@F(r)"
+                                stroke="@SegmentColor(bar.Label, i)"
+                                stroke-dasharray="@F(segLen) @F(circ)"
+                                stroke-dashoffset="@F(dashOffset)"
+                                data-chart-tip="@tip">
+                            <title>@tip</title>
+                        </circle>
+                    }
+                }
+            </svg>
+            <div class="workspace-donut-center">
+                <strong>@centerMain</strong>
+                <span>@centerSub</span>
+            </div>
+        </div>
+        <ul class="workspace-donut-legend">
+            @for (var i = 0; i < bars.Count; i++)
+            {
+                var bar = bars[i];
+                <li class="@(bar.First == 0 ? "is-zero" : null)">
+                    <span class="workspace-donut-dot" style="background:@SegmentColor(bar.Label, i)"></span>
+                    <span class="workspace-donut-label">@L[bar.Label]</span>
+                    <strong class="workspace-donut-val">@Label(bar.First)</strong>
+                    <small class="workspace-donut-pct">@(total > 0 ? $"{shares[i]}%" : "0%")</small>
+                </li>
+            }
+        </ul>
+    </div>
+}
+else if (line)
+{
+    const double svgW = 360;
+    const double svgH = 132;
+    const double padL = 32;
+    const double padR = 14;
+    const double padT = 18;
+    const double padB = 24;
+    var plotW = svgW - padL - padR;
+    var plotH = svgH - padT - padB;
+    var minVal = bars.Min(b => b.First);
+    var maxVal = Math.Max(minVal + 1m, bars.Max(b => b.First));
+    var yFloor = minVal > 2m ? Math.Floor(minVal * 0.8m) : 0m;
+    var yCeil = Math.Max(yFloor + 1m, Math.Ceiling(maxVal * 1.15m));
+    var span = (double)(yCeil - yFloor);
+    var gradId = $"hc-grad-{Guid.NewGuid():N}";
+    var pts = new (double X, double Y, HrmsLogin.Pages.Dashboard.WorkspaceBar Bar)[bars.Count];
+    for (var i = 0; i < bars.Count; i++)
+    {
+        var x = bars.Count == 1 ? padL + plotW / 2 : padL + plotW * i / (bars.Count - 1);
+        var y = padT + plotH - ((double)(bars[i].First - yFloor) / span) * plotH;
+        pts[i] = (x, y, bars[i]);
+    }
+    var linePath = string.Join(" ", pts.Select((p, idx) => $"{(idx == 0 ? "M" : "L")}{F(p.X)},{F(p.Y)}"));
+    var areaPath = pts.Length > 0
+        ? $"{linePath} L{F(pts[^1].X)},{F(padT + plotH)} L{F(pts[0].X)},{F(padT + plotH)} Z"
+        : "";
+
+    <div class="workspace-svg-chart">
+        <svg viewBox="0 0 @F(svgW) @F(svgH)" class="workspace-line-svg" role="img" aria-label="@L["Headcount trend"]">
+            <defs>
+                <linearGradient id="@gradId" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="var(--dash-blue)" stop-opacity="0.24" />
+                    <stop offset="100%" stop-color="var(--dash-blue)" stop-opacity="0.02" />
+                </linearGradient>
+            </defs>
+            @for (var g = 0; g <= 2; g++)
+            {
+                var gy = padT + plotH * g / 2.0;
+                var gv = Math.Round(yCeil - (yCeil - yFloor) * g / 2m);
+                <g>
+                    <line class="workspace-svg-grid" x1="@F(padL)" y1="@F(gy)" x2="@F(svgW - padR)" y2="@F(gy)" />
+                    <text class="workspace-svg-axis" x="@F(padL - 6)" y="@F(gy + 3)" text-anchor="end">@gv.ToString("N0")</text>
+                </g>
+            }
+            @if (!string.IsNullOrEmpty(areaPath))
+            {
+                <path d="@areaPath" fill="url(#@gradId)" />
+                <path class="workspace-line-path" d="@linePath" />
+            }
+            @foreach (var p in pts)
+            {
+                var tip = $"{p.Bar.Label}: {Label(p.Bar.First)}";
+                <g class="workspace-line-point" data-chart-tip="@tip">
+                    <title>@tip</title>
+                    <circle class="workspace-line-hit" cx="@F(p.X)" cy="@F(p.Y)" r="10" />
+                    <circle class="workspace-line-dot" cx="@F(p.X)" cy="@F(p.Y)" r="4" />
+                    <text class="workspace-svg-val" x="@F(p.X)" y="@F(Math.Max(11, p.Y - 8))" text-anchor="middle">@Label(p.Bar.First)</text>
+                    <text class="workspace-svg-xlabel" x="@F(p.X)" y="@F(svgH - 6)" text-anchor="middle">@p.Bar.Label</text>
+                </g>
+            }
+        </svg>
+    </div>
+}
+else if (currency)
 {
     var latest = bars[^1].First;
     var previous = bars.Count > 1 ? bars[^2].First : 0m;
+    const double svgW = 360;
+    const double svgH = 148;
+    const double padL = 12;
+    const double padR = 12;
+    const double padT = 18;
+    const double padB = 26;
+    var plotW = svgW - padL - padR;
+    var plotH = svgH - padT - padB;
+    var step = plotW / Math.Max(1, bars.Count);
+    var barW = Math.Min(38.0, step * 0.48);
+    var topPts = new List<(double X, double Y)>();
+
     <div class="workspace-payroll-total">
         <strong>@Label(latest)</strong>
         @if (previous > 0)
@@ -24,26 +207,85 @@
             <small data-change="@(change > 0 ? "up" : change < 0 ? "down" : "flat")">@(change > 0 ? "+" : "")@change.ToString("P1") @L["vs previous month"]</small>
         }
     </div>
+    <div class="workspace-svg-chart">
+        <svg viewBox="0 0 @F(svgW) @F(svgH)" class="workspace-payroll-svg" role="img" aria-label="@L["Payroll trend"]">
+            @for (var g = 0; g <= 2; g++)
+            {
+                var gy = padT + plotH * g / 2.0;
+                <line class="workspace-svg-grid" x1="@F(padL)" y1="@F(gy)" x2="@F(svgW - padR)" y2="@F(gy)" />
+            }
+            @for (var i = 0; i < bars.Count; i++)
+            {
+                var bar = bars[i];
+                var cx = padL + step * i + step / 2.0;
+                var h = max > 0 ? Math.Max(3.0, (double)(bar.First / max) * plotH) : 3.0;
+                var y = padT + plotH - h;
+                var isLatest = i == bars.Count - 1;
+                var tip = $"{bar.Label}: {Label(bar.First)}";
+                topPts.Add((cx, y));
+                <g data-chart-tip="@tip">
+                    <title>@tip</title>
+                    <rect class="workspace-payroll-bar @(isLatest ? "is-latest" : null)"
+                          x="@F(cx - barW / 2.0)" y="@F(y)" width="@F(barW)" height="@F(h)" rx="5" />
+                    <text class="workspace-svg-xlabel" x="@F(cx)" y="@F(svgH - 7)" text-anchor="middle">@bar.Label</text>
+                </g>
+            }
+            @if (topPts.Count >= 2)
+            {
+                var trendPath = string.Join(" ", topPts.Select((p, idx) => $"{(idx == 0 ? "M" : "L")}{F(p.X)},{F(p.Y)}"));
+                <path class="workspace-payroll-trend-line" d="@trendPath" />
+                @foreach (var p in topPts)
+                {
+                    <circle class="workspace-payroll-dot" cx="@F(p.X)" cy="@F(p.Y)" r="3.2" />
+                }
+            }
+        </svg>
+    </div>
 }
-@if (paired)
+else if (funnel)
 {
-    <p class="workspace-chart-key"><span>@L["Joiners"]</span><span>@L["Exits"]</span></p>
+    <ul class="workspace-funnel">
+        @for (var i = 0; i < bars.Count; i++)
+        {
+            var bar = bars[i];
+            var pctWidth = max > 0 && bar.First > 0 ? Math.Max(8m, bar.First * 100m / max) : 0m;
+            var tip = $"{L[bar.Label].Value}: {Label(bar.First)}{(total > 0 ? $" ({shares[i]}%)" : "")}";
+            <li class="@(bar.First == 0 ? "is-zero" : null)" data-chart-tip="@tip" title="@tip">
+                <span class="workspace-funnel-label">@L[bar.Label]</span>
+                <div class="workspace-funnel-track">
+                    <div class="workspace-funnel-fill" style="--funnel-w:@pctWidth.ToString("0.##", CultureInfo.InvariantCulture)%"></div>
+                </div>
+                <strong class="workspace-funnel-val">@Label(bar.First)</strong>
+            </li>
+        }
+    </ul>
 }
-@if (columns)
+else if (columns)
 {
+    @if (paired)
+    {
+        <p class="workspace-chart-key"><span>@L["Joiners"]</span><span>@L["Exits"]</span></p>
+    }
     <ul class="workspace-columns">
         @for (var index = 0; index < bars.Count; index++)
         {
             var bar = bars[index];
+            var joinTip = paired ? $"{bar.Label} · {L["Joiners"]}: {Label(bar.First)}" : $"{bar.Label}: {Label(bar.First)}";
+            var exitTip = $"{bar.Label} · {L["Exits"]}: {Label(bar.Second)}";
             <li>
                 <div class="workspace-column-pair">
-                    <div class="workspace-column @(currency && index == bars.Count - 1 ? "is-latest" : null)" style="--bar-size:@Height(bar.First)"
-                         title="@(paired ? $"{L["Joiners"]}: {Label(bar.First)}" : $"{bar.Label}: {Label(bar.First)}")">
-                        @if (bar.First != 0 && !currency) { <span>@Label(bar.First)</span> }
+                    <div class="workspace-column @(bar.First == 0 ? "is-zero-bar" : null)"
+                         style="--bar-size:@Height(bar.First)"
+                         data-chart-tip="@joinTip"
+                         title="@joinTip">
+                        @if (bar.First != 0) { <span>@Label(bar.First)</span> }
                     </div>
                     @if (paired)
                     {
-                        <div class="workspace-column exits" style="--bar-size:@Height(bar.Second)" title="@L["Exits"]: @Label(bar.Second)">
+                        <div class="workspace-column exits @(bar.Second == 0 ? "is-zero-bar" : null)"
+                             style="--bar-size:@Height(bar.Second)"
+                             data-chart-tip="@exitTip"
+                             title="@exitTip">
                             @if (bar.Second != 0) { <span>@Label(bar.Second)</span> }
                         </div>
                     }
@@ -56,13 +298,14 @@
 else
 {
     <ul class="workspace-chart">
-        @foreach (var bar in bars)
+        @for (var i = 0; i < bars.Count; i++)
         {
+            var bar = bars[i];
             <li class="@(bar.First == 0 ? "is-zero" : null)">
                 <span>@L[bar.Label]</span>
                 <div class="workspace-chart-series">
-                    <meter min="0" max="@maxText" value="@bar.First.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@L[bar.Label]"></meter>
-                    <strong>@Label(bar.First) @if (kind == "departments" && total > 0) { <small>· @((bar.First / total).ToString("P0"))</small> }</strong>
+                    <meter min="0" max="@maxText" value="@bar.First.ToString(CultureInfo.InvariantCulture)" aria-label="@L[bar.Label]"></meter>
+                    <strong>@Label(bar.First) @if (kind == "departments" && total > 0) { <small>· @shares[i]%</small> }</strong>
                 </div>
             </li>
         }

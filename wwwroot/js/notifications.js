@@ -16,8 +16,9 @@
         if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('unavailable');
         return response.json();
     }
-    const categoryNames = { recruitment: t('Recruitment'), leave: t('Leave'), payroll: t('Payroll'), assets: t('Assets'), onboarding: t('Onboarding') };
+    const categoryNames = { communications: t('Announcements'), recruitment: t('Recruitment'), leave: t('Leave'), payroll: t('Payroll'), assets: t('Assets'), onboarding: t('Onboarding') };
     const iconPaths = {
+        communications: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
         recruitment: 'M8 6V4h8v2M3 7h18v13H3zM3 12h18M10 12v3h4v-3',
         leave: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h3M8 17h6',
         payroll: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3',

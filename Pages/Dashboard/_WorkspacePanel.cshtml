@@ -2,12 +2,13 @@
 @{
     var slug = ViewData["WorkspaceSlug"] as string;
     var widgetKind = (ViewData["WidgetKind"] as string) ?? "panel";
-    var empty = Model.Rows.Count == 0 && Model.Bars is not { Count: > 0 } && Model.Movement is not { Count: > 0 };
+    var empty = Model.Rows.Count == 0 && Model.Bars is not { Count: > 0 } && Model.Movement is not { Count: > 0 } && Model.TrendSeries is not { Count: > 0 } && Model.Calendar is null;
     var approval = Model.Title is "My approval queue" or "Decisions waiting for me";
     var leaveAdmin = Model.Title == "Leave administration";
 }
 <article class="workspace-panel @(empty ? "is-empty" : null)"
          data-workspace-section="@Model.Section"
+         data-overview-default="@(Model.DefaultOverview ? "true" : "false")"
          data-widget-id="@HrmsLogin.Pages.Dashboard.RoleModel.WidgetKey(widgetKind, Model.Title)"
          data-widget-kind="@widgetKind"
          data-widget-label="@L[Model.Title]"
@@ -42,19 +43,25 @@
             }
         </ul>
     }
+    @if (Model.TrendSeries is { Count: > 0 } trendSeries)
+    {
+        @if (!string.IsNullOrWhiteSpace(Model.TrendTitle))
+        {
+            <div class="workspace-chart-heading workspace-chart-heading-top">
+                <h4>@L[Model.TrendTitle]</h4>
+            </div>
+        }
+        @await Html.PartialAsync("_WorkspaceBars", (trendSeries, "line"), new ViewDataDictionary(ViewData))
+    }
     @if (Model.Bars is { Count: > 0 } bars)
     {
-        var barKind = Model.Title == "Payroll trend"
-            ? "payroll"
-            : Model.Title == "Learning & compliance"
-                ? "lms"
-                : Model.Title == "Asset custody & exits"
-                    ? "assets"
-                    : Model.Title is "Team KPI & appraisals" or "Appraisal cycle progress" or "Corporate & site KPI attainment"
-                        ? "kpi"
-                        : Model.Movement is not null
-                            ? "departments"
-                            : "pipeline";
+        var barKind = !string.IsNullOrWhiteSpace(Model.ChartType) && Model.ChartType != "bars"
+            ? Model.ChartType
+            : Model.Title == "Payroll trend"
+                ? "payroll"
+                : Model.Movement is not null
+                    ? "departments"
+                    : "pipeline";
         @await Html.PartialAsync("_WorkspaceBars", (bars, barKind), new ViewDataDictionary(ViewData))
     }
     @if (Model.Movement is { Count: > 0 } movement)
@@ -64,5 +71,9 @@
             <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@Model.MovementModule">@L["View all"]</a>
         </div>
         @await Html.PartialAsync("_WorkspaceBars", (movement, Model.Paired ? "paired" : "joiners"))
+    }
+    @if (Model.Calendar is { } cal)
+    {
+        @await Html.PartialAsync("_WorkspaceCalendar", cal, new ViewDataDictionary(ViewData))
     }
 </article>

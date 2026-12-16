@@ -9,8 +9,6 @@
 <link rel="stylesheet" href="~/css/workspace-dashboard.css" asp-append-version="true" />
 
 <div class="dashboard-enter">
-    @await Html.PartialAsync("_CommunicationBanners", Model.Definition.Slug)
-
     <header class="page-heading">
         <div>
             <span class="page-kicker">@L["Dashboard"]</span>
@@ -20,127 +18,82 @@
         <span class="role-pill">@Model.Definition.RoleName</span>
     </header>
 
-    <section class="welcome-banner" data-dashboard-highlights aria-roledescription="carousel" aria-label="@L["Workspace highlights"]">
-        <div class="welcome-copy">
-            <div class="welcome-slides">
-                <article class="welcome-slide is-current" data-dashboard-slide aria-hidden="false">
-                    <span>@L[Model.Definition.Eyebrow]</span>
-                    <h2>@L[Model.Definition.WelcomeTitle]</h2>
-                    <p>@L[Model.Definition.Description]</p>
-                    <div class="welcome-actions">
-                        @if (Model.FeaturedShortcuts.Count > 0)
-                        {
-                            <a class="dashboard-button primary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[0].Slug">
-                                @L["Open {0}", Model.FeaturedShortcuts[0].GroupTitle]
-                            </a>
-                        }
-                        @if (Model.ModuleSetupSlug is not null)
-                        {
-                            <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">@L["View modules"]</a>
-                        }
-                        else
-                        {
-                            <a class="dashboard-button secondary" href="#module-overview"
-                               data-dashboard-section-target="module-overview" aria-controls="module-overview">@L["View modules"]</a>
-                        }
-                    </div>
-                </article>
-
-                <article class="welcome-slide" data-dashboard-slide aria-hidden="true">
-                    <span>@L["Access at a glance"]</span>
-                    <h2>@L["{0} pages, organised around your role.", Model.PageCount]</h2>
-                    <p>@L["Your workspace only shows modules available to {0}, keeping daily work focused and easier to navigate.", Model.Definition.RoleName]</p>
-                    <div class="welcome-actions">
-                        @if (Model.FeaturedShortcuts.Count > 1)
-                        {
-                            <a class="dashboard-button primary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[1].Slug">
-                                @L["Open {0}", Model.FeaturedShortcuts[1].GroupTitle]
-                            </a>
-                        }
-                        else
-                        {
-                            <a class="dashboard-button primary" href="#module-overview">@L["Explore my modules"]</a>
-                        }
-                        @if (Model.AccessRightSetupSlug is not null)
-                        {
-                            <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.AccessRightSetupSlug">@L["Review access"]</a>
-                        }
-                        else
-                        {
-                            <a class="dashboard-button secondary" href="#access-details"
-                               data-dashboard-section-target="access-details" aria-controls="access-details">@L["Review access"]</a>
-                        }
-                    </div>
-                </article>
-
-                <article class="welcome-slide" data-dashboard-slide aria-hidden="true">
-                    <span>@L["Connected workspace"]</span>
-                    <h2>@L["Move from setup to people operations with fewer steps."]</h2>
-                    <p>@L["Use the live shortcuts to jump into an available area. Every destination follows the same database-driven access rules as the sidebar."]</p>
-                    <div class="welcome-actions">
-                        @if (Model.FeaturedShortcuts.Count > 2)
-                        {
-                            <a class="dashboard-button primary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[2].Slug">
-                                @L["Open {0}", Model.FeaturedShortcuts[2].GroupTitle]
-                            </a>
-                        }
-                        else
-                        {
-                            <a class="dashboard-button primary" href="#module-overview">@L["Explore my modules"]</a>
-                        }
-                        @if (Model.ModuleSetupSlug is not null)
-                        {
-                            <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">@L["View all modules"]</a>
-                        }
-                        else
-                        {
-                            <a class="dashboard-button secondary" href="#module-overview"
-                               data-dashboard-section-target="module-overview" aria-controls="module-overview">@L["View all modules"]</a>
-                        }
-                    </div>
-                </article>
-            </div>
-
-            <div class="welcome-carousel-controls" aria-label="@L["Choose a workspace highlight"]">
-                <button type="button" class="welcome-carousel-arrow" data-dashboard-previous aria-label="@L["Previous highlight"]">←</button>
-                <div class="welcome-carousel-dots" role="tablist">
-                    <button type="button" class="is-current" role="tab" aria-label="@L["Show highlight 1"]" aria-selected="true" data-dashboard-dot="0"></button>
-                    <button type="button" role="tab" aria-label="@L["Show highlight 2"]" aria-selected="false" data-dashboard-dot="1"></button>
-                    <button type="button" role="tab" aria-label="@L["Show highlight 3"]" aria-selected="false" data-dashboard-dot="2"></button>
-                </div>
-                <button type="button" class="welcome-carousel-arrow" data-dashboard-next aria-label="@L["Next highlight"]">→</button>
-                <span class="sr-only" aria-live="polite" data-dashboard-status>@L["Highlight 1 of 3"]</span>
-            </div>
-        </div>
-
-        <nav class="welcome-visual" aria-label="@L["Quick module shortcuts"]">
-            <span class="orbit orbit-one" aria-hidden="true"></span>
-            <span class="orbit orbit-two" aria-hidden="true"></span>
-            @foreach (var shortcut in Model.FeaturedShortcuts)
+    @if (Model.CarouselSlides.Count > 0)
+    {
+        <section class="hero-carousel" data-hero-carousel aria-roledescription="carousel" aria-label="@L["Company highlights"]">
+            @for (var idx = 0; idx < Model.CarouselSlides.Count; idx++)
             {
-                <a class="people-card" asp-page="/Dashboard/Module"
-                   asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@shortcut.Slug"
-                   data-highlight-card="@shortcut.Index" aria-label="@L["Open {0}", shortcut.GroupTitle]">
-                    <i>@shortcut.Initial</i><b>@shortcut.GroupTitle</b><small>@L["Open"] →</small>
-                </a>
+                var slide = Model.CarouselSlides[idx];
+                var hasText = !string.IsNullOrWhiteSpace(slide.Title)
+                    || !string.IsNullOrWhiteSpace(slide.Subtitle)
+                    || !string.IsNullOrWhiteSpace(slide.BadgeText)
+                    || (!string.IsNullOrWhiteSpace(slide.ActionLabel) && !string.IsNullOrWhiteSpace(slide.ActionUrl));
+                <article class="hero-carousel-slide @(idx == 0 ? "is-current" : null) @(slide.HasImage ? "has-photo" : null) @(!hasText ? "is-photo-only" : null)"
+                         data-tone="@slide.Tone"
+                         data-hero-slide
+                         aria-hidden="@(idx == 0 ? "false" : "true")">
+                    @if (slide.HasImage)
+                    {
+                        <img class="hero-carousel-img"
+                             src="@Url.Page("/Dashboard/CarouselSetup", "Image", new { roleDashboard = Model.Definition.Slug, id = slide.Id, v = (slide.UpdatedAt ?? slide.CreatedAt).ToUnixTimeMilliseconds() })"
+                             alt="@(slide.Title ?? slide.BadgeText ?? L["Company banner"].Value)" />
+                    }
+                    @if (hasText)
+                    {
+                        <div class="hero-carousel-overlay">
+                            @if (!string.IsNullOrWhiteSpace(slide.BadgeText))
+                            {
+                                <span class="hero-carousel-badge">@slide.BadgeText</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(slide.Title))
+                            {
+                                <h2>@slide.Title</h2>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(slide.Subtitle))
+                            {
+                                <p>@slide.Subtitle</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(slide.ActionLabel) && !string.IsNullOrWhiteSpace(slide.ActionUrl))
+                            {
+                                var external = slide.ActionUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                                <a class="hero-carousel-cta"
+                                   href="@slide.ActionUrl"
+                                   target="@(external ? "_blank" : null)"
+                                   rel="@(external ? "noopener noreferrer" : null)">@slide.ActionLabel →</a>
+                            }
+                        </div>
+                    }
+                </article>
             }
-        </nav>
-    </section>
+            @if (Model.CarouselSlides.Count > 1)
+            {
+                <div class="hero-carousel-controls" aria-label="@L["Choose a highlight"]">
+                    <button type="button" class="hero-carousel-arrow" data-hero-prev aria-label="@L["Previous slide"]">←</button>
+                    <div class="hero-carousel-dots" role="tablist">
+                        @for (var idx = 0; idx < Model.CarouselSlides.Count; idx++)
+                        {
+                            <button type="button"
+                                    class="@(idx == 0 ? "is-current" : null)"
+                                    role="tab"
+                                    aria-selected="@(idx == 0 ? "true" : "false")"
+                                    aria-label="@L["Show slide {0}", idx + 1]"
+                                    data-hero-dot="@idx"></button>
+                        }
+                    </div>
+                    <button type="button" class="hero-carousel-arrow" data-hero-next aria-label="@L["Next slide"]">→</button>
+                </div>
+            }
+        </section>
+    }
 
     @{
-        var hasCustomizableWidgets = Model.Metrics.Count + Model.AttentionPanels.Count + Model.Panels.Count + Model.MorePanels.Count > 0;
+        var hasCustomizableWidgets = (Model.CalendarPanel is not null ? 1 : 0) + Model.Metrics.Count + Model.AttentionPanels.Count + Model.Panels.Count + Model.MorePanels.Count > 0;
     }
     <section class="workspace-dashboard"
              id="module-overview"
              aria-labelledby="workspace-title"
              data-workspace-dashboard
-             data-workspace-storage-key="hrms:dashboard-prefs:v1:@(Model.ActiveCompanyId ?? 0):@Model.UserId:@Model.Definition.Slug">
+             data-workspace-storage-key="hrms:dashboard-prefs:v2:@(Model.ActiveCompanyId ?? 0):@Model.UserId:@Model.Definition.Slug">
         <header class="workspace-dashboard-heading" id="access-details">
             <div>
                 <h2 id="workspace-title">@(string.IsNullOrWhiteSpace(Model.GreetingName) ? L["Your dashboard"] : L["Hello, {0}", Model.GreetingName])</h2>
@@ -159,9 +112,9 @@
                                         data-workspace-tab="@tab.Key"
                                         aria-pressed="@(tab.Key == "overview" ? "true" : "false")">
                                     <span>@L[tab.Label]</span>
-                                    @if (tab.Key != "overview")
+                                    @if (tab.Key != "overview" && tab.ActionCount > 0)
                                     {
-                                        <span class="workspace-tab-count">@tab.Count</span>
+                                        <span class="workspace-tab-count @(tab.HasOverdue ? "is-overdue" : null)">@tab.ActionCount</span>
                                     }
                                 </button>
                             }
@@ -184,52 +137,66 @@
         </header>
         @if (hasCustomizableWidgets)
         {
-            <section id="workspace-customize-panel"
-                     class="workspace-customize-panel"
-                     aria-label="@L["Personalize your dashboard"]"
-                     data-workspace-customize-panel
-                     data-label-move-up="@L["Move up"]"
-                     data-label-move-down="@L["Move down"]"
-                     data-label-hidden-suffix="@L["hidden"]"
-                     hidden>
-                <header class="workspace-customize-header">
+            <div class="workspace-drawer-backdrop" data-workspace-customize-backdrop hidden></div>
+            <aside id="workspace-customize-panel"
+                   class="workspace-drawer"
+                   role="dialog"
+                   aria-modal="true"
+                   aria-labelledby="workspace-customize-title"
+                   data-workspace-customize-panel
+                   data-label-move-up="@L["Move up"]"
+                   data-label-move-down="@L["Move down"]"
+                   data-label-hidden-suffix="@L["hidden"]"
+                   data-label-no-matches="@L["No matching cards"]"
+                   hidden>
+                <header class="workspace-drawer-head">
                     <div>
-                        <h3>@L["Personalize your dashboard"]</h3>
-                        <p>@L["Show, hide, or reorder cards unlocked by your permissions. Saved automatically for this browser."]</p>
+                        <h3 id="workspace-customize-title">@L["Customize dashboard"]</h3>
+                        <p>@L["Choose which cards appear on this tab and drag to reorder."]</p>
                     </div>
-                    <div class="workspace-customize-actions">
-                        <button type="button" class="workspace-customize-reset-btn" data-workspace-customize-reset>@L["Reset default"]</button>
-                        <button type="button" class="dashboard-button company-primary-button" data-workspace-customize-close>@L["Done"]</button>
-                    </div>
+                    <button type="button" class="workspace-drawer-close" data-workspace-customize-close aria-label="@L["Close"]">
+                        @await Html.PartialAsync("_DirectoryIcon", "close")
+                    </button>
                 </header>
                 @if (Model.Tabs.Count > 1)
                 {
-                    <div class="workspace-customize-filters" role="group" aria-label="@L["Filter by section"]" data-customize-filters>
+                    <div class="workspace-drawer-tabs" role="tablist" aria-label="@L["Dashboard sections"]" data-drawer-tabs>
                         @foreach (var tab in Model.Tabs)
                         {
-                            var filterKey = tab.Key == "overview" ? "all" : tab.Key;
                             <button type="button"
-                                    class="workspace-customize-filter @(filterKey == "all" ? "is-active" : null)"
-                                    data-customize-filter="@filterKey"
-                                    aria-pressed="@(filterKey == "all" ? "true" : "false")">
-                                @L[filterKey == "all" ? "All" : tab.Label]
+                                    role="tab"
+                                    class="workspace-drawer-tab @(tab.Key == "overview" ? "is-active" : null)"
+                                    data-drawer-tab="@tab.Key"
+                                    aria-selected="@(tab.Key == "overview" ? "true" : "false")">
+                                @L[tab.Label]
                             </button>
                         }
                     </div>
                 }
-                <div class="workspace-customize-sections">
-                    <div class="workspace-customize-group" data-customize-group-wrap="attention" hidden>
+                <div class="workspace-drawer-toolbar">
+                    <label class="workspace-drawer-search">
+                        @await Html.PartialAsync("_DirectoryIcon", "search")
+                        <input type="search"
+                               placeholder="@L["Search cards..."]"
+                               autocomplete="off"
+                               data-customize-search />
+                    </label>
+                    <button type="button"
+                            class="workspace-drawer-chip"
+                            data-customize-shown-only
+                            aria-pressed="false">
+                        @L["Shown only"]
+                    </button>
+                </div>
+                <div class="workspace-drawer-body">
+                    <div class="workspace-customize-group" data-customize-group-wrap="calendar" hidden>
                         <div class="workspace-customize-group-head">
                             <div class="workspace-customize-group-title">
-                                <h4>@L["Attention & approval queues"]</h4>
-                                <span class="workspace-customize-group-count" data-customize-group-count="attention"></span>
-                            </div>
-                            <div class="workspace-customize-group-actions">
-                                <button type="button" class="workspace-customize-link" data-customize-bulk="show" data-customize-kind="attention">@L["Show all"]</button>
-                                <button type="button" class="workspace-customize-link" data-customize-bulk="hide" data-customize-kind="attention">@L["Hide all"]</button>
+                                <h4>@L["Pinned at top"]</h4>
+                                <span class="workspace-customize-group-count" data-customize-group-count="calendar"></span>
                             </div>
                         </div>
-                        <div class="workspace-customize-list" data-customize-list="attention"></div>
+                        <div class="workspace-customize-list" data-customize-list="calendar"></div>
                     </div>
                     <div class="workspace-customize-group" data-customize-group-wrap="metric" hidden>
                         <div class="workspace-customize-group-head">
@@ -257,17 +224,52 @@
                         </div>
                         <div class="workspace-customize-list" data-customize-list="panel"></div>
                     </div>
+                    <div class="workspace-customize-group" data-customize-group-wrap="attention" hidden>
+                        <div class="workspace-customize-group-head">
+                            <div class="workspace-customize-group-title">
+                                <h4>@L["Attention & approval queues"]</h4>
+                                <span class="workspace-customize-group-count" data-customize-group-count="attention"></span>
+                            </div>
+                            <div class="workspace-customize-group-actions">
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="show" data-customize-kind="attention">@L["Show all"]</button>
+                                <button type="button" class="workspace-customize-link" data-customize-bulk="hide" data-customize-kind="attention">@L["Hide all"]</button>
+                            </div>
+                        </div>
+                        <div class="workspace-customize-list" data-customize-list="attention"></div>
+                    </div>
+                    <p class="workspace-drawer-empty" data-customize-empty hidden>@L["No matching cards"]</p>
                 </div>
-            </section>
+                <footer class="workspace-drawer-foot">
+                    <button type="button" class="workspace-customize-reset-btn" data-workspace-customize-reset>@L["Reset default"]</button>
+                    <button type="button" class="dashboard-button company-primary-button" data-workspace-customize-close>@L["Done"]</button>
+                </footer>
+            </aside>
         }
-        @if (Model.AttentionPanels.Count > 0)
+        @if (Model.CalendarPanel is { } calendarPanel)
         {
-            <div class="workspace-panels" data-workspace-attention="true" data-workspace-group data-widget-container="attention">
-                @foreach (var panel in Model.AttentionPanels)
-                {
-                    @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "attention" })
-                }
+            <div class="workspace-top-calendar" data-workspace-group data-widget-container="calendar">
+                @await Html.PartialAsync("_WorkspacePanel", calendarPanel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "calendar" })
             </div>
+        }
+        @if (Model.AttentionStats.Count > 0)
+        {
+            <section class="workspace-attention-strip" aria-label="@L["Needs attention"]" data-workspace-overview-only="true">
+                @foreach (var stat in Model.AttentionStats)
+                {
+                    <a class="workspace-attention-card"
+                       data-tone="@stat.Tone"
+                       asp-page="/Dashboard/Module"
+                       asp-route-roleDashboard="@Model.Definition.Slug"
+                       asp-route-moduleSlug="@stat.Module">
+                        <span class="workspace-attention-icon">@await Html.PartialAsync("_DirectoryIcon", stat.Icon)</span>
+                        <span class="workspace-attention-copy">
+                            <span class="workspace-attention-label">@L[stat.Label]</span>
+                            <small>@L[stat.Detail]</small>
+                        </span>
+                        <strong class="workspace-attention-count">@stat.Count.ToString("N0")</strong>
+                    </a>
+                }
+            </section>
         }
         @if (Model.Actions.Count > 0)
         {
@@ -287,30 +289,85 @@
             <div class="workspace-metrics" aria-label="@L["Workspace summary"]" data-workspace-group data-widget-container="metric">
                 @foreach (var item in Model.Metrics)
                 {
+                    var isPayslipMasked = item.Module == "my-payslip" && item.Value != "—";
                     <article class="workspace-stat"
                              data-tone="@item.Status.ToLowerInvariant()"
                              data-workspace-section="@item.Section"
+                             data-overview-default="@(item.DefaultOverview ? "true" : "false")"
                              data-widget-id="@HrmsLogin.Pages.Dashboard.RoleModel.WidgetKey("metric", item.Title)"
                              data-widget-kind="metric"
                              data-widget-label="@L[item.Title]"
                              data-widget-section-label="@L[HrmsLogin.Pages.Dashboard.RoleModel.SectionLabel(item.Section)]">
                         <a class="workspace-stat-link" asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@item.Module">
-                            <span class="workspace-stat-top"><span class="workspace-icon">@await Html.PartialAsync("_DirectoryIcon", item.Icon)</span>
-                                @if (item.Status.Length > 0) { <span class="workspace-pill" data-status="@item.Status.ToLowerInvariant()">@L[item.Status]</span> }
+                            <span class="workspace-stat-top">
+                                @if (item.ProgressPercent is int pct)
+                                {
+                                    const double ringR = 14;
+                                    const double ringCirc = 2 * Math.PI * ringR;
+                                    var ringDash = (ringCirc * Math.Clamp(pct, 0, 100) / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                    var ringCircStr = ringCirc.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                    <span class="workspace-ring" aria-hidden="true">
+                                        <svg viewBox="0 0 36 36" width="36" height="36">
+                                            <circle class="workspace-ring-track" cx="18" cy="18" r="14" />
+                                            @if (pct > 0)
+                                            {
+                                                <circle class="workspace-ring-fill" cx="18" cy="18" r="14" stroke-dasharray="@ringDash @ringCircStr" />
+                                            }
+                                        </svg>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="workspace-icon">@await Html.PartialAsync("_DirectoryIcon", item.Icon)</span>
+                                }
                             </span>
                             <span class="workspace-stat-label">@L[item.Title]</span>
-                            <strong data-pay-mask="@(item.Module == "my-payslip" && item.Value != "—" ? "true" : null)"
-                                    data-count-up="@(int.TryParse(item.Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.CurrentCulture, out _) ? item.Value : null)">
-                                @(item.Module == "my-payslip" && item.Value != "—" ? "••••••" : item.Value)
-                            </strong>
-                            <small>@L[item.Meta]</small>
+                            <span class="workspace-stat-value-row">
+                                <strong data-pay-mask="@(isPayslipMasked ? "true" : null)"
+                                        data-count-up="@(!isPayslipMasked && int.TryParse(item.Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.CurrentCulture, out _) ? item.Value : null)">
+                                    @(isPayslipMasked ? "••••••" : item.Value)
+                                </strong>
+                                @if (item.Sparkline is { Count: >= 2 } spark)
+                                {
+                                    var sMin = spark.Min();
+                                    var sMax = spark.Max();
+                                    var sSpan = sMax > sMin ? (double)(sMax - sMin) : 1.0;
+                                    var sparkPts = string.Join(" ", spark.Select((v, idx) =>
+                                    {
+                                        var sx = (4.0 + 56.0 * idx / (spark.Count - 1)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                        var sy = (20.0 - ((double)(v - sMin) / sSpan) * 16.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                        return $"{sx},{sy}";
+                                    }));
+                                    <svg class="workspace-sparkline" viewBox="0 0 64 24" width="64" height="24" aria-hidden="true">
+                                        <polyline points="@sparkPts" />
+                                    </svg>
+                                }
+                            </span>
+                            <span class="workspace-stat-foot">
+                                @if (!string.IsNullOrWhiteSpace(item.Trend))
+                                {
+                                    <span class="workspace-stat-trend" data-trend="@(item.TrendTone ?? "flat")">
+                                        @(item.TrendTone == "up" ? "▲ " : item.TrendTone == "down" ? "▼ " : "")@item.Trend
+                                    </span>
+                                }
+                                <small>@L[item.Meta]</small>
+                            </span>
                         </a>
-                        @if (item.Module == "my-payslip" && item.Value != "—")
+                        @if (isPayslipMasked)
                         {
                             <button type="button" class="workspace-reveal" data-pay-amount="@item.Value" data-hide-label="@L["Hide"]"
                                     aria-label="@L["Reveal payslip amount"]" aria-pressed="false">@L["Reveal"]</button>
                         }
                     </article>
+                }
+            </div>
+        }
+        @if (Model.AttentionPanels.Count > 0)
+        {
+            <div class="workspace-panels" data-workspace-attention="true" data-workspace-group data-widget-container="attention">
+                @foreach (var panel in Model.AttentionPanels)
+                {
+                    @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "attention" })
                 }
             </div>
         }
@@ -327,7 +384,7 @@
                 <button type="button" class="workspace-customize-reset-btn" data-workspace-customize-reset>@L["Reset default"]</button>
             </div>
         }
-        @if (Model.Metrics.Count == 0 && Model.AttentionPanels.Count == 0 && Model.Panels.Count == 0 && Model.MorePanels.Count == 0)
+        @if (Model.CalendarPanel is null && Model.Metrics.Count == 0 && Model.AttentionPanels.Count == 0 && Model.Panels.Count == 0 && Model.MorePanels.Count == 0)
         {
             <p class="workspace-empty">@L["Open an available module from the sidebar."]</p>
         }

@@ -14,6 +14,7 @@ public sealed class NotificationInbox(
 {
     public static readonly string[] Categories =
     [
+        "communications",
         "recruitment",
         "leave",
         "payroll",

@@ -133,6 +133,22 @@ public sealed class NotificationAccess(
 
         switch (r.EntityType)
         {
+            case nameof(CommunicationItem):
+            {
+                if (!Guid.TryParse(r.State, out var announcementId)) return false;
+                var now = DateTimeOffset.UtcNow;
+                var visible = await db.Set<CommunicationItem>().AsNoTracking()
+                    .Where(i => i.Id == announcementId && i.CompanyId == r.CompanyId &&
+                        i.Kind == CommunicationsService.Announcements && i.Phase == "Published" &&
+                        i.StartsAt <= now && (i.EndsAt == null || i.EndsAt > now) &&
+                        i.Audience.Any(a => a.CompanyId == r.CompanyId &&
+                            (!a.Departments.Any() || db.Employees.Any(e =>
+                                e.CompanyId == r.CompanyId && e.IsActive && e.DeletedAt == null &&
+                                db.Users.Any(u => u.Id == r.UserId && u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null) &&
+                                a.Departments.Any(d => d.DepartmentId == e.DepartmentId)))))
+                    .AnyAsync(ct);
+                return visible;
+            }
             case "Course":
                 return await CourseEntities(r.UserId, r.CompanyId, employeeId).AnyAsync(id => id == r.EntityId, ct);
             case nameof(FeedbackAssignment):
@@ -424,6 +440,7 @@ public sealed class NotificationAccess(
         var root = "/Dashboard/" + Uri.EscapeDataString(role);
         return r.EntityType switch
         {
+            nameof(CommunicationItem) => root + "/communications/announcements/" + Uri.EscapeDataString(r.State) + "?workspace=employee",
             nameof(ScheduledEmployeeAssignment) => root + "/employee-lifecycle/assignment?id=" + r.EntityId + "#assignment-history-heading",
             nameof(FeedbackAssignment) => root + "/feedback/" + Uri.EscapeDataString(r.ModuleSlug) + "?Review=" + r.EntityId,
             nameof(AppraisalTask) => root + "/tasks/" + Uri.EscapeDataString(r.ModuleSlug) + "?Id=" + r.EntityId,

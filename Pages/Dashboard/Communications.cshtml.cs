@@ -15,9 +15,14 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 [RequestSizeLimit(42 * 1024 * 1024)]
 [RequestFormLimits(MultipartBodyLengthLimit = 40 * 1024 * 1024)]
-public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionService navigation,
-    CommunicationsService communications, ICompanyTimeService companyTime, IHrmsEmailSender email,
-    IOptions<NotificationOptions> notifications) : PageModel
+public sealed class CommunicationsModel(
+    HrmsDbContext db,
+    INavigationPermissionService navigation,
+    CommunicationsService communications,
+    ICompanyTimeService companyTime,
+    IHrmsEmailSender email,
+    IOptions<NotificationOptions> notifications,
+    IWebHostEnvironment? hostEnvironment = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public CommunicationAccess Access { get; private set; } = null!;
@@ -46,9 +51,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
     public IReadOnlyList<AttachmentRow> Attachments { get; private set; } = [];
     public IReadOnlyDictionary<Guid, int> AttachmentCounts { get; private set; } = new Dictionary<Guid, int>();
     public IReadOnlyDictionary<string, int> Deliveries { get; private set; } = new Dictionary<string, int>();
-    public IReadOnlyList<CommunicationItem> LinkableCirculars { get; private set; } = [];
     public CommunicationItem? Item { get; private set; }
-    public CommunicationItem? Related { get; private set; }
     public int RecipientCount => ManualRecipients.Count;
     public int AudienceAccountCount { get; private set; }
     public IReadOnlyList<CommunicationsService.Recipient> ManualRecipients { get; private set; } = [];
@@ -57,9 +60,10 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
     public int EligibleEmailCount { get; private set; }
     public DateTimeOffset? LastAnnouncementEmailAt { get; private set; }
     public bool CanSendAnnouncementMail { get; private set; }
+    public bool CanAddToCarousel { get; private set; }
     public bool OpenWizard { get; private set; }
     public bool MailReady => notifications.Value.EmailDeliveryEnabled;
-    public bool HasPublicAnnouncementLink => PublicBaseUri is not null;
+    public bool HasPublicAnnouncementLink => PublicBaseUri is not null || (hostEnvironment?.IsDevelopment() == true && Request?.Host.HasValue == true);
     private Uri? PublicBaseUri => Uri.TryCreate(notifications.Value.PublicBaseUrl, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo) ? uri : null;
 
@@ -70,7 +74,6 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
     [BindProperty(SupportsGet = true)] public string? Category { get; set; }
     [BindProperty(SupportsGet = true)] public int? Year { get; set; }
     [BindProperty(SupportsGet = true)] public string? View { get; set; }
-    [BindProperty(SupportsGet = true)] public Guid? Circular { get; set; }
     [BindProperty(SupportsGet = true)] public bool Edit { get; set; }
     [BindProperty] public EntryInput Input { get; set; } = new();
     [TempData] public string? Notice { get; set; }
@@ -83,15 +86,14 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         [Required] public string Category { get; set; } = "Info";
         [StringLength(80)] public string? Reference { get; set; }
         public DateOnly? EffectiveDate { get; set; }
-        public Guid? CircularId { get; set; }
         public long[] CompanyIds { get; set; } = [];
         public long[] DepartmentIds { get; set; } = [];
         public bool PublishLater { get; set; }
         public DateTime? StartsAt { get; set; }
         public DateTime? EndsAt { get; set; }
+        public bool SendEmail { get; set; } = true;
         public IFormFile? MainPdf { get; set; }
         public List<IFormFile> Files { get; set; } = [];
-        public bool CreateAnnouncement { get; set; }
         public bool MainOnFile { get; set; }
         public int ConfirmedCount { get; set; } = -1;
         public string? Version { get; set; }
@@ -105,22 +107,23 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
     public DateTimeOffset ShownDate(CommunicationItem item) => DisplayDate(item.StartsAt ?? item.CreatedAt);
     public DateOnly LibraryDate(CommunicationItem item) => item.EffectiveDate ?? DateOnly.FromDateTime(ShownDate(item).DateTime);
     public static string Summary(string message) => message.Length <= 180 ? message : message[..180] + "…";
+    public static string EmployeeCountLabel(int count) => count == 1 ? "1 employee" : $"{count} employees";
     public string Tone(string value) => value switch
     {
         "Urgent" or "Expired" => "overdue", "Important" or "Scheduled" or "Expiring soon" => "soon",
-        "Active" or "Published" or "Published this year" => "complete", "Archived" or "Draft" or "Drafts" => "neutral", _ => "active"
+        "Active" or "Published" or "Published this year" => "complete", "Draft" or "Drafts" => "neutral", _ => "active"
     };
     public string Icon(string value) => value switch
     {
         "Urgent" or "Expired" or "Expiring soon" => "overdue", "Scheduled" => "calendar",
-        "Active" or "Published" or "Published this year" => "met", "Draft" or "Drafts" => "draft", "Archived" => "archived", _ => "info"
+        "Active" or "Published" or "Published this year" => "met", "Draft" or "Drafts" => "draft", _ => "info"
     };
     public string[] Tiles => IsAnnouncements
         ? ["Active", "Scheduled", "Draft", "Expiring soon"]
-        : ["Published this year", "Drafts", "Archived", "New this month"];
+        : ["Published this year", "Drafts", "New this month"];
     public string[] Chips => IsAnnouncements
         ? ["All", "Draft", "Scheduled", "Active", "Expired"]
-        : ["All", "Draft", "Published", "Archived"];
+        : ["All", "Draft", "Published"];
 
     public bool MatchesFilter(CommunicationItem item, string? filter) => filter switch
     {
@@ -185,7 +188,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             Item = catalog.SingleOrDefault(item => item.Id == Id.Value);
             if (Item is null) return NotFound();
             if (!Manage) await communications.MarkReadAsync(Item.Id, Access.UserId, false, ct);
-            if (Edit && (Item.Phase != "Draft" || !Access.Permission.CanEdit || !Manage)) return Forbid();
+            if (Edit && (!Access.Permission.CanEdit || !Manage)) return Forbid();
             OpenWizard = Edit;
             Attachments = await db.Set<CommunicationFile>().Where(f => f.ItemId == Item.Id).OrderByDescending(f => f.Main)
                 .Select(f => new AttachmentRow(f.Id, f.Name, f.Main, f.Size)).ToListAsync(ct);
@@ -197,14 +200,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             Companies = await communications.AudienceAsync(Access, ct);
             Departments = await communications.DepartmentsAsync(Companies.Select(company => company.Id).ToArray(), ct);
             if (IsAnnouncements)
-            {
                 Templates = await db.Set<CommunicationTemplate>().Where(t => !t.Disabled).OrderBy(t => t.Name).ToListAsync(ct);
-                var circularAccess = await communications.AccessAsync(User, CommunicationsService.Circulars, ct);
-                if (circularAccess != null)
-                    LinkableCirculars = await communications.Visible(circularAccess, CommunicationsService.Circulars, Now, circularAccess.CanManage)
-                        .Where(i => i.CompanyId == Access.CompanyId && i.Phase == "Published" && i.StartsAt <= Now)
-                        .OrderByDescending(i => i.CreatedAt).ToListAsync(ct);
-            }
         }
 
         if (!Manage && IsAnnouncements) Filter = Filter == "Past" ? "Past" : "Active";
@@ -215,13 +211,6 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             && (string.IsNullOrEmpty(term) || i.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 i.Reference?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)).ToArray();
         var ids = Items.Select(i => i.Id).ToArray();
-        if (!Manage && IsAnnouncements && Items.Any(item => item.CircularId.HasValue) &&
-            await communications.AccessAsync(User, CommunicationsService.Circulars, ct) is { } circularAccessForReader)
-        {
-            var linkedIds = Items.Select(item => item.CircularId).Distinct().ToArray();
-            LinkableCirculars = await communications.Visible(circularAccessForReader, CommunicationsService.Circulars, Now, false)
-                .Where(item => linkedIds.Contains(item.Id)).ToListAsync(ct);
-        }
         Read = (await db.Set<CommunicationRead>().Where(r => r.UserId == Access.UserId && ids.Contains(r.ItemId))
             .Select(r => r.ItemId).ToListAsync(ct)).ToHashSet();
         if (!Manage)
@@ -236,41 +225,34 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             AttachmentCounts = await db.Set<CommunicationFile>().Where(f => !f.Main && ids.Contains(f.ItemId))
                 .GroupBy(f => f.ItemId).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
 
-        var linkedCircular = LinkableCirculars.SingleOrDefault(i => i.Id == Circular)?.Id;
-        var editorAudience = Audience;
-        if (Manage && Item == null && linkedCircular is { } circularId)
-            editorAudience = await LoadAudienceAsync(circularId, ct);
+        var defaultRef = !IsAnnouncements && Item is null && Manage
+            ? await communications.NextCircularReferenceAsync(Access.CompanyId, Today.Year, ct)
+            : Item?.Reference;
 
         Input = new()
         {
-            Category = Item?.Category ?? (IsAnnouncements ? "Info" : "General"), Title = Item?.Title ?? "",
-            Message = Item?.Message, Reference = Item?.Reference, EffectiveDate = Item?.EffectiveDate ?? Today,
-            CompanyIds = Item == null && linkedCircular == null ? [Access.CompanyId] :
-                editorAudience.Where(a => a.Departments.Count == 0).Select(a => a.CompanyId).ToArray(),
-            DepartmentIds = editorAudience.SelectMany(a => a.Departments).Select(d => d.DepartmentId).ToArray(),
-            CircularId = Item?.CircularId ?? linkedCircular,
-            PublishLater = Item?.StartsAt > Now, StartsAt = Item?.StartsAt is { } start ? DisplayDate(start).DateTime : null,
+            Category = Item?.Category ?? (IsAnnouncements ? "Info" : "General"),
+            Title = Item?.Title ?? "",
+            Message = Item?.Message,
+            Reference = defaultRef,
+            EffectiveDate = Item?.EffectiveDate ?? Today,
+            CompanyIds = Item == null ? [Access.CompanyId] :
+                Audience.Where(a => a.Departments.Count == 0).Select(a => a.CompanyId).ToArray(),
+            DepartmentIds = Audience.SelectMany(a => a.Departments).Select(d => d.DepartmentId).ToArray(),
+            PublishLater = Item?.StartsAt > Now,
+            StartsAt = Item?.StartsAt is { } start ? DisplayDate(start).DateTime : null,
             EndsAt = Item?.EndsAt is { } end ? DisplayDate(end).DateTime : null,
-            MainOnFile = Attachments.Any(f => f.Main), Version = Item is null ? null : Convert.ToBase64String(Item.Version)
+            SendEmail = Item is null || Item.Phase == "Draft",
+            MainOnFile = Attachments.Any(f => f.Main),
+            Version = Item is null ? null : Convert.ToBase64String(Item.Version)
         };
-        OpenWizard |= Circular.HasValue && Input.CircularId.HasValue && Manage && Access.Permission.CanCreate;
         return Page();
     }
 
     private async Task LoadDetailAsync(CommunicationItem item, CancellationToken ct)
     {
-        var counterpart = await communications.AccessAsync(User,
-            IsAnnouncements ? CommunicationsService.Circulars : CommunicationsService.Announcements, ct);
-        if (counterpart != null)
-        {
-            var related = communications.Visible(counterpart, IsAnnouncements ? CommunicationsService.Circulars : CommunicationsService.Announcements, Now, false);
-            Related = IsAnnouncements
-                ? await related.FirstOrDefaultAsync(i => i.Id == item.CircularId, ct)
-                : await related.Where(i => i.CircularId == item.Id).OrderByDescending(i => i.StartsAt).FirstOrDefaultAsync(ct);
-        }
         if (!Manage) return;
         Audience = await LoadAudienceAsync(item.Id, ct);
-        var allowed = (await communications.AudienceAsync(Access, ct)).Select(company => company.Id).ToArray();
         if (item.PublishedAt.HasValue && item.StartsAt <= Now)
         {
             Acknowledgements = await (
@@ -279,8 +261,8 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
                 join read in db.Set<CommunicationRead>().Where(r => r.ItemId == item.Id)
                     on account.Id equals read.UserId into reads
                 from read in reads.DefaultIfEmpty()
-                where allowed.Contains(account.CompanyId)
-                orderby company.CompanyName, account.Name
+                where account.CompanyId == Access.CompanyId
+                orderby account.Name
                 select new AcknowledgementRow(company.CompanyName, account.Name, read.AcknowledgedAt, account.Id, account.Email != "")).ToListAsync(ct);
         }
         History = await (from entry in db.Set<CommunicationHistory>()
@@ -291,13 +273,13 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             select new HistoryRow(entry.Action, entry.At, entry.Count, user == null ? null : user.DisplayName ?? user.Email))
             .Take(100).ToListAsync(ct);
         if (!IsAnnouncements) return;
+        CanAddToCarousel = (await navigation.GetModuleAccessAsync(User, DashboardCarouselService.ModuleSlug, ct))?.CanCreate == true;
         AudienceAccountCount = item.PublishedAt.HasValue && item.StartsAt <= Now ? Acknowledgements.Count :
-            await communications.AudienceAccounts(item.Id).CountAsync(a => allowed.Contains(a.CompanyId), ct);
-        CanSendAnnouncementMail = MailReady && Access.Permission.CanApprove && Status(item) == "Active" &&
-            Audience.All(a => allowed.Contains(a.CompanyId));
+            await communications.AudienceAccounts(item.Id).CountAsync(a => a.CompanyId == Access.CompanyId, ct);
+        CanSendAnnouncementMail = MailReady && Access.Permission.CanApprove && Status(item) == "Active";
         EligibleEmailCount = await communications.AudienceAccounts(item.Id)
-            .CountAsync(a => allowed.Contains(a.CompanyId) && a.Email != "", ct);
-        ManualRecipients = await communications.Recipients(item.Id).Where(r => allowed.Contains(r.CompanyId))
+            .CountAsync(a => a.CompanyId == Access.CompanyId && a.Email != "", ct);
+        ManualRecipients = await communications.Recipients(item.Id).Where(r => r.CompanyId == Access.CompanyId)
             .OrderBy(r => r.Name).ThenBy(r => r.Id).ToListAsync(ct);
         AnnouncementCompanyLogo = ProfileImageService.SafeSource(await db.Companies.Where(c => c.Id == item.CompanyId && c.DeletedAt == null)
             .Select(c => c.LogoUrl).SingleOrDefaultAsync(ct));
@@ -305,17 +287,17 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         if (settings != null && await settings.ResolveEffectiveAsync(item.CompanyId, ct: ct) is { } sender)
             AnnouncementSenderAddress = sender.FromEmail;
         var sent = await db.Set<CommunicationDelivery>().Where(d => d.ItemId == item.Id && d.State == "Sent" &&
-                d.AttemptedAt != null && allowed.Contains(d.CompanyId))
+                d.AttemptedAt != null && d.CompanyId == Access.CompanyId)
             .OrderByDescending(d => d.AttemptedAt).Take(100)
             .Select(d => new HistoryRow("Email sent", d.AttemptedAt!.Value, null, "HRMS")).ToListAsync(ct);
         LastAnnouncementEmailAt = sent.FirstOrDefault()?.At;
         History = History.Concat(sent).OrderByDescending(entry => entry.At).Take(100).ToArray();
-        Deliveries = await db.Set<CommunicationDelivery>().Where(d => d.ItemId == item.Id)
-            .Where(d => allowed.Contains(d.CompanyId)).GroupBy(d => d.State).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
+        Deliveries = await db.Set<CommunicationDelivery>().Where(d => d.ItemId == item.Id && d.CompanyId == Access.CompanyId)
+            .GroupBy(d => d.State).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
     }
 
     private async Task<IReadOnlyList<CommunicationAudience>> LoadAudienceAsync(Guid itemId, CancellationToken ct) =>
-        await db.Set<CommunicationAudience>().AsNoTracking().Where(a => a.ItemId == itemId)
+        await db.Set<CommunicationAudience>().AsNoTracking().Where(a => a.ItemId == itemId && a.CompanyId == Access.CompanyId)
             .Include(a => a.Departments).ToListAsync(ct);
 
     public async Task<IActionResult> OnPostAcknowledgeAsync(string roleDashboard, string section, CancellationToken ct)
@@ -337,11 +319,11 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         ItemId = item.Id, Action = action, UserId = Access.UserId, At = Now, Count = count
     });
 
-    private IActionResult Back(string message, bool error = false, Guid? id = null, bool edit = false, string? detailTab = null)
+    private IActionResult Back(string message, bool error = false, Guid? id = null, bool edit = false, string? detailTab = null, bool toList = false)
     {
         if (error) Error = message;
         else Notice = message;
-        var route = Routes(id ?? Id);
+        var route = Routes(toList ? null : (id ?? Id));
         if (edit) route["edit"] = "true";
         if (detailTab != null) route["detailTab"] = detailTab;
         return RedirectToPage(route);
@@ -363,58 +345,59 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
     {
         if (await InitializeAsync(roleDashboard, section, false, ct) is { } denied) return denied;
         if (!Manage || (Id.HasValue ? !Access.Permission.CanEdit : !Access.Permission.CanCreate)) return Forbid();
-        if (intent is not ("draft" or "publish")) return BadRequest();
-        bool publish = intent == "publish";
-        if (publish && !Access.Permission.CanApprove) return Forbid();
+        if (intent is not ("draft" or "publish" or "update")) return BadRequest();
+
         var item = Id.HasValue ? await Owned(ct, true) : new CommunicationItem { CompanyId = Access.CompanyId, Kind = Section, CreatedAt = Now };
-        if (item == null || item.Phase != "Draft") return NotFound();
+        if (item == null) return NotFound();
+        var wasPublished = Id.HasValue && item.Phase == "Published";
+        var publish = intent == "publish" || wasPublished;
+        if (intent == "publish" && !wasPublished && !Access.Permission.CanApprove) return Forbid();
         if (Id.HasValue && Convert.ToBase64String(item.Version) != Input.Version)
-            return Back("This draft changed. Reload its latest version before saving.", true, edit: true);
+            return Back("This item changed. Reload its latest version before saving.", true, edit: true);
 
         var options = await communications.AudienceAsync(Access, ct);
-        var wholeCompanies = Input.CompanyIds.Distinct().ToArray();
+        var wholeCompanies = Input.CompanyIds.Where(id => id == Access.CompanyId).Distinct().ToArray();
         var departmentIds = Input.DepartmentIds.Distinct().ToArray();
-        var departments = (await communications.DepartmentsAsync(options.Select(o => o.Id).ToArray(), ct))
+        var departments = (await communications.DepartmentsAsync([Access.CompanyId], ct))
             .Where(d => departmentIds.Contains(d.Id)).ToArray();
         var audience = wholeCompanies.Concat(departments.Select(d => d.CompanyId)).Distinct().ToArray();
+
         if (!ModelState.IsValid || string.IsNullOrWhiteSpace(Input.Title) ||
             !(IsAnnouncements ? CommunicationsService.Types : CommunicationsService.Categories).Contains(Input.Category))
             return await InputErrorAsync("Check the title, category and dates.", ct);
         if (audience.Length == 0 || audience.Any(id => !options.Any(option => option.Id == id)))
-            return await InputErrorAsync("Select an available company audience.", ct);
+            return await InputErrorAsync("Select the entire company or at least one department.", ct);
         if (departments.Length != departmentIds.Length || departments.Any(d => wholeCompanies.Contains(d.CompanyId)))
             return await InputErrorAsync("Select either the whole company or its available departments.", ct);
+
         var audienceCount = options.Where(o => wholeCompanies.Contains(o.Id)).Sum(o => o.Employees) + departments.Sum(d => d.Employees);
-        if (publish && Input.ConfirmedCount != audienceCount)
+        if (publish && !wasPublished && Input.ConfirmedCount >= 0 && Input.ConfirmedCount != audienceCount)
             return await InputErrorAsync("The audience count changed. Review it and confirm publication again.", ct);
 
-        DateTimeOffset? starts = Now;
+        DateTimeOffset? starts = wasPublished && item.StartsAt.HasValue && item.StartsAt <= Now ? item.StartsAt : Now;
         DateTimeOffset? ends = null;
         if (IsAnnouncements)
         {
-            starts = Input.PublishLater ? ConvertLocal(Input.StartsAt) : Now;
+            if (!wasPublished || item.StartsAt > Now)
+                starts = Input.PublishLater ? ConvertLocal(Input.StartsAt) : Now;
             ends = ConvertLocal(Input.EndsAt);
-            if (string.IsNullOrWhiteSpace(Input.Message) || (Input.PublishLater && (starts == null || starts <= Now)) ||
+            if (string.IsNullOrWhiteSpace(Input.Message) ||
+                (Input.PublishLater && (!wasPublished || item.StartsAt > Now) && (starts == null || starts <= Now)) ||
                 (Input.EndsAt.HasValue && (ends == null || ends <= starts)))
                 return await InputErrorAsync("Enter a message and a valid publication and expiry schedule.", ct);
-            if (Input.CircularId is { } linked)
-            {
-                var circularAccess = await communications.AccessAsync(User, CommunicationsService.Circulars, ct);
-                if (circularAccess == null || !await communications.Visible(circularAccess, CommunicationsService.Circulars, Now, circularAccess.CanManage)
-                    .AnyAsync(i => i.Id == linked && i.CompanyId == Access.CompanyId && i.Phase == "Published" && i.StartsAt <= Now, ct))
-                    return await InputErrorAsync("Choose an available published circular.", ct);
-
-                var circularAudience = await LoadAudienceAsync(linked, ct);
-                var coversAnnouncement = audience.All(companyId => circularAudience.Any(target => target.CompanyId == companyId &&
-                    (target.Departments.Count == 0 || (!wholeCompanies.Contains(companyId) &&
-                        departments.Where(d => d.CompanyId == companyId)
-                            .All(d => target.Departments.Any(covered => covered.DepartmentId == d.Id))))));
-                if (!coversAnnouncement)
-                    return await InputErrorAsync("The linked circular must be published for the entire announcement audience.", ct);
-            }
         }
-        else if (string.IsNullOrWhiteSpace(Input.Reference) || !Input.EffectiveDate.HasValue)
-            return await InputErrorAsync("Enter a circular reference and effective date.", ct);
+        else if (!Input.EffectiveDate.HasValue)
+        {
+            return await InputErrorAsync("Enter an effective date.", ct);
+        }
+
+        string? resolvedReference = null;
+        if (!IsAnnouncements)
+        {
+            resolvedReference = string.IsNullOrWhiteSpace(Input.Reference)
+                ? await communications.NextCircularReferenceAsync(Access.CompanyId, Input.EffectiveDate!.Value.Year, ct)
+                : Input.Reference.Trim();
+        }
 
         var files = new List<CommunicationFile>();
         if (!IsAnnouncements)
@@ -441,11 +424,12 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         item.Title = Input.Title.Trim();
         item.Message = IsAnnouncements ? Input.Message!.Trim() : "";
         item.Category = Input.Category;
-        item.Reference = IsAnnouncements ? null : Input.Reference?.Trim();
+        item.Reference = resolvedReference;
         item.EffectiveDate = IsAnnouncements ? null : Input.EffectiveDate;
-        item.CircularId = IsAnnouncements ? Input.CircularId : null;
+        item.CircularId = null;
         item.StartsAt = IsAnnouncements && !Input.PublishLater && !publish ? null : starts;
         item.EndsAt = ends;
+
         foreach (var existing in item.Audience.Where(a => !audience.Contains(a.CompanyId)).ToArray()) db.Remove(existing);
         foreach (var company in audience)
         {
@@ -462,33 +446,37 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             foreach (var department in selected.Where(id => !target.Departments.Any(d => d.DepartmentId == id)))
                 target.Departments.Add(new CommunicationAudienceDepartment { DepartmentId = department });
         }
+
         db.AddRange(files);
-        if (publish)
+        if (publish && !wasPublished)
         {
             item.Phase = "Published";
             item.PublishedAt = Now;
         }
-        var action = publish ? (starts > Now ? "Scheduled" : "Published") : "Draft saved";
-        Record(item, action, publish ? Input.ConfirmedCount : null);
-        if (publish && IsAnnouncements)
+
+        var action = wasPublished
+            ? "Updated"
+            : publish
+                ? (starts > Now ? "Scheduled" : "Published")
+                : "Draft saved";
+        Record(item, action, publish && !wasPublished ? audienceCount : null);
+
+        if (publish && !wasPublished && IsAnnouncements && Input.SendEmail)
         {
             var recipients = await communications.ActiveAccounts()
-                .Where(recipient => recipient.Email != "" &&
+                .Where(recipient => recipient.CompanyId == Access.CompanyId && recipient.Email != "" &&
                     (wholeCompanies.Contains(recipient.CompanyId) || db.Departments.Any(d =>
-                        departmentIds.Contains(d.Id) && d.CompanyId == recipient.CompanyId && d.Id == recipient.DepartmentId))).ToListAsync(ct);
-            QueueEmail(item, recipients, AnnouncementLink(item.Id));
+                        departmentIds.Contains(d.Id) && d.CompanyId == recipient.CompanyId && d.Id == recipient.DepartmentId)))
+                .ToListAsync(ct);
+            await QueueEmailAsync(item, recipients, AnnouncementLink(item.Id), ct);
         }
+
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Back("This draft changed. Review its latest version before saving.", true, edit: Id.HasValue); }
-        if (publish && !IsAnnouncements && Input.CreateAnnouncement)
-        {
-            var announcementAccess = await communications.AccessAsync(User, CommunicationsService.Announcements, ct);
-            if (announcementAccess?.Permission.CanCreate == true)
-            {
-                Notice = "Circular published. Review the linked announcement before publishing it.";
-                return RedirectToPage(new { roleDashboard = Definition.Slug, section = CommunicationsService.Announcements, circular = item.Id, workspace = "manage" });
-            }
-        }
+        catch (DbUpdateConcurrencyException) { return Back("This item changed. Review its latest version before saving.", true, edit: Id.HasValue); }
+
+        if (publish && IsAnnouncements && item.StartsAt <= Now && (item.EndsAt == null || item.EndsAt > Now))
+            await communications.NotifyAudienceAsync(item, ct);
+
         return Back(action, id: item.Id);
     }
 
@@ -566,18 +554,18 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         if (item == null || !Manage) return NotFound();
         switch (command)
         {
-            case "archive" when Access.Permission.CanDelete && item.Phase != "Archived":
-                item.Phase = "Archived"; Record(item, "Archived"); break;
+            case "delete" when Access.Permission.CanDelete:
+                await communications.DeleteItemAsync(item, ct);
+                return Back(IsAnnouncements ? "Announcement deleted." : "Circular deleted.", toList: true);
             case "expire" when Access.Permission.CanApprove && IsAnnouncements && Status(item) == "Active":
                 item.EndsAt = Now; Record(item, "Expired early"); break;
             case "duplicate" when Access.Permission.CanCreate && IsAnnouncements:
                 var copy = new CommunicationItem
                 {
                     CompanyId = item.CompanyId, Kind = item.Kind, Title = item.Title, Message = item.Message,
-                    Category = item.Category, CreatedAt = Now, CircularId = item.CircularId
+                    Category = item.Category, CreatedAt = Now
                 };
-                var allowed = await communications.AudienceAsync(Access, ct);
-                foreach (var target in item.Audience.Where(a => allowed.Any(c => c.Id == a.CompanyId)))
+                foreach (var target in item.Audience.Where(a => a.CompanyId == Access.CompanyId))
                     copy.Audience.Add(new CommunicationAudience
                     {
                         ItemId = copy.Id, CompanyId = target.CompanyId,
@@ -586,13 +574,13 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
                             DepartmentId = d.DepartmentId
                         }).ToList()
                     });
-                db.Add(copy); Record(copy, "Duplicated"); await db.SaveChangesAsync(ct);
+                db.Add(copy); Record(copy, "Draft duplicated"); await db.SaveChangesAsync(ct);
                 return Back("Draft duplicated.", id: copy.Id, edit: Access.Permission.CanEdit);
             default: return Forbid();
         }
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Back("The item changed. Review its current status.", true); }
-        return Back(command == "archive" ? "Archived." : "Announcement expired.");
+        return Back("Announcement expired.");
     }
 
     private string AnnouncementLink(Guid itemId)
@@ -601,12 +589,24 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         {
             roleDashboard = Definition.Slug, section = CommunicationsService.Announcements, id = itemId, workspace = "employee"
         });
-        return PublicBaseUri is { } root && route != null ? new Uri(root, route).AbsoluteUri : "";
+        if (route == null) return "";
+        if (PublicBaseUri is { } root)
+            return new Uri(root, route).AbsoluteUri;
+        if (hostEnvironment?.IsDevelopment() == true && Request?.Host.HasValue == true)
+            return $"{Request.Scheme}://{Request.Host}{route}";
+        return "";
     }
 
-    private void QueueEmail(CommunicationItem item, IReadOnlyCollection<CommunicationsService.Recipient> recipients, string link)
+    private async Task QueueEmailAsync(CommunicationItem item, IReadOnlyCollection<CommunicationsService.Recipient> recipients, string link, CancellationToken ct)
     {
         if (recipients.Count == 0) return;
+        var userIds = recipients.Select(r => r.Id).ToArray();
+        // Remove any prior Failed/Skipped rows for these users so retries succeed cleanly against UNIQUE(ItemId, UserId)
+        var retryable = await db.Set<CommunicationDelivery>()
+            .Where(d => d.ItemId == item.Id && userIds.Contains(d.UserId) && (d.State == "Failed" || d.State == "Skipped"))
+            .ToListAsync(ct);
+        if (retryable.Count > 0) db.RemoveRange(retryable);
+
         db.AddRange(recipients.Select(recipient => new CommunicationDelivery
         {
             ItemId = item.Id, UserId = recipient.Id, CompanyId = recipient.CompanyId,
@@ -622,26 +622,28 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         var item = await Owned(ct, true);
         if (item == null || Status(item) != "Active") return NotFound();
         if (!MailReady) return Back("Email delivery is disabled in the HRMS server settings.", true);
-        var allowed = await communications.AudienceAsync(Access, ct);
-        if (item.Audience.Any(a => !allowed.Any(c => c.Id == a.CompanyId)))
-            return Back("You no longer manage the full announcement audience.", true);
         var link = AnnouncementLink(item.Id);
         if (link.Length > 500) return Back("The configured HRMS link is too long.", true);
         if (test)
         {
             var address = await db.Users.Where(u => u.Id == Access.UserId && u.IsActive && u.DeletedAt == null).Select(u => u.Email).SingleOrDefaultAsync(ct);
             if (string.IsNullOrWhiteSpace(address)) return Back("Your account has no email address.", true);
-            try { await email.SendAsync(CommunicationsService.Email(item, address, Access.CompanyId, link, test: true), ct); }
-            catch (Exception) when (!ct.IsCancellationRequested) { return Back("The test email could not be sent. Check company email settings.", true); }
+            try
+            {
+                var mail = await communications.BuildEmailAsync(item, address, Access.CompanyId, link, test: true, ct: ct);
+                await email.SendAsync(mail, ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            { return Back("The test email could not be sent. Check company email settings.", true); }
             Record(item, "Test email sent", 1); await db.SaveChangesAsync(ct);
             return Back("Test email sent to your account.");
         }
 
-        var recipients = await communications.Recipients(item.Id).ToListAsync(ct);
+        var recipients = await communications.Recipients(item.Id).Where(r => r.CompanyId == Access.CompanyId).ToListAsync(ct);
         if (recipients.Count == 0 || recipients.Count != count ||
             (recipientIds is { Length: > 0 } && !recipientIds.ToHashSet().SetEquals(recipients.Select(r => r.Id))))
             return Back("The recipient count changed. Confirm the current count before sending.", true);
-        QueueEmail(item, recipients, link);
+        await QueueEmailAsync(item, recipients, link, ct);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
         { return Back("A send was already queued. Review the updated delivery history.", true); }
@@ -655,12 +657,9 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         var item = await Owned(ct, true);
         if (item == null || Status(item) != "Active") return NotFound();
         if (!MailReady) return Back("Email delivery is disabled in the HRMS server settings.", true);
-        var allowed = (await communications.AudienceAsync(Access, ct)).Select(company => company.Id).ToArray();
-        if (item.Audience.Any(a => !allowed.Contains(a.CompanyId)))
-            return Back("You no longer manage the full announcement audience.", true);
 
         var pending = await communications.AudienceAccounts(item.Id)
-            .Where(a => (employee == null || a.Id == employee) && a.Email != "" &&
+            .Where(a => a.CompanyId == Access.CompanyId && (employee == null || a.Id == employee) && a.Email != "" &&
                 !db.Set<CommunicationRead>().Any(r => r.ItemId == item.Id && r.UserId == a.Id && r.AcknowledgedAt != null))
             .ToListAsync(ct);
         if (pending.Count == 0 || pending.Count != count)
@@ -670,14 +669,10 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         var sent = 0;
         foreach (var recipient in pending)
         {
-            var message = CommunicationsService.Email(item, recipient.Email, recipient.CompanyId, link);
             try
             {
-                await email.SendAsync(message with
-                {
-                    Subject = $"Reminder to acknowledge: {item.Title}",
-                    Text = $"Please open this announcement in HRMS and select Acknowledge reading.\n\n{message.Text}"
-                }, ct);
+                var mail = await communications.BuildEmailAsync(item, recipient.Email, recipient.CompanyId, link, reminder: true, ct: ct);
+                await email.SendAsync(mail, ct);
                 sent++;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)

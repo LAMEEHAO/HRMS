@@ -7,16 +7,67 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-public sealed record WorkspaceTab(string Key, string Label, int Count);
-public sealed record WorkspaceItem(string Title, string Meta, string Status, string Module, string Icon = "calendar", string? Value = null, string Section = "overview");
+public sealed record WorkspaceTab(string Key, string Label, int ActionCount, bool HasOverdue = false);
+public sealed record WorkspaceAttentionStat(string Label, int Count, string Detail, string Module, string Icon, string Tone, string Section);
+public sealed record WorkspaceItem(
+    string Title,
+    string Meta,
+    string Status,
+    string Module,
+    string Icon = "calendar",
+    string? Value = null,
+    string Section = "overview",
+    string? Trend = null,
+    string? TrendTone = null,
+    int? ProgressPercent = null,
+    IReadOnlyList<decimal>? Sparkline = null,
+    bool DefaultOverview = false,
+    int OverviewPriority = 100);
 public sealed record WorkspaceBar(string Label, decimal First, decimal Second = 0);
-public sealed record WorkspacePanel(string Title, string Module, IReadOnlyList<WorkspaceItem> Rows, IReadOnlyList<WorkspaceBar>? Bars = null, bool Paired = false, IReadOnlyList<WorkspaceBar>? Movement = null, string? MovementModule = null, string Section = "overview");
+public sealed record WorkspaceCalendarDayPattern(
+    int DayOfWeek,
+    bool IsWorkingDay,
+    decimal Hours,
+    string? ShiftTime);
+public sealed record WorkspaceCalendarHoliday(
+    string Date,
+    string Name,
+    bool IsRecurring,
+    string? ScopeLabel);
+public sealed record WorkspaceCalendarLeave(
+    string FromDate,
+    string ToDate,
+    string LeaveType);
+public sealed record WorkspaceCalendarData(
+    string Today,
+    string SourceLabel,
+    string? BranchName,
+    bool ObservePublicHolidays,
+    IReadOnlyList<WorkspaceCalendarDayPattern> WeekPattern,
+    IReadOnlyList<WorkspaceCalendarHoliday> Holidays,
+    IReadOnlyList<WorkspaceCalendarLeave> ApprovedLeaves);
+public sealed record WorkspacePanel(
+    string Title,
+    string Module,
+    IReadOnlyList<WorkspaceItem> Rows,
+    IReadOnlyList<WorkspaceBar>? Bars = null,
+    bool Paired = false,
+    IReadOnlyList<WorkspaceBar>? Movement = null,
+    string? MovementModule = null,
+    string Section = "overview",
+    string ChartType = "bars",
+    IReadOnlyList<WorkspaceBar>? TrendSeries = null,
+    string? TrendTitle = null,
+    bool DefaultOverview = false,
+    WorkspaceCalendarData? Calendar = null);
 
 public sealed partial class RoleModel
 {
     public string GreetingName { get; private set; } = "";
     public DateOnly? DashboardDate { get; private set; }
     public List<WorkspaceTab> Tabs { get; } = [];
+    public WorkspacePanel? CalendarPanel { get; private set; }
+    public List<WorkspaceAttentionStat> AttentionStats { get; } = [];
     public List<WorkspacePanel> AttentionPanels { get; } = [];
     public List<WorkspaceItem> Metrics { get; } = [];
     public List<WorkspaceItem> Actions { get; } = [];
@@ -62,6 +113,8 @@ public sealed partial class RoleModel
         var employees = db.Employees.AsNoTracking().Where(e => e.CompanyId == companyId && e.DeletedAt == null);
         var me = await employees.FirstOrDefaultAsync(e => e.Id == EmployeeId, ct);
         GreetingName = me?.PreferredName ?? me?.FullName ?? "";
+        if (carouselService is not null)
+            CarouselSlides = await carouselService.GetActiveSlidesForUserAsync(companyId, me?.DepartmentId, DateTimeOffset.UtcNow, ct);
         var grants = new Dictionary<string, ModuleAccess?>(StringComparer.OrdinalIgnoreCase);
         async Task<ModuleAccess?> Access(string slug)
         {
@@ -71,8 +124,50 @@ public sealed partial class RoleModel
         }
 
         static bool Company(ModuleAccess? grant) => grant?.DataScope is "COMPANY" or "ORGANIZATION";
-        void Metric(string title, string value, string meta, string module, string icon, string status = "", string section = "overview") =>
-            Metrics.Add(new(title, meta, status, module, icon, value, section));
+        void Metric(
+            string title,
+            string value,
+            string meta,
+            string module,
+            string icon,
+            string status = "",
+            string section = "overview",
+            string? trend = null,
+            string? trendTone = null,
+            int? progressPercent = null,
+            IReadOnlyList<decimal>? sparkline = null,
+            int priority = 100) =>
+            Metrics.Add(new(title, meta, status, module, icon, value, section, trend, trendTone, progressPercent, sparkline, false, priority));
+
+        var sectionActions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var sectionOverdue = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        void RecordAction(string section, int count, bool overdue = false)
+        {
+            if (count > 0) sectionActions[section] = sectionActions.GetValueOrDefault(section) + count;
+            if (overdue) sectionOverdue[section] = true;
+        }
+        int totalOverdueItems = 0;
+        string? primaryOverdueModule = null;
+        void RecordOverdue(int count, string module)
+        {
+            if (count <= 0) return;
+            totalOverdueItems += count;
+            primaryOverdueModule ??= module;
+        }
+        int personalQueueCount = 0;
+        string? personalQueueModule = null;
+        bool personalQueueHasOverdue = false;
+        int companyQueuePendingTotal = 0;
+        string? companyQueueModule = null;
+        int hrFollowupCount = 0;
+        bool hrFollowupOverdue = false;
+        int openClearanceTotal = -1;
+        int myPendingRequestCount = -1;
+        string? myPendingRequestModule = null;
+        int myActiveCourseCount = -1;
+        int myOverdueCourseCount = 0;
+        int myPendingAppraisalActions = 0;
+        string? myPrimaryAppraisalModule = null;
         static string Number(int value) => value.ToString("N0");
         static string Date(DateOnly value) => value.ToString("d MMM yyyy");
         string Money(decimal value) => $"{CurrencyCode} {value:N2}";
@@ -328,7 +423,14 @@ public sealed partial class RoleModel
             }
             if (queueModule is not null)
             {
-                Metric("Approvals waiting for me", Number(queue.Count), queue.FirstOrDefault()?.Status ?? "No approvals waiting", queueModule, "clock", queue.Count > 0 ? "Pending" : "", "my-team");
+                var queueOverdue = queue.Count(q => q.Status == "Overdue");
+                personalQueueCount = queue.Count;
+                personalQueueModule = queueModule;
+                personalQueueHasOverdue = queueOverdue > 0;
+                RecordAction("my-team", queue.Count, queueOverdue > 0);
+                RecordOverdue(queueOverdue, queue.FirstOrDefault(q => q.Status == "Overdue")?.Module ?? queueModule);
+                Metric("Approvals waiting for me", Number(queue.Count), queue.FirstOrDefault()?.Status ?? "No approvals waiting", queueModule, "clock",
+                    queueOverdue > 0 ? "Overdue" : queue.Count > 0 ? "Pending" : "", "my-team", priority: queue.Count > 0 ? 10 : 45);
                 AttentionPanels.Add(new("My approval queue", queueModule, queue.Take(5).ToArray(), Section: "my-team"));
             }
         }
@@ -384,7 +486,7 @@ public sealed partial class RoleModel
                         .ThenByDescending(x => x.Remaining)
                         .Select(x => (decimal?)x.Remaining)
                         .FirstOrDefault();
-                Metric("Annual leave available", annual is decimal amount ? Math.Max(0, amount).ToString("0.##") : "—", $"Leave year {period.Label}", "my-leave", "calendar", "", "my-space");
+                Metric("Annual leave available", annual is decimal amount ? Math.Max(0, amount).ToString("0.##") : "—", $"Leave year {period.Label}", "my-leave", "calendar", "", "my-space", priority: 40);
                 var approved = await db.LeaveApplications.AsNoTracking().Where(x => x.UserId == UserId.ToString() &&
                     (x.CompanyId == companyId || x.CompanyId == null) && x.Status == "Approved" && x.ToDate >= day && x.FromDate <= horizon)
                     .OrderBy(x => x.FromDate).Take(5).ToListAsync(ct);
@@ -394,7 +496,10 @@ public sealed partial class RoleModel
             }
             if (pendingModule is not null)
             {
-                Metric("My pending requests", Number(pending), $"{recent.Select(x => x.Row.Module).Distinct().Count()} request types with recent activity", pendingModule, "clock", pending > 0 ? "Pending" : "", "my-space");
+                myPendingRequestCount = pending;
+                myPendingRequestModule = pendingModule;
+                RecordAction("my-space", pending);
+                Metric("My pending requests", Number(pending), $"{recent.Select(x => x.Row.Module).Distinct().Count()} request types with recent activity", pendingModule, "clock", pending > 0 ? "Pending" : "", "my-space", priority: 41);
                 Panels.Add(new("My requests", pendingModule, recent.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(5).Select(x => x.Row).ToArray(), Section: "my-space"));
             }
             if (await Access("my-payslip") is not null)
@@ -406,7 +511,7 @@ public sealed partial class RoleModel
                                      (r.Status == "Approved" || r.Status == "Paid" || r.Status == "Bank File Sent" || r.Status == "Bank File Generated")
                                  orderby r.PayDate descending, r.PayrollRunID descending
                                  select new { p.NetPay, r.PayPeriod }).FirstOrDefaultAsync(ct);
-                Metric("Latest payslip", pay is null ? "—" : Money(pay.NetPay), pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space");
+                Metric("Latest payslip", pay is null ? "—" : Money(pay.NetPay), pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space", priority: 42);
             }
             if (await Access("company-calendar") is not null)
             {
@@ -447,7 +552,11 @@ public sealed partial class RoleModel
                     .ToListAsync(ct);
                 var openCourses = myCourses.Where(x => !string.Equals(x.Status, "Completed", StringComparison.OrdinalIgnoreCase)).ToList();
                 var overdueCourses = openCourses.Count(x => x.DueDate.HasValue && x.DueDate.Value < dayStart);
-                Metric("Active courses", Number(openCourses.Count), overdueCourses > 0 ? $"{overdueCourses} overdue" : "Assigned to you", "my-training", "layers", overdueCourses > 0 ? "Overdue" : "", "my-space");
+                myActiveCourseCount = openCourses.Count;
+                myOverdueCourseCount = overdueCourses;
+                RecordAction("my-space", overdueCourses, overdueCourses > 0);
+                RecordOverdue(overdueCourses, "my-training");
+                Metric("Active courses", Number(openCourses.Count), overdueCourses > 0 ? $"{overdueCourses} overdue" : "Assigned to you", "my-training", "layers", overdueCourses > 0 ? "Overdue" : "", "my-space", priority: overdueCourses > 0 ? 28 : 43);
 
                 var expiringCerts = await (from cert in db.CourseCertificates.AsNoTracking()
                                            join course in db.Courses.AsNoTracking() on cert.CourseId equals course.Id
@@ -529,6 +638,10 @@ public sealed partial class RoleModel
                                               cycle.FinalizationDue
                                           })
                     .Take(5).ToListAsync(ct);
+
+                var hasActiveCompanyCycle = await CachedCompanyAsync("has-active-appraisal-cycle", () =>
+                    db.Set<AppraisalCycle>().AsNoTracking()
+                        .AnyAsync(c => c.CompanyId == companyId && c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2, ct));
 
                 var latestAppraisal = myAppraisals.FirstOrDefault();
                 decimal? myAvgKpi = null;
@@ -618,7 +731,7 @@ public sealed partial class RoleModel
                         : myScorecardAccess ? "my-scorecard"
                         : primaryAppraisalModule;
                     var meta = stageDue.HasValue ? $"{stageName} · Due {Date(stageDue.Value)}" : stageName;
-                    var status = overdueStage ? "Overdue" : myTurn ? "Pending" : a.WorkflowState == "ACKNOWLEDGED" ? "Approved" : "Info";
+                    var status = overdueStage ? "Overdue" : myTurn ? "Pending" : a.WorkflowState == "ACKNOWLEDGED" ? "Acknowledged" : "Info";
                     myKpiRows.Add(new(a.CycleName, meta, status, rowMod, "check", Section: "my-space"));
                 }
                 if (myKpiTotal > 0 && myScorecardAccess)
@@ -655,14 +768,23 @@ public sealed partial class RoleModel
                             ? $"{myOpenFeedback.Count} feedback reviews due"
                             : myOpenTasks.Count > 0
                                 ? $"{myOpenTasks.Count} open appraisal tasks"
-                                : latestAppraisal?.CycleName ?? "No active appraisal cycle";
+                                : latestAppraisal?.CycleName ?? (hasActiveCompanyCycle ? "No appraisal assigned to you" : "No active appraisal cycle");
                 var myKpiTone = hasOverdueKpiItem
                     ? "Overdue"
                     : needsPersonalAction
                         ? "Pending"
-                        : latestAppraisal?.WorkflowState == "ACKNOWLEDGED" ? "Approved" : "";
+                        : latestAppraisal?.WorkflowState == "ACKNOWLEDGED" ? "Acknowledged" : "";
 
-                Metric("My appraisal & KPI", myKpiValue, myKpiMeta, primaryAppraisalModule, "check", myKpiTone, "my-space");
+                var myPersonalActionCount = myOpenFeedback.Count + myOpenTasks.Count + (selfDueAppraisal is not null ? 1 : 0);
+                myPendingAppraisalActions = myPersonalActionCount;
+                myPrimaryAppraisalModule = primaryAppraisalModule;
+                RecordAction("my-space", myPersonalActionCount, hasOverdueKpiItem);
+                var myOverdueTotal = myOpenFeedback.Count(f => f.Status == "Overdue") + myOpenTasks.Count(t => t.Row.Status == "Overdue");
+                RecordOverdue(myOverdueTotal, primaryAppraisalModule);
+
+                Metric("My appraisal & KPI", myKpiValue, myKpiMeta, primaryAppraisalModule, "check", myKpiTone, "my-space",
+                    progressPercent: myAvgKpi.HasValue ? (int)Math.Clamp(myAvgKpi.Value, 0, 100) : null,
+                    priority: needsPersonalAction ? 29 : 44);
                 Panels.Add(new("My KPI & appraisal", primaryAppraisalModule, myKpiRows.Take(5).ToArray(), Section: "my-space"));
             }
         }
@@ -673,7 +795,7 @@ public sealed partial class RoleModel
             {
                 var coverage = await LeaveCoverage.ReadAsync(db, calendar, companyId, team, (date, leave) => new { date, leave.Id, leave.UserId, leave.EmployeeName, leave.FromDate, leave.ToDate }, ct);
                 var away = coverage.Where(x => x.date.Date == day).Select(x => x.UserId).Distinct().Count();
-                Metric("Team members on leave today", $"{away} of {await team.CountAsync(ct)}", "Direct reports", "team-leave", "users", "", "my-team");
+                Metric("Team members on leave today", $"{away} of {await team.CountAsync(ct)}", "Direct reports", "team-leave", "users", "", "my-team", priority: 30);
                 Panels.Add(new("Team availability", "team-leave", coverage.Where(x => x.date >= day).DistinctBy(x => x.Id)
                     .OrderBy(x => x.date).Take(5).Select(x => new WorkspaceItem(x.EmployeeName,
                         $"{x.FromDate:d MMM yyyy} – {x.ToDate:d MMM yyyy}", x.date == day ? "Away today" : "Approved", "team-leave", Section: "my-team")).ToArray(), Section: "my-team"));
@@ -683,7 +805,9 @@ public sealed partial class RoleModel
             {
                 var due = team.Where(e => e.EmploymentStatus!.ValueCode == "PROBATION" &&
                     e.ProbationEndDate >= today && e.ProbationEndDate <= today.AddDays(30));
-                Metric("Team probation reviews", Number(await due.CountAsync(ct)), "Due in the next 30 days", "team-employee-list", "calendar", "", "my-team");
+                var teamProbationCount = await due.CountAsync(ct);
+                RecordAction("my-team", teamProbationCount);
+                Metric("Team probation reviews", Number(teamProbationCount), "Due in the next 30 days", "team-employee-list", "calendar", "", "my-team", priority: teamProbationCount > 0 ? 35 : 54);
                 followups.AddRange((await due.OrderBy(e => e.ProbationEndDate).Take(5).ToListAsync(ct)).Select(e =>
                     (e.ProbationEndDate!.Value, new WorkspaceItem(e.FullName ?? "", $"Probation · {Date(e.ProbationEndDate.Value)}", "Pending", "team-employee-list", Section: "my-team"))));
             }
@@ -704,16 +828,19 @@ public sealed partial class RoleModel
                                              select new { Employee = emp.FullName, Course = course.Title, enr.DueDate, enr.ProgressPercentage })
                     .ToListAsync(ct);
                 var teamOverdue = teamEnrollments.Count(x => x.DueDate.HasValue && x.DueDate.Value < dayStart);
+                RecordAction("my-team", teamOverdue, teamOverdue > 0);
+                RecordOverdue(teamOverdue, "team-training");
                 Metric("Team overdue training", Number(teamOverdue),
                     teamEnrollments.Count > 0 ? $"{teamEnrollments.Count} incomplete enrollments" : "All team training on track",
-                    "team-training", "layers", teamOverdue > 0 ? "Overdue" : "", "my-team");
+                    "team-training", "layers", teamOverdue > 0 ? "Overdue" : "", "my-team", priority: teamOverdue > 0 ? 31 : 52);
                 MorePanels.Add(new("Team training", "team-training", teamEnrollments.Take(5).Select(x =>
                 {
                     var isOverdue = x.DueDate.HasValue && x.DueDate.Value < dayStart;
                     var meta = x.DueDate.HasValue
                         ? $"{x.Course} · Due {Date(DateOnly.FromDateTime(x.DueDate.Value.Date))}"
                         : $"{x.Course} · {x.ProgressPercentage:0}%";
-                    return new WorkspaceItem(x.Employee ?? "", meta, isOverdue ? "Overdue" : "Pending", "team-training", "layers", Section: "my-team");
+                    var status = isOverdue ? "Overdue" : x.ProgressPercentage > 0 ? "In progress" : "Pending";
+                    return new WorkspaceItem(x.Employee ?? "", meta, status, "team-training", "layers", Section: "my-team");
                 }).ToArray(), Section: "my-team"));
             }
 
@@ -759,11 +886,13 @@ public sealed partial class RoleModel
                     return dueDate.HasValue && dueDate.Value < today;
                 });
 
+                RecordAction("my-team", pendingMineList.Count, overdueMineCount > 0);
+                RecordOverdue(overdueMineCount, teamAppraisalModule);
                 Metric("Team appraisals pending", Number(pendingMineList.Count),
                     teamAppraisals.Count > 0 ? $"{teamDoneCount} of {teamAppraisals.Count} scorecards complete" : "No active team appraisals",
                     teamAppraisalModule, "check",
                     overdueMineCount > 0 ? "Overdue" : pendingMineList.Count > 0 ? "Pending" : "",
-                    "my-team");
+                    "my-team", priority: pendingMineList.Count > 0 ? 32 : 50);
 
                 var teamAppraisalRows = teamAppraisals
                     .OrderBy(a => a.SupervisorId == me.Id && a.WorkflowState is "MANAGER_REVIEW" or "GOALS_PENDING" ? 0 : 1)
@@ -783,7 +912,7 @@ public sealed partial class RoleModel
                         var isOverdue = isMgrTurn && dueDate.HasValue && dueDate.Value < today;
                         var stage = StageLabel(a.WorkflowState, a.ReleasedAt);
                         var meta = dueDate.HasValue ? $"{a.CycleName} · {stage} · {Date(dueDate.Value)}" : $"{a.CycleName} · {stage}";
-                        var status = isOverdue ? "Overdue" : isMgrTurn ? "Pending" : a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" ? "Approved" : "Info";
+                        var status = isOverdue ? "Overdue" : isMgrTurn ? "Pending" : a.WorkflowState == "ACKNOWLEDGED" ? "Acknowledged" : a.WorkflowState is "FINALIZED" or "RELEASED" ? "Approved" : "Info";
                         return new WorkspaceItem(a.Employee ?? "", meta, status, teamAppraisalModule, "check", Section: "my-team");
                     }).ToArray();
 
@@ -795,7 +924,7 @@ public sealed partial class RoleModel
                         new("Goal setting", teamGoalCount)
                     ]
                     : null;
-                MorePanels.Add(new("Team KPI & appraisals", teamAppraisalModule, teamAppraisalRows, teamBars, Section: "my-team"));
+                MorePanels.Add(new("Team KPI & appraisals", teamAppraisalModule, teamAppraisalRows, teamBars, Section: "my-team", ChartType: "donut"));
             }
         }
 
@@ -844,6 +973,11 @@ public sealed partial class RoleModel
                     x.Exit.LastWorkingDate >= start && x.Exit.LastWorkingDate <= today).Select(x => x.Exit.LastWorkingDate!.Value).ToListAsync(ct) : [];
                 var movement = Enumerable.Range(0, 6).Select(i => start.AddMonths(i)).Select(m => new WorkspaceBar(m.ToString("MMM yyyy"),
                     joins.Count(d => d >= m && d < m.AddMonths(1)), departures.Count(d => d >= m && d < m.AddMonths(1)))).ToArray();
+                var hcCounts = new decimal[movement.Length];
+                hcCounts[^1] = activeCount;
+                for (var i = movement.Length - 2; i >= 0; i--)
+                    hcCounts[i] = Math.Max(0, hcCounts[i + 1] - movement[i + 1].First + movement[i + 1].Second);
+                var headcountTrend = movement.Select((m, idx) => new WorkspaceBar(m.Label, hcCounts[idx])).ToArray();
                 return new
                 {
                     activeCount,
@@ -853,22 +987,39 @@ public sealed partial class RoleModel
                     followRows = followItems.OrderBy(x => x.Due).Take(5).Select(x => x.Row).ToArray(),
                     byDepartment,
                     movement,
+                    headcountTrend,
                     exitsThisMonth = departures.Count(d => d >= month)
                 };
             });
 
-            Metric("Active headcount", Number(hrStats.activeCount), "Current company", "employee-list", "users", "", "hr");
-            Metric("New joiners this month", Number(hrStats.joinerCount), month.ToString("MMMM yyyy"), "employee-list", "user-plus", "", "hr");
-            Metric("Company probation reviews due", Number(hrStats.probationCount), hrStats.hasOverdueProbation ? "Includes overdue reviews" : "Due within 30 days", "employee-list", "clock", hrStats.hasOverdueProbation ? "Overdue" : "", "hr");
+            var netHcDelta = exitsAccess ? hrStats.joinerCount - hrStats.exitsThisMonth : hrStats.joinerCount;
+            var hcTrendText = netHcDelta > 0 ? $"+{netHcDelta} this month" : netHcDelta < 0 ? $"{netHcDelta} this month" : "No change this month";
+            var hcTrendTone = netHcDelta > 0 ? "up" : netHcDelta < 0 ? "down" : "flat";
+            hrFollowupCount = hrStats.followRows.Length;
+            hrFollowupOverdue = hrStats.hasOverdueProbation;
+            RecordAction("hr", hrStats.probationCount, hrStats.hasOverdueProbation);
+            if (hrStats.hasOverdueProbation) RecordOverdue(1, "employee-list");
+
+            Metric("Active headcount", Number(hrStats.activeCount), "Current company", "employee-list", "users", "", "hr",
+                trend: hcTrendText, trendTone: hcTrendTone, sparkline: hrStats.headcountTrend.Select(b => b.First).ToArray(), priority: 12);
+            Metric("New joiners this month", Number(hrStats.joinerCount), month.ToString("MMMM yyyy"), "employee-list", "user-plus", "", "hr", priority: 65);
+            Metric("Company probation reviews due", Number(hrStats.probationCount), hrStats.hasOverdueProbation ? "Includes overdue reviews" : "Due within 30 days", "employee-list", "clock", hrStats.hasOverdueProbation ? "Overdue" : "", "hr", priority: hrStats.hasOverdueProbation ? 24 : 62);
             AttentionPanels.Add(new("HR follow-ups", "employee-list", hrStats.followRows, Section: "hr"));
             MorePanels.Add(new("Workforce movement", "employee-list", [], hrStats.byDepartment, exitsAccess, hrStats.movement,
-                exitsAccess ? RetiredModuleSlugs.EmployeeExitSlug : "employee-list", Section: "hr"));
-            if (exitsAccess) Metric("Exits this month", Number(hrStats.exitsThisMonth), month.ToString("MMMM yyyy"), RetiredModuleSlugs.EmployeeExitSlug, "user-minus", "", "hr");
+                exitsAccess ? RetiredModuleSlugs.EmployeeExitSlug : "employee-list", Section: "hr", ChartType: "departments",
+                TrendSeries: hrStats.headcountTrend, TrendTitle: "Headcount trend"));
+            if (exitsAccess) Metric("Exits this month", Number(hrStats.exitsThisMonth), month.ToString("MMMM yyyy"), RetiredModuleSlugs.EmployeeExitSlug, "user-minus", "", "hr", priority: 66);
         }
 
         {
             var queues = await ApprovalRows(companyQueue: true);
-            if (queues.Count > 0) AttentionPanels.Add(new("Company approval queues", queues[0].Module, queues, Section: "hr"));
+            if (queues.Count > 0)
+            {
+                companyQueuePendingTotal = queues.Sum(q => int.TryParse(q.Meta.Split(' ')[0], out var n) ? n : 0);
+                companyQueueModule = queues.FirstOrDefault(q => q.Status == "Pending")?.Module ?? queues[0].Module;
+                RecordAction("hr", companyQueuePendingTotal);
+                AttentionPanels.Add(new("Company approval queues", queues[0].Module, queues, Section: "hr"));
+            }
             if (Company(await Access("fiscal-year-setup")))
             {
                 var period = await years.GetPeriodAsync(companyId, day, ct);
@@ -901,10 +1052,23 @@ public sealed partial class RoleModel
             var payroll = await CachedCompanyAsync("payroll-trend", () =>
                 db.PayrollRuns.AsNoTracking().Where(r => r.CompanyId == companyId && r.Status == "Paid")
                     .OrderByDescending(r => r.PayPeriod).ThenByDescending(r => r.PayDate).Take(5).ToListAsync(ct));
+            var payrollSeries = payroll
+                .Select(r => new WorkspaceBar(DateTime.TryParseExact(r.PayPeriod, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period) ? period.ToString("MMM yyyy") : r.PayPeriod, r.TotalNetPayout))
+                .Reverse().ToArray();
+            string? payTrendText = null;
+            string? payTrendTone = null;
+            if (payroll.Count > 1 && payroll[1].TotalNetPayout > 0)
+            {
+                var delta = (payroll[0].TotalNetPayout - payroll[1].TotalNetPayout) / payroll[1].TotalNetPayout;
+                payTrendText = $"{(delta > 0 ? "+" : "")}{delta:P1} vs previous month";
+                payTrendTone = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
+            }
             Metric("Latest finalized payroll total", payroll.Count == 0 ? "—" : Money(payroll[0].TotalNetPayout),
-                payroll.Count == 0 ? "No paid payroll runs" : $"{payroll[0].PayPeriod} · Net payout", "payroll-records", "download", "", "payroll");
-            MorePanels.Add(new("Payroll trend", "payroll-records", [], payroll
-                .Select(r => new WorkspaceBar(DateTime.TryParseExact(r.PayPeriod, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period) ? period.ToString("MMM yyyy") : r.PayPeriod, r.TotalNetPayout)).Reverse().ToArray(), Section: "payroll"));
+                payroll.Count == 0 ? "No paid payroll runs" : $"{payroll[0].PayPeriod} · Net payout", "payroll-records", "download", "", "payroll",
+                trend: payTrendText, trendTone: payTrendTone,
+                sparkline: payrollSeries.Length >= 2 ? payrollSeries.Select(b => b.First).ToArray() : null,
+                priority: 22);
+            MorePanels.Add(new("Payroll trend", "payroll-records", [], payrollSeries, Section: "payroll", ChartType: "payroll"));
         }
 
         if (await Access("compensation-reviews") is { CanViewSensitive: true } compGrant && Company(compGrant) &&
@@ -925,9 +1089,10 @@ public sealed partial class RoleModel
                     items = rows.Take(5).ToList()
                 };
             });
+            RecordAction("payroll", compStats.submittedCount);
             Metric("Compensation reviews", Number(compStats.submittedCount),
                 compStats.approvedCount > 0 ? $"{compStats.approvedCount} approved awaiting apply" : compStats.submittedCount > 0 ? "Pending approval" : "No pending reviews",
-                "compensation-reviews", "briefcase", compStats.submittedCount > 0 ? "Pending" : "", "payroll");
+                "compensation-reviews", "briefcase", compStats.submittedCount > 0 ? "Pending" : "", "payroll", priority: compStats.submittedCount > 0 ? 26 : 60);
             var compRows = compStats.items.Select(r => new WorkspaceItem(
                 r.Employee ?? "",
                 $"{r.PayPeriod} · Effective {Date(r.EffectiveDate)}",
@@ -964,11 +1129,11 @@ public sealed partial class RoleModel
                 }
                 return (open, stages);
             });
-            Metric("Open vacancies", Number(recruitmentData.open), "Active openings", RecruitmentModuleSlugs.Vacancies, "briefcase", "", "hr");
+            Metric("Open vacancies", Number(recruitmentData.open), "Active openings", RecruitmentModuleSlugs.Vacancies, "briefcase", "", "hr", priority: 20);
             MorePanels.Add(new("Recruitment pipeline",
                 recruitmentData.stages is null ? RecruitmentModuleSlugs.Vacancies : RecruitmentModuleSlugs.Candidates,
                 [new("Open vacancies", Number(recruitmentData.open), "Info", RecruitmentModuleSlugs.Vacancies, "briefcase", Section: "hr")],
-                recruitmentData.stages, Section: "hr"));
+                recruitmentData.stages, Section: "hr", ChartType: "funnel"));
         }
 
         var coursesAdmin = Company(await Access("courses-training"));
@@ -999,9 +1164,12 @@ public sealed partial class RoleModel
                 return new { total, completed, overdue, inProgress, notStarted, pendingApprovals, publishedCourses };
             });
             var rate = lmsStats.total == 0 ? 0 : (int)Math.Round(lmsStats.completed * 100m / lmsStats.total);
+            RecordAction("hr", lmsStats.overdue, lmsStats.overdue > 0);
+            RecordOverdue(lmsStats.overdue, lmsModule);
             Metric("Training completion", $"{rate}%",
                 lmsStats.overdue > 0 ? $"{lmsStats.overdue} overdue across company" : $"{lmsStats.completed} of {lmsStats.total} completed",
-                lmsModule, "layers", lmsStats.overdue > 0 ? "Overdue" : "", "hr");
+                lmsModule, "layers", lmsStats.overdue > 0 ? "Overdue" : "", "hr",
+                progressPercent: lmsStats.total > 0 ? rate : null, priority: 15);
             var lmsRows = new List<WorkspaceItem>
             {
                 new("Published courses", Number(lmsStats.publishedCourses), "Info", lmsModule, "layers", Section: "hr"),
@@ -1016,7 +1184,7 @@ public sealed partial class RoleModel
                 new("Not started", lmsStats.notStarted),
                 new("Overdue", lmsStats.overdue)
             ];
-            MorePanels.Add(new("Learning & compliance", lmsModule, lmsRows, lmsBars, Section: "hr"));
+            MorePanels.Add(new("Learning & compliance", lmsModule, lmsRows, lmsBars, Section: "hr", ChartType: "donut"));
         }
 
         var assetDashAccess = Company(await Access("asset-dashboard"));
@@ -1058,16 +1226,19 @@ public sealed partial class RoleModel
 
             if (assetClearanceAccess)
             {
+                openClearanceTotal = assetStats.openClearanceCount;
+                RecordAction("hr", assetStats.openClearanceCount);
                 Metric("Open asset clearances", Number(assetStats.openClearanceCount),
                     assetStats.openClearanceCount > 0 ? "Pending exit sign-off" : "No open clearances",
-                    AssetExitClearanceService.Slug, "shield-check", assetStats.openClearanceCount > 0 ? "Pending" : "", "hr");
+                    AssetExitClearanceService.Slug, "shield-check", assetStats.openClearanceCount > 0 ? "Pending" : "", "hr",
+                    priority: assetStats.openClearanceCount > 0 ? 27 : 68);
             }
             else
             {
                 var totalAssets = assetStats.statusCounts.Sum(x => x.Count);
                 var assignedAssets = assetStats.statusCounts.Where(x => x.Status == "ASSIGNED").Sum(x => x.Count);
                 var availableAssets = assetStats.statusCounts.Where(x => x.Status == "AVAILABLE").Sum(x => x.Count);
-                Metric("Company assets", Number(totalAssets), $"{assignedAssets} assigned · {availableAssets} available", assetModule, "layers", "", "hr");
+                Metric("Company assets", Number(totalAssets), $"{assignedAssets} assigned · {availableAssets} available", assetModule, "layers", "", "hr", priority: 68);
             }
 
             var clearancePanelRows = assetStats.openExitRows
@@ -1089,7 +1260,7 @@ public sealed partial class RoleModel
                     new("Damaged / Lost", assetStats.statusCounts.Where(x => x.Status is "DAMAGED" or "LOST").Sum(x => x.Count))
                 }
                 : null;
-            MorePanels.Add(new("Asset custody & exits", assetClearanceAccess ? AssetExitClearanceService.Slug : assetModule, clearancePanelRows, assetBars, Section: "hr"));
+            MorePanels.Add(new("Asset custody & exits", assetClearanceAccess ? AssetExitClearanceService.Slug : assetModule, clearancePanelRows, assetBars, Section: "hr", ChartType: "donut"));
         }
 
         var cyclesAdmin = Company(await Access("appraisal-cycles"));
@@ -1133,7 +1304,9 @@ public sealed partial class RoleModel
             Metric("Appraisal cycle completion",
                 cycleStats.HasCycle ? $"{rate}%" : "—",
                 cycleStats.HasCycle ? $"{cycleStats.CycleName} · {cycleStats.Completed} of {cycleStats.Total} completed" : "No active appraisal cycle",
-                cycleModule, "check", cycleStats.Hr > 0 ? "Pending" : "", "hr");
+                cycleModule, "check", cycleStats.Hr > 0 ? "Pending" : "", "hr",
+                progressPercent: cycleStats.HasCycle && cycleStats.Total > 0 ? rate : null,
+                priority: cycleStats.HasCycle ? 18 : 70);
 
             var cycleRows = new List<WorkspaceItem>();
             if (cycleStats.HasCycle)
@@ -1153,7 +1326,7 @@ public sealed partial class RoleModel
                     new("Completed", cycleStats.Completed)
                 ]
                 : null;
-            MorePanels.Add(new("Appraisal cycle progress", cycleModule, cycleRows, cycleBars, Section: "hr"));
+            MorePanels.Add(new("Appraisal cycle progress", cycleModule, cycleRows, cycleBars, Section: "hr", ChartType: "donut"));
         }
 
         var corpKpiAdmin = Company(await Access("corporate-kpi"));
@@ -1212,10 +1385,14 @@ public sealed partial class RoleModel
                 };
             });
 
+            RecordAction("hr", kpiStats.OverdueCount, kpiStats.OverdueCount > 0);
+            RecordOverdue(kpiStats.OverdueCount, kpiModule);
             Metric("Corporate & site KPIs",
                 kpiStats.MeasuredCount > 0 ? $"{kpiStats.AvgAttainment:0}%" : kpiStats.Total > 0 ? Number(kpiStats.Total) : "—",
                 kpiStats.Total > 0 ? $"{kpiStats.CorpCount} corporate · {kpiStats.SiteCount} site KPIs" : "No published KPIs",
-                kpiModule, "layers", kpiStats.OverdueCount > 0 ? "Overdue" : "", "hr");
+                kpiModule, "layers", kpiStats.OverdueCount > 0 ? "Overdue" : "", "hr",
+                progressPercent: kpiStats.MeasuredCount > 0 ? (int)Math.Clamp(kpiStats.AvgAttainment, 0, 100) : null,
+                priority: kpiStats.Total > 0 ? 23 : 75);
 
             var kpiRows = kpiStats.TopItems.Select(k => new WorkspaceItem(
                 k.Title,
@@ -1233,7 +1410,7 @@ public sealed partial class RoleModel
                     new("Not measured", kpiStats.Unmeasured)
                 ]
                 : null;
-            MorePanels.Add(new("Corporate & site KPI attainment", kpiModule, kpiRows, kpiBars, Section: "hr"));
+            MorePanels.Add(new("Corporate & site KPI attainment", kpiModule, kpiRows, kpiBars, Section: "hr", ChartType: "donut"));
         }
 
         if (await Access("appraisal-360") is { CanViewSensitive: true } fbHrGrant && Company(fbHrGrant) &&
@@ -1264,9 +1441,12 @@ public sealed partial class RoleModel
             var totalAssignments = feedbackStats.Sum(r => r.Total);
             var totalSubmitted = feedbackStats.Sum(r => r.Submitted);
             var overdueRounds = feedbackStats.Count(r => r.DueDate < today);
+            RecordAction("hr", overdueRounds, overdueRounds > 0);
+            RecordOverdue(overdueRounds, "appraisal-360");
             Metric("Open 360° rounds", Number(feedbackStats.Count),
                 feedbackStats.Count > 0 ? $"{totalSubmitted} of {totalAssignments} responses submitted" : "No open feedback rounds",
-                "appraisal-360", "users", overdueRounds > 0 ? "Overdue" : feedbackStats.Count > 0 ? "Pending" : "", "hr");
+                "appraisal-360", "users", overdueRounds > 0 ? "Overdue" : feedbackStats.Count > 0 ? "Pending" : "", "hr",
+                priority: feedbackStats.Count > 0 ? 25 : 55);
             var roundRows = feedbackStats.Take(5).Select(r => new WorkspaceItem(
                 r.Name,
                 $"{r.Kind} · {r.Submitted}/{r.Total} submitted · Due {Date(r.DueDate)}",
@@ -1277,6 +1457,260 @@ public sealed partial class RoleModel
             MorePanels.Add(new("360° & peer feedback rounds", "appraisal-360", roundRows, Section: "hr"));
         }
 
+        if (await Access("company-calendar") is not null)
+        {
+            long? myBranchId = me?.BranchId;
+            WorkingCalendarService.WorkPattern? pattern = me is not null
+                ? await calendar.ResolveEmployeeShiftPatternAsync(companyId, me.Id, me.DepartmentId, ct)
+                : null;
+
+            string sourceLabel;
+            IReadOnlyList<WorkspaceCalendarDayPattern> weekPattern;
+            bool observePublicHolidays;
+            if (pattern is not null)
+            {
+                sourceLabel = pattern.Source;
+                observePublicHolidays = pattern.ObservePublicHolidays;
+                weekPattern = Enum.GetValues<DayOfWeek>()
+                    .Select(d => new WorkspaceCalendarDayPattern(
+                        (int)d,
+                        pattern.IsWorkingWeekday(d),
+                        pattern.WorkingHours.TryGetValue(d, out var hrs) ? hrs : 0m,
+                        pattern.WorkingTimes.TryGetValue(d, out var t) ? t : null))
+                    .ToArray();
+            }
+            else
+            {
+                var schedule = await calendar.GetBranchScheduleAsync(companyId, myBranchId, ct);
+                var rawShifts = await db.CompanyShifts.AsNoTracking()
+                    .Where(s => s.CompanyId == companyId && (s.BranchId == null || (myBranchId.HasValue && s.BranchId == myBranchId.Value)))
+                    .OrderBy(s => s.DayOfWeek).ThenBy(s => s.SortOrder).ThenBy(s => s.Id)
+                    .ToListAsync(ct);
+                var hasBranchOverride = myBranchId.HasValue && (
+                    schedule.Values.Any(w => w.BranchId == myBranchId.Value) ||
+                    rawShifts.Any(s => s.BranchId == myBranchId.Value));
+                sourceLabel = hasBranchOverride ? "Branch working calendar" : "Company working calendar";
+                observePublicHolidays = true;
+                weekPattern = Enum.GetValues<DayOfWeek>()
+                    .Select(d =>
+                    {
+                        var rule = schedule.TryGetValue(d, out var wd) ? wd : null;
+                        var isWork = rule?.IsWorkingDay ?? (d != DayOfWeek.Saturday && d != DayOfWeek.Sunday);
+                        var hours = rule?.WorkingHours ?? (isWork ? 8m : 0m);
+                        string? shiftTime = null;
+                        if (isWork)
+                        {
+                            var dayShifts = myBranchId.HasValue && rawShifts.Any(s => s.DayOfWeek == d && s.BranchId == myBranchId.Value)
+                                ? rawShifts.Where(s => s.DayOfWeek == d && s.BranchId == myBranchId.Value).ToList()
+                                : rawShifts.Where(s => s.DayOfWeek == d && s.BranchId == null).ToList();
+                            if (dayShifts.Count > 0)
+                            {
+                                shiftTime = string.Join(", ", dayShifts.OrderBy(s => s.StartTime)
+                                    .Select(s => $"{s.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture)}–{s.EndTime.ToString("HH:mm", CultureInfo.InvariantCulture)}"));
+                            }
+                            else if (hours > 0)
+                            {
+                                var startT = new TimeOnly(9, 0);
+                                var endT = startT.AddMinutes((double)(Math.Min(hours, 23.5m) * 60m));
+                                shiftTime = $"{startT.ToString("HH:mm", CultureInfo.InvariantCulture)}–{endT.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+                            }
+                        }
+                        return new WorkspaceCalendarDayPattern((int)d, isWork, hours, shiftTime);
+                    })
+                    .ToArray();
+            }
+
+            var branchName = myBranchId.HasValue
+                ? await db.BranchSites.AsNoTracking()
+                    .Where(b => b.Id == myBranchId.Value && b.CompanyId == companyId)
+                    .Select(b => b.SiteName)
+                    .FirstOrDefaultAsync(ct)
+                : null;
+
+            var companyState = await CachedCompanyAsync("company-state", async () =>
+                (await db.Companies.AsNoTracking()
+                    .Where(c => c.Id == companyId)
+                    .Select(c => c.State)
+                    .FirstOrDefaultAsync(ct))?.Trim() ?? "");
+
+            var holidayRows = await db.PublicHolidays.AsNoTracking()
+                .Include(h => h.Branch)
+                .Where(h => h.CompanyId == companyId && (h.BranchId == null || (myBranchId.HasValue && h.BranchId == myBranchId.Value)))
+                .OrderBy(h => h.Date)
+                .ToListAsync(ct);
+
+            var calHolidays = holidayRows
+                .Where(h =>
+                    string.Equals(h.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(companyState) &&
+                     string.Equals(h.ApplicableState, companyState, StringComparison.OrdinalIgnoreCase)))
+                .Select(h => new WorkspaceCalendarHoliday(
+                    h.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    h.Name.Length > 0 ? char.ToUpper(h.Name[0]) + h.Name[1..] : h.Name,
+                    h.IsRecurringYearly,
+                    h.Branch?.SiteName))
+                .ToArray();
+
+            WorkspaceCalendarLeave[] calLeaves = [];
+            if (me is not null && await Access("my-leave") is not null)
+            {
+                var leaveWindowStart = day.AddMonths(-2);
+                var leaveWindowEnd = day.AddMonths(13);
+                var approvedLeaves = await db.LeaveApplications.AsNoTracking()
+                    .Where(x => x.UserId == UserId.ToString() &&
+                        (x.CompanyId == companyId || x.CompanyId == null) &&
+                        x.Status == "Approved" &&
+                        x.ToDate >= leaveWindowStart && x.FromDate <= leaveWindowEnd)
+                    .OrderBy(x => x.FromDate)
+                    .Select(x => new { x.FromDate, x.ToDate, x.LeaveType })
+                    .ToListAsync(ct);
+                calLeaves = approvedLeaves
+                    .Select(x => new WorkspaceCalendarLeave(
+                        x.FromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        x.ToDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        x.LeaveType))
+                    .ToArray();
+            }
+
+            var calendarData = new WorkspaceCalendarData(
+                today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                sourceLabel,
+                branchName,
+                observePublicHolidays,
+                weekPattern,
+                calHolidays,
+                calLeaves);
+
+            CalendarPanel = new WorkspacePanel(
+                "Company calendar",
+                "company-calendar",
+                [],
+                Section: me is not null ? "my-space" : "hr",
+                ChartType: "calendar",
+                DefaultOverview: true,
+                Calendar: calendarData);
+        }
+
+        // Build unified Needs Attention strip for Overview (only from permitted items)
+        if (personalQueueModule is not null)
+        {
+            AttentionStats.Add(new(
+                "Approvals waiting for me",
+                personalQueueCount,
+                personalQueueCount > 0 ? "Action required" : "All caught up",
+                personalQueueModule,
+                "clock",
+                personalQueueHasOverdue ? "overdue" : personalQueueCount > 0 ? "pending" : "ok",
+                "my-team"));
+        }
+        if (companyQueueModule is not null)
+        {
+            AttentionStats.Add(new(
+                "Company approval queues",
+                companyQueuePendingTotal,
+                companyQueuePendingTotal > 0 ? "Pending across modules" : "All caught up",
+                companyQueueModule,
+                "briefcase",
+                companyQueuePendingTotal > 0 ? "pending" : "ok",
+                "hr"));
+        }
+        if (totalOverdueItems > 0 && primaryOverdueModule is not null)
+        {
+            AttentionStats.Add(new(
+                "Overdue items",
+                totalOverdueItems,
+                "Requires immediate attention",
+                primaryOverdueModule,
+                "warning",
+                "overdue",
+                "overview"));
+        }
+        if (directory && AttentionStats.Count < 4)
+        {
+            AttentionStats.Add(new(
+                "HR follow-ups",
+                hrFollowupCount,
+                hrFollowupOverdue ? "Includes overdue reviews" : hrFollowupCount > 0 ? "Upcoming people milestones" : "All caught up",
+                "employee-list",
+                "users",
+                hrFollowupOverdue ? "overdue" : hrFollowupCount > 0 ? "pending" : "ok",
+                "hr"));
+        }
+        if (openClearanceTotal >= 0 && AttentionStats.Count < 4)
+        {
+            AttentionStats.Add(new(
+                "Open asset clearances",
+                openClearanceTotal,
+                openClearanceTotal > 0 ? "Pending exit sign-off" : "All caught up",
+                AssetExitClearanceService.Slug,
+                "shield-check",
+                openClearanceTotal > 0 ? "pending" : "ok",
+                "hr"));
+        }
+        if (AttentionStats.Count == 0)
+        {
+            if (myPendingRequestCount >= 0 && myPendingRequestModule is not null)
+                AttentionStats.Add(new("My pending requests", myPendingRequestCount, myPendingRequestCount > 0 ? "Waiting for approval" : "All caught up", myPendingRequestModule, "clock", myPendingRequestCount > 0 ? "pending" : "ok", "my-space"));
+            if (myActiveCourseCount >= 0)
+                AttentionStats.Add(new("Active courses", myActiveCourseCount, myOverdueCourseCount > 0 ? $"{myOverdueCourseCount} overdue" : myActiveCourseCount > 0 ? "Assigned to you" : "All caught up", "my-training", "layers", myOverdueCourseCount > 0 ? "overdue" : myActiveCourseCount > 0 ? "pending" : "ok", "my-space"));
+            if (myPrimaryAppraisalModule is not null)
+                AttentionStats.Add(new("My KPI & appraisal", myPendingAppraisalActions, myPendingAppraisalActions > 0 ? "Action required" : "All caught up", myPrimaryAppraisalModule, "check", myPendingAppraisalActions > 0 ? "pending" : "ok", "my-space"));
+        }
+
+        // Auto-select up to 6 headline KPI cards for Overview by permission-aware priority (users can swap any card via Customize)
+        var nonEmptyMetricIndexes = Metrics
+            .Select((m, idx) => (m, idx))
+            .Where(x => x.m.Value != "—")
+            .OrderBy(x => x.m.OverviewPriority)
+            .ThenBy(x => x.idx)
+            .Select(x => x.idx)
+            .ToList();
+        var overviewMetricIndexes = (nonEmptyMetricIndexes.Count >= 4
+            ? nonEmptyMetricIndexes
+            : Metrics.Select((m, idx) => (m, idx)).OrderBy(x => x.m.OverviewPriority).ThenBy(x => x.idx).Select(x => x.idx).ToList())
+            .Take(6)
+            .ToHashSet();
+        for (var i = 0; i < Metrics.Count; i++)
+        {
+            if (overviewMetricIndexes.Contains(i))
+                Metrics[i] = Metrics[i] with { DefaultOverview = true };
+        }
+
+        // Auto-select up to 4 spotlight panels for Overview (favoring visual charts, forming a balanced 2x2 grid)
+        int PanelOverviewRank(WorkspacePanel p)
+        {
+            var isEmpty = p.Rows.Count == 0 && p.Bars is not { Count: > 0 } && p.Movement is not { Count: > 0 } && p.TrendSeries is not { Count: > 0 } && p.Calendar is null;
+            if (isEmpty) return 999;
+            return p.Title switch
+            {
+                "Workforce movement" => 10,
+                "Learning & compliance" => 14,
+                "Appraisal cycle progress" => 16,
+                "Payroll trend" => 18,
+                "Recruitment pipeline" => 22,
+                "Team KPI & appraisals" => 26,
+                "Asset custody & exits" => 30,
+                "Corporate & site KPI attainment" => 32,
+                "360° & peer feedback rounds" => 35,
+                "My requests" => 40,
+                "My training" => 42,
+                "My KPI & appraisal" => 44,
+                "Coming up" => 46,
+                "Team availability" => 48,
+                "Team training" => 50,
+                "Compensation review queue" => 52,
+                _ => 80
+            };
+        }
+        var combinedPanels = Panels.Select((p, i) => (List: Panels, Index: i, Panel: p))
+            .Concat(MorePanels.Select((p, i) => (List: MorePanels, Index: i, Panel: p)))
+            .Where(x => PanelOverviewRank(x.Panel) < 999)
+            .OrderBy(x => PanelOverviewRank(x.Panel))
+            .Take(4)
+            .ToList();
+        foreach (var pick in combinedPanels)
+            pick.List[pick.Index] = pick.Panel with { DefaultOverview = true };
+
         var sectionDefs = new (string Key, string Label)[]
         {
             ("my-space", "My Space"),
@@ -1284,19 +1718,20 @@ public sealed partial class RoleModel
             ("hr", "HR & Operations"),
             ("payroll", "Payroll & Finance")
         };
-        int CountSection(string key) =>
-            Actions.Count(a => a.Section == key)
+        int CountSectionWidgets(string key) =>
+            (CalendarPanel?.Section == key ? 1 : 0)
+            + Actions.Count(a => a.Section == key)
             + Metrics.Count(m => m.Section == key)
             + AttentionPanels.Count(p => p.Section == key)
             + Panels.Count(p => p.Section == key)
             + MorePanels.Count(p => p.Section == key);
         var activeSections = sectionDefs
-            .Select(s => new WorkspaceTab(s.Key, s.Label, CountSection(s.Key)))
-            .Where(s => s.Count > 0)
+            .Where(s => CountSectionWidgets(s.Key) > 0)
+            .Select(s => new WorkspaceTab(s.Key, s.Label, sectionActions.GetValueOrDefault(s.Key), sectionOverdue.GetValueOrDefault(s.Key)))
             .ToList();
         if (activeSections.Count > 1)
         {
-            Tabs.Add(new("overview", "Overview", activeSections.Sum(s => s.Count)));
+            Tabs.Add(new("overview", "Overview", activeSections.Sum(s => s.ActionCount), activeSections.Any(s => s.HasOverdue)));
             Tabs.AddRange(activeSections);
         }
     }

@@ -3,8 +3,6 @@
 @{
     var workspace = Model.Workspace;
     var detail = Model.Detail;
-    var role = workspace.Definition.Slug;
-    var related = Model.DeepLink ? workspace.Related : workspace.LinkableCirculars.FirstOrDefault(item => item.Id == detail.CircularId);
     var popupId = $"announcement-detail-{detail.Id}";
     var closeLink = Model.DeepLink
         ? CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: workspace.Routes(), pathBase: workspace.Request.PathBase)
@@ -17,8 +15,4 @@
     <p class="comms-muted">@workspace.ShownDate(detail).ToString("dd MMM yyyy")</p>
     <div class="comms-message">@detail.Message</div>
     @await Html.PartialAsync("_CommunicationAcknowledge", (workspace, detail))
-    @if (related is { } circular)
-    {
-        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-workspace="employee">View circular</a>
-    }
 </dialog>

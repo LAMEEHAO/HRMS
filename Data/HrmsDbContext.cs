@@ -163,6 +163,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<EaStatement> EaStatements => Set<EaStatement>();
     public DbSet<EaStatementAudit> EaStatementAudits => Set<EaStatementAudit>();
     public DbSet<EaEmployerSettings> EaEmployerSettings => Set<EaEmployerSettings>();
+    public DbSet<DashboardCarouselSlide> DashboardCarouselSlides => Set<DashboardCarouselSlide>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

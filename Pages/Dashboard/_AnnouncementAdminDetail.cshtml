@@ -59,20 +59,15 @@
                     if (company == null) { continue; }
                     if (target.Departments.Count == 0)
                     {
-                        <span class="score-pill" data-tone="neutral">@company.Name · @company.Employees employees</span>
+                        <span class="score-pill" data-tone="neutral">@company.Name · @HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(company.Employees)</span>
                     }
                     else
                     {
                         @foreach (var department in Model.Departments.Where(d => target.Departments.Any(t => t.DepartmentId == d.Id)))
-                        { <span class="score-pill" data-tone="neutral">@company.Name · @department.Name · @department.Employees employees</span> }
+                        { <span class="score-pill" data-tone="neutral">@department.Name · @HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(department.Employees)</span> }
                     }
                 }
             </div>
-            @if (Model.Related is { } circular)
-            {
-                <a class="announcement-related" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Definition.Slug"
-                   asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-workspace="employee">View circular · @circular.Title</a>
-            }
         </div>
         <aside class="announcement-schedule" aria-label="Schedule and audience">
             <div class="announcement-timeline-track" style="--elapsed:@(elapsed)%" aria-hidden="true"><span></span></div>
@@ -86,24 +81,25 @@
                 <span class="score-pill" data-tone="@(expiry!.Value.TotalHours < 24 ? "soon" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", "missing") @countdown</span>
             }
             <form id="announcement-commands" class="announcement-controls announcement-hero-actions" method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
-                @if (item.Phase == "Draft")
+                <button type="button" class="dashboard-button announcement-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">@(item.Phase == "Draft" ? "Edit draft" : "Edit")</button>
+                @if (Model.CanAddToCarousel && status is "Active" or "Scheduled")
                 {
-                    <button type="button" class="dashboard-button announcement-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">Edit draft</button>
+                    <a class="dashboard-button company-cancel-button"
+                       asp-page="/Dashboard/CarouselSetup"
+                       asp-route-roleDashboard="@Model.Definition.Slug"
+                       asp-route-fromAnnouncement="@item.Id">@L["Feature on carousel"]</a>
                 }
                 <button class="dashboard-button company-cancel-button" name="command" value="duplicate" aria-disabled="@(!Model.Access.Permission.CanCreate ? "true" : null)">Duplicate</button>
-                @if (item.Phase != "Archived")
-                {
-                    <details class="announcement-overflow">
-                        <summary class="score-icon-button" aria-label="More announcement actions">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</summary>
-                        <div>
-                            @if (status == "Active")
-                            {
-                                <button name="command" value="expire" class="announcement-danger" data-confirm="Expire this announcement now?" aria-disabled="@(!Model.Access.Permission.CanApprove ? "true" : null)">Expire now</button>
-                            }
-                            <button name="command" value="archive" data-confirm="Archive this announcement?" aria-disabled="@(!Model.Access.Permission.CanDelete ? "true" : null)">Archive</button>
-                        </div>
-                    </details>
-                }
+                <details class="announcement-overflow">
+                    <summary class="score-icon-button" aria-label="More announcement actions">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</summary>
+                    <div>
+                        @if (status == "Active")
+                        {
+                            <button name="command" value="expire" data-confirm="Expire this announcement now?" aria-disabled="@(!Model.Access.Permission.CanApprove ? "true" : null)">Expire now</button>
+                        }
+                        <button name="command" value="delete" class="announcement-danger" data-confirm="Permanently delete this announcement?" aria-disabled="@(!Model.Access.Permission.CanDelete ? "true" : null)">Delete</button>
+                    </div>
+                </details>
             </form>
         </aside>
     </section>
@@ -159,9 +155,16 @@
                                     }
                                     else { <span>@companyName</span> }
                                 </div>
+                                @if (item.Category is "Urgent" or "Important")
+                                {
+                                    <span class="score-pill" data-tone="@Model.Tone(item.Category)">@item.Category</span>
+                                }
                                 <h3>@item.Title</h3>
                                 <p class="comms-message">@item.Message</p>
-                                <span class="dashboard-button announcement-primary announcement-mail-cta">View announcement</span>
+                                @if (Model.HasPublicAnnouncementLink)
+                                {
+                                    <span class="dashboard-button announcement-primary announcement-mail-cta">View announcement</span>
+                                }
                                 <p class="comms-muted announcement-email-note">Company announcement from @companyName via HRMS.</p>
                             </div>
                         </article>

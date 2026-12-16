@@ -148,7 +148,8 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         var data = new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = token, ["Input.Title"] = "Planned maintenance", ["Input.Message"] = "Service window",
-            ["Input.Category"] = "Important", ["Input.DepartmentIds"] = departmentId.ToString(), ["Input.ConfirmedCount"] = "1", ["intent"] = "publish"
+            ["Input.Category"] = "Important", ["Input.DepartmentIds"] = departmentId.ToString(), ["Input.ConfirmedCount"] = "1",
+            ["Input.SendEmail"] = "true", ["intent"] = "publish"
         };
         using (var unmatched = await client.PostAsync(announcements, new FormUrlEncodedContent(data)))
             Assert.Equal(HttpStatusCode.BadRequest, unmatched.StatusCode);
@@ -218,8 +219,25 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
 
             var delivered = Assert.Single(mail.Messages, message => message.Subject == "Planned maintenance");
             Assert.Equal("comms@gmail.com", delivered.To);
+            Assert.NotNull(delivered.Html);
+            Assert.Contains("Planned maintenance", delivered.Html);
+            Assert.Contains("View announcement", delivered.Html);
             Assert.DoesNotContain(mail.Messages, message => message.Subject == "Scheduled maintenance");
             Assert.Equal(1, await deliveryCheck.Set<CommunicationDelivery>().CountAsync(delivery => delivery.State == "Queued"));
+        }
+
+        // Verify optional SendEmail = false publishes without queueing email
+        var noEmailData = new Dictionary<string, string>(data)
+        {
+            ["Input.Title"] = "Minor office note",
+            ["Input.SendEmail"] = "false"
+        };
+        using (var noEmailRes = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(noEmailData)))
+            Assert.Equal(HttpStatusCode.Redirect, noEmailRes.StatusCode);
+        await using (var noEmailCheck = fixture.NewContext())
+        {
+            var minorItem = await noEmailCheck.Set<CommunicationItem>().SingleAsync(i => i.Title == "Minor office note");
+            Assert.Equal(0, await noEmailCheck.Set<CommunicationDelivery>().CountAsync(d => d.ItemId == minorItem.Id));
         }
 
         var circularAdmin = await client.GetStringAsync(circulars);
@@ -227,18 +245,16 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         foreach (var (key, value) in new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = Token(circularAdmin), ["Input.Title"] = "Workplace circular", ["Input.Category"] = "HR",
-            ["Input.Reference"] = "HR-101", ["Input.EffectiveDate"] = "2026-11-27", ["Input.DepartmentIds"] = departmentId.ToString(),
-            ["Input.ConfirmedCount"] = "1", ["Input.CreateAnnouncement"] = "true", ["intent"] = "publish"
+            ["Input.Reference"] = "", ["Input.EffectiveDate"] = "2026-11-27", ["Input.DepartmentIds"] = departmentId.ToString(),
+            ["Input.ConfirmedCount"] = "1", ["intent"] = "publish"
         }) upload.Add(new StringContent(value), key);
         upload.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.5\n%%EOF")), "Input.MainPdf", "circular.pdf");
         using var published = await client.PostAsync(FormAction(circularAdmin, "Save"), upload);
         Assert.Equal(HttpStatusCode.Redirect, published.StatusCode);
-        var wizard = await client.GetStringAsync(published.Headers.Location!.OriginalString);
-        Assert.Contains("data-comms-open=\"true\"", wizard);
-        Assert.Contains("Workplace circular", wizard);
 
         await using var check = fixture.NewContext();
         var circular = await check.Set<CommunicationItem>().SingleAsync(i => i.Kind == "circulars");
+        Assert.Equal("CIR-2026-001", circular.Reference);
         var file = await check.Set<CommunicationFile>().SingleAsync();
         var download = $"{circulars}/{circular.Id}?handler=File&file={file.Id}&inline=true";
         client.DefaultRequestHeaders.Add("X-Employee", "true");
@@ -258,7 +274,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Equal(HttpStatusCode.NoContent, (await client.GetAsync(announcementDetails.Split('?')[0] + "?handler=Read")).StatusCode);
         var library = await client.GetStringAsync(circulars);
         Assert.Contains("November 2026", library);
-        Assert.Contains("HR-101", library);
+        Assert.Contains("CIR-2026-001", library);
         var circularDetail = await client.GetStringAsync($"{circulars}/{circular.Id}");
         Assert.Contains("Circular PDF viewer", circularDetail);
         foreach (var html in new[] { readHtml, circularDetail })
@@ -282,12 +298,13 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-Other-Company");
         client.DefaultRequestHeaders.Remove("X-Employee");
-        var archivePage = await client.GetStringAsync($"{circulars}/{circular.Id}");
-        Assert.Contains("1 of 1", archivePage);
-        Assert.DoesNotContain("Other department employee", archivePage);
-        using var archived = await client.PostAsync(FormAction(archivePage, "Command"), new FormUrlEncodedContent(
-            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(archivePage), ["command"] = "archive" }));
-        Assert.Equal(HttpStatusCode.Redirect, archived.StatusCode);
+        var deletePage = await client.GetStringAsync($"{circulars}/{circular.Id}");
+        Assert.Contains("1 of 1", deletePage);
+        Assert.DoesNotContain("Other department employee", deletePage);
+        using var deleted = await client.PostAsync(FormAction(deletePage, "Command"), new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(deletePage), ["command"] = "delete" }));
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        Assert.False(await check.Set<CommunicationItem>().AnyAsync(i => i.Id == circular.Id));
         using var expired = await client.PostAsync(FormAction(detailHtml, "Command"), new FormUrlEncodedContent(
             new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["command"] = "expire" }));
         Assert.Equal(HttpStatusCode.Redirect, expired.StatusCode);

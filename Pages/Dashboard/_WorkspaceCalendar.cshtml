@@ -1,0 +1,70 @@
+@using System.Text.Json
+@model HrmsLogin.Pages.Dashboard.WorkspaceCalendarData
+@{
+    var json = JsonSerializer.Serialize(Model, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    var weekdays = new[] { L["Mon"].Value, L["Tue"].Value, L["Wed"].Value, L["Thu"].Value, L["Fri"].Value, L["Sat"].Value, L["Sun"].Value };
+}
+<div class="workspace-calendar"
+     data-workspace-calendar
+     data-calendar-json="@json"
+     data-label-working="@L["Working day"]"
+     data-label-rest="@L["Rest day"]"
+     data-label-holiday="@L["Holiday (day off)"]"
+     data-label-holiday-working="@L["Public holiday (working shift)"]"
+     data-label-leave="@L["Approved leave"]"
+     data-label-no-holidays="@L["No public holidays this month"]"
+     data-label-today="@L["Today"]">
+    <div class="workspace-cal-main">
+        <div class="workspace-cal-toolbar">
+            <strong class="workspace-cal-title" data-cal-title></strong>
+            <div class="workspace-cal-nav">
+                <button type="button" class="workspace-cal-btn" data-cal-nav="-1" aria-label="@L["Previous month"]">←</button>
+                <button type="button" class="workspace-cal-btn workspace-cal-today-btn" data-cal-today>@L["Today"]</button>
+                <button type="button" class="workspace-cal-btn" data-cal-nav="1" aria-label="@L["Next month"]">→</button>
+            </div>
+        </div>
+
+        <div class="workspace-cal-weekdays" aria-hidden="true">
+            @foreach (var wd in weekdays)
+            {
+                <span>@wd</span>
+            }
+        </div>
+
+        <div class="workspace-cal-grid" role="grid" data-cal-grid></div>
+
+        <div class="workspace-cal-legend" aria-hidden="true">
+            <span><i class="is-working"></i>@L["Working day"]</span>
+            <span><i class="is-rest"></i>@L["Rest day"]</span>
+            <span><i class="is-holiday"></i>@L["Holiday"]</span>
+            @if (Model.ApprovedLeaves.Count > 0)
+            {
+                <span><i class="is-leave"></i>@L["Approved leave"]</span>
+            }
+        </div>
+    </div>
+
+    <div class="workspace-cal-side">
+        <div class="workspace-cal-meta">
+            <span class="workspace-cal-source">
+                <span class="workspace-cal-source-dot" aria-hidden="true"></span>
+                <span>@L[Model.SourceLabel]</span>
+            </span>
+            @if (!string.IsNullOrWhiteSpace(Model.BranchName))
+            {
+                <span class="workspace-cal-tag">@Model.BranchName</span>
+            }
+            @if (!Model.ObservePublicHolidays)
+            {
+                <span class="workspace-cal-tag is-warn">@L["Holidays not observed"]</span>
+            }
+        </div>
+
+        <div class="workspace-cal-detail" data-cal-detail aria-live="polite"></div>
+
+        <div class="workspace-cal-holidays-wrap">
+            <span class="workspace-cal-subhead">@L["Public holidays this month"]</span>
+            <div class="workspace-cal-holidays" data-cal-holidays></div>
+        </div>
+    </div>
+</div>

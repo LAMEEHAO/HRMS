@@ -2,20 +2,14 @@
 @{
     var routes = Model.Workspace.Routes(Model.Item.Id);
 }
-@if (Model.ShowOpen || Model.Item.Phase != "Archived")
-{
-    <details class="announcement-overflow circular-overflow">
-        <summary class="score-icon-button" aria-label="More actions for @Model.Item.Title">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</summary>
-        <div>
-            @if (Model.ShowOpen) { <a asp-page="/Dashboard/Communications" asp-all-route-data="@routes">Open</a> }
-            @if (Model.Item.Phase != "Archived")
-            {
-                <form method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
-                    <button name="command" value="archive" data-confirm="Archive this circular?"
-                            aria-disabled="@(!Model.Workspace.Access.Permission.CanDelete ? "true" : null)"
-                            title="@(!Model.Workspace.Access.Permission.CanDelete ? "Delete permission is required" : null)">Archive</button>
-                </form>
-            }
-        </div>
-    </details>
-}
+<details class="announcement-overflow circular-overflow">
+    <summary class="score-icon-button" aria-label="More actions for @Model.Item.Title">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</summary>
+    <div>
+        @if (Model.ShowOpen) { <a asp-page="/Dashboard/Communications" asp-all-route-data="@routes">Open</a> }
+        <form method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
+            <button name="command" value="delete" class="announcement-danger" data-confirm="Permanently delete this circular and its files?"
+                    aria-disabled="@(!Model.Workspace.Access.Permission.CanDelete ? "true" : null)"
+                    title="@(!Model.Workspace.Access.Permission.CanDelete ? "Delete permission is required" : null)">Delete</button>
+        </form>
+    </div>
+</details>

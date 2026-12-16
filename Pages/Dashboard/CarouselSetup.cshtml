@@ -1,0 +1,457 @@
+@page "/Dashboard/{roleDashboard}/carousel-setup"
+@model HrmsLogin.Pages.Dashboard.CarouselSetupModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Dashboard Carousel Setup"].Value;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = DashboardCarouselService.ModuleSlug;
+    var role = Model.Definition.Slug;
+    var activeCount = Model.Slides.Count(s => Model.StatusOf(s) == "Active");
+    var scheduledCount = Model.Slides.Count(s => Model.StatusOf(s) == "Scheduled");
+    var deptLookup = Model.Departments.ToDictionary(d => d.Id, d => d.Name);
+    var activePreview = Model.Slides.Where(s => Model.StatusOf(s) == "Active").ToList();
+}
+
+<link rel="stylesheet" href="~/css/carousel-setup.css" asp-append-version="true" />
+
+<div class="company-page setup-page carousel-setup" data-carousel-setup>
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">@L["Company setup"]</span>
+            <h1>@L["Dashboard Carousel Setup"]</h1>
+            <p>@L["Manage company photos, event posters, and featured slides shown on the dashboard. When no slides are active, the carousel hides automatically."]</p>
+        </div>
+        @if (Model.SchemaReady && Model.Access.CanCreate)
+        {
+            <button type="button" class="dashboard-button company-primary-button" data-open-carousel-editor>
+                @await Html.PartialAsync("_DirectoryIcon", "plus") @L["Add slide"]
+            </button>
+        }
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Notice))
+    {
+        <div class="carousel-alert is-success" role="status">@L[Model.Notice]</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="carousel-alert is-error" role="alert">@L[Model.Error]</div>
+    }
+
+    @if (!Model.SchemaReady)
+    {
+        <section class="carousel-card carousel-empty">
+            <h2>@L["Database setup required"]</h2>
+            <p>@L["Run Database/230_DashboardCarouselAndCommunicationsFixes.sql to enable Dashboard Carousel Setup."]</p>
+        </section>
+    }
+    else
+    {
+        <section class="carousel-summary-strip" aria-label="@L["Carousel overview"]">
+            <div class="carousel-stat-pill">
+                <span>@L["Total slides"]</span>
+                <strong>@Model.Slides.Count</strong>
+            </div>
+            <div class="carousel-stat-pill is-active">
+                <span>@L["Active on dashboard"]</span>
+                <strong>@activeCount</strong>
+            </div>
+            <div class="carousel-stat-pill">
+                <span>@L["Scheduled"]</span>
+                <strong>@scheduledCount</strong>
+            </div>
+        </section>
+
+        @if (activePreview.Count > 0)
+        {
+            <section class="carousel-card carousel-live-preview">
+                <div class="carousel-card-head">
+                    <h2>@L["Live dashboard preview"]</h2>
+                    <span class="carousel-muted">@L["{0} active slide(s) currently shown to employees", activePreview.Count]</span>
+                </div>
+                <div class="carousel-preview-track" data-preview-carousel>
+                    @for (var idx = 0; idx < activePreview.Count; idx++)
+                    {
+                        var slide = activePreview[idx];
+                        var hasText = !string.IsNullOrWhiteSpace(slide.Title) || !string.IsNullOrWhiteSpace(slide.Subtitle) || !string.IsNullOrWhiteSpace(slide.BadgeText) || !string.IsNullOrWhiteSpace(slide.ActionLabel);
+                        <article class="hero-carousel-slide @(idx == 0 ? "is-current" : null) @(slide.HasImage ? "has-photo" : null) @(!hasText ? "is-photo-only" : null)"
+                                 data-tone="@slide.Tone"
+                                 data-preview-slide>
+                            @if (slide.HasImage)
+                            {
+                                <img class="hero-carousel-img"
+                                     src="@Url.Page("/Dashboard/CarouselSetup", "Image", new { roleDashboard = role, id = slide.Id, v = (slide.UpdatedAt ?? slide.CreatedAt).ToUnixTimeMilliseconds() })"
+                                     alt="@(slide.Title ?? slide.BadgeText ?? L["Company banner"].Value)" />
+                            }
+                            @if (hasText)
+                            {
+                                <div class="hero-carousel-overlay">
+                                    @if (!string.IsNullOrWhiteSpace(slide.BadgeText))
+                                    {
+                                        <span class="hero-carousel-badge">@slide.BadgeText</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(slide.Title))
+                                    {
+                                        <h3>@slide.Title</h3>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(slide.Subtitle))
+                                    {
+                                        <p>@slide.Subtitle</p>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(slide.ActionLabel) && !string.IsNullOrWhiteSpace(slide.ActionUrl))
+                                    {
+                                        <span class="hero-carousel-cta">@slide.ActionLabel →</span>
+                                    }
+                                </div>
+                            }
+                        </article>
+                    }
+                    @if (activePreview.Count > 1)
+                    {
+                        <div class="hero-carousel-controls">
+                            <button type="button" class="hero-carousel-arrow" data-preview-prev aria-label="@L["Previous slide"]">←</button>
+                            <div class="hero-carousel-dots">
+                                @for (var idx = 0; idx < activePreview.Count; idx++)
+                                {
+                                    <button type="button" class="@(idx == 0 ? "is-current" : null)" data-preview-dot="@idx" aria-label="@L["Show slide {0}", idx + 1]"></button>
+                                }
+                            </div>
+                            <button type="button" class="hero-carousel-arrow" data-preview-next aria-label="@L["Next slide"]">→</button>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        <section class="carousel-card">
+            <div class="carousel-card-head">
+                <h2>@L["Configured slides"]</h2>
+                <span class="carousel-muted">@L["Slides display in the order listed below."]</span>
+            </div>
+
+            @if (Model.Slides.Count == 0)
+            {
+                <div class="carousel-empty">
+                    <p>@L["No carousel slides configured yet. The dashboard carousel stays hidden until you add an active slide."]</p>
+                    @if (Model.Access.CanCreate)
+                    {
+                        <button type="button" class="dashboard-button company-primary-button" data-open-carousel-editor>@L["Add your first slide"]</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <ul class="carousel-slide-list">
+                    @for (var i = 0; i < Model.Slides.Count; i++)
+                    {
+                        var slide = Model.Slides[i];
+                        var status = Model.StatusOf(slide);
+                        var audienceText = slide.TargetDepartmentIds.Count == 0
+                            ? L["Entire company"].Value
+                            : string.Join(", ", slide.TargetDepartmentIds.Select(id => deptLookup.GetValueOrDefault(id, $"#{id}")));
+                        var scheduleText = slide.EndsAt.HasValue
+                            ? $"{Model.DisplayDate(slide.StartsAt):dd MMM yyyy, HH:mm} – {Model.DisplayDate(slide.EndsAt.Value):dd MMM yyyy, HH:mm}"
+                            : $"{L["From"].Value} {Model.DisplayDate(slide.StartsAt):dd MMM yyyy, HH:mm} · {L["Forever"].Value}";
+                        <li class="carousel-slide-row @(status == "Disabled" || status == "Expired" ? "is-muted" : null)">
+                            <div class="carousel-slide-thumb" data-tone="@slide.Tone">
+                                @if (slide.HasImage)
+                                {
+                                    <img src="@Url.Page("/Dashboard/CarouselSetup", "Image", new { roleDashboard = role, id = slide.Id, v = (slide.UpdatedAt ?? slide.CreatedAt).ToUnixTimeMilliseconds() })"
+                                         alt="@(slide.Title ?? L["Slide thumbnail"].Value)" loading="lazy" />
+                                }
+                                else
+                                {
+                                    <span>@(string.IsNullOrWhiteSpace(slide.BadgeText) ? L["Text"].Value : slide.BadgeText)</span>
+                                }
+                            </div>
+
+                            <div class="carousel-slide-info">
+                                <div class="carousel-slide-title-row">
+                                    <strong>@(!string.IsNullOrWhiteSpace(slide.Title) ? slide.Title : !string.IsNullOrWhiteSpace(slide.Subtitle) ? slide.Subtitle : (slide.ImageName ?? L["Photo slide"].Value))</strong>
+                                    <span class="carousel-status" data-status="@status.ToLowerInvariant()">@L[status]</span>
+                                    @if (!string.IsNullOrWhiteSpace(slide.BadgeText))
+                                    {
+                                        <span class="carousel-tag">@slide.BadgeText</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(slide.Subtitle))
+                                {
+                                    <p class="carousel-slide-sub">@slide.Subtitle</p>
+                                }
+                                <div class="carousel-slide-meta">
+                                    <span>@scheduleText</span>
+                                    <span>·</span>
+                                    <span>@audienceText</span>
+                                </div>
+                            </div>
+
+                            <div class="carousel-slide-actions">
+                                @if (Model.Access.CanEdit && Model.Slides.Count > 1)
+                                {
+                                    <form method="post" asp-page-handler="Move" asp-route-roleDashboard="@role" class="carousel-inline-form">
+                                        <input type="hidden" name="id" value="@slide.Id" />
+                                        <button type="submit" name="direction" value="up" class="carousel-icon-btn" disabled="@(i == 0)" aria-label="@L["Move up"]">↑</button>
+                                        <button type="submit" name="direction" value="down" class="carousel-icon-btn" disabled="@(i == Model.Slides.Count - 1)" aria-label="@L["Move down"]">↓</button>
+                                    </form>
+                                }
+                                @if (Model.Access.CanEdit)
+                                {
+                                    <form method="post" asp-page-handler="Toggle" asp-route-roleDashboard="@role" class="carousel-inline-form">
+                                        <input type="hidden" name="id" value="@slide.Id" />
+                                        <button type="submit" class="dashboard-button company-cancel-button carousel-sm-btn">
+                                            @(slide.IsActive ? L["Disable"] : L["Enable"])
+                                        </button>
+                                    </form>
+                                    <a class="dashboard-button company-cancel-button carousel-sm-btn"
+                                       asp-page="/Dashboard/CarouselSetup"
+                                       asp-route-roleDashboard="@role"
+                                       asp-route-editId="@slide.Id">@L["Edit"]</a>
+                                }
+                                @if (Model.Access.CanDelete)
+                                {
+                                    <form method="post" asp-page-handler="Delete" asp-route-roleDashboard="@role" class="carousel-inline-form"
+                                          onsubmit="return confirm('@L["Delete this carousel slide?"].Value');">
+                                        <input type="hidden" name="id" value="@slide.Id" />
+                                        <button type="submit" class="dashboard-button carousel-danger-btn carousel-sm-btn">@L["Delete"]</button>
+                                    </form>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        @if (Model.Access.CanCreate || (Model.EditingSlide is not null && Model.Access.CanEdit))
+        {
+            <dialog id="carousel-slide-dialog"
+                    class="carousel-dialog"
+                    data-carousel-dialog
+                    data-open-on-load="@(Model.OpenEditor ? "true" : null)"
+                    aria-labelledby="carousel-dialog-title">
+                <header class="carousel-dialog-head">
+                    <h2 id="carousel-dialog-title">@(Model.EditingSlide is not null ? L["Edit carousel slide"] : L["Add carousel slide"])</h2>
+                    <button type="button" class="carousel-close-btn" data-close-carousel-dialog aria-label="@L["Close"]">×</button>
+                </header>
+
+                <form method="post" enctype="multipart/form-data" asp-page-handler="Save" asp-route-roleDashboard="@role" class="carousel-form" data-carousel-form
+                      data-announcements-json="@System.Text.Json.JsonSerializer.Serialize(Model.Announcements, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))"
+                      data-label-read-announcement="@L["Read announcement"]"
+                      data-label-announcement-badge="@L["Announcement"]">
+                    <input type="hidden" asp-for="Input.Id" />
+
+                    @if (!string.IsNullOrWhiteSpace(Model.Error) && Model.OpenEditor)
+                    {
+                        <div class="carousel-dialog-error" role="alert">@L[Model.Error]</div>
+                    }
+
+                    @if (Model.Announcements.Count > 0)
+                    {
+                        <div class="carousel-announcement-picker">
+                            <label class="carousel-field">
+                                <span>@L["Fill from a published announcement"] <small>@L["Optional · Auto-fills title, message, audience, and direct link"]</small></span>
+                                <select data-announcement-picker>
+                                    <option value="">@L["— Create a custom photo or banner slide —"]</option>
+                                    @foreach (var ann in Model.Announcements)
+                                    {
+                                        <option value="@ann.Id" selected="@(Model.FromAnnouncement == ann.Id)">[@ann.Category] @ann.Title</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
+                    }
+
+                    <div class="carousel-form-grid">
+                        <div class="carousel-form-col">
+                            <label class="carousel-field">
+                                <span>@L["Banner photo"] <small>@L["Optional · PNG, JPG, or WebP up to 8 MB · Drag to frame & resize"]</small></span>
+                                <input asp-for="Input.ImageFile" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" data-carousel-file />
+                            </label>
+
+                            <input type="hidden" asp-for="Input.ImagePanX" data-crop-pan-x />
+                            <input type="hidden" asp-for="Input.ImagePanY" data-crop-pan-y />
+                            <input type="hidden" asp-for="Input.ImageZoom" data-crop-zoom-input />
+                            <input type="hidden" asp-for="Input.ImageRotation" data-crop-rotation />
+                            <input type="hidden" asp-for="Input.ImageFitMode" data-crop-fit-input />
+                            <input type="hidden" asp-for="Input.ImageCropModified" data-crop-modified />
+
+                            <div class="carousel-crop-editor"
+                                 data-crop-editor
+                                 data-existing-image-url="@(Model.EditingSlide?.HasImage == true ? Url.Page("/Dashboard/CarouselSetup", "Image", new { roleDashboard = role, id = Model.EditingSlide.Id, v = (Model.EditingSlide.UpdatedAt ?? Model.EditingSlide.CreatedAt).ToUnixTimeMilliseconds() }) : "")"
+                                 hidden="@(Model.EditingSlide?.HasImage != true || Model.Input.RemoveImage)">
+                                <div class="carousel-crop-stage">
+                                    <canvas width="640" height="200" data-crop-canvas aria-label="@L["Banner photo framing preview"]"></canvas>
+                                    <span class="carousel-crop-hint" data-crop-hint>@L["Drag photo to choose visible area"]</span>
+                                    <span class="carousel-crop-dims" data-crop-dims>1280 × 400 px</span>
+                                </div>
+
+                                <div class="carousel-crop-controls">
+                                    <div class="carousel-crop-row">
+                                        <div class="carousel-seg" role="group" aria-label="@L["Photo fit mode"]">
+                                            <button type="button" class="is-active" data-crop-fit="cover">@L["Fill banner"]</button>
+                                            <button type="button" data-crop-fit="contain">@L["Fit full photo"]</button>
+                                        </div>
+                                        <div class="carousel-crop-quick" role="group" aria-label="@L["Quick position"]">
+                                            <button type="button" data-crop-align="top">@L["Top"]</button>
+                                            <button type="button" data-crop-align="center">@L["Center"]</button>
+                                            <button type="button" data-crop-align="bottom">@L["Bottom"]</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="carousel-crop-row carousel-crop-zoom-row">
+                                        <span class="carousel-crop-label">@L["Zoom / Resize"]</span>
+                                        <button type="button" class="carousel-mini-btn" data-crop-zoom-step="-0.15" aria-label="@L["Zoom out"]">−</button>
+                                        <input type="range" min="1" max="3" step="0.05" value="1" data-crop-zoom-slider aria-label="@L["Zoom level"]" />
+                                        <button type="button" class="carousel-mini-btn" data-crop-zoom-step="0.15" aria-label="@L["Zoom in"]">+</button>
+                                        <span class="carousel-crop-pct" data-crop-zoom-pct>100%</span>
+                                        <button type="button" class="carousel-mini-btn" data-crop-rotate title="@L["Rotate 90°"]" aria-label="@L["Rotate 90°"]">↻</button>
+                                        <button type="button" class="carousel-mini-btn carousel-reset-btn" data-crop-reset>@L["Reset"]</button>
+                                    </div>
+
+                                    <label class="carousel-field carousel-size-field">
+                                        <span>@L["Resize output"]</span>
+                                        <select asp-for="Input.ImageOutputSize" data-crop-output-size>
+                                            <option value="standard">@L["Standard banner (1280 × 400)"]</option>
+                                            <option value="hd">@L["HD banner (1600 × 500)"]</option>
+                                            <option value="compact">@L["Compact banner (960 × 300)"]</option>
+                                            <option value="original">@L["Original aspect ratio (resize max 1600px)"]</option>
+                                        </select>
+                                    </label>
+                                </div>
+                            </div>
+
+                            @if (Model.EditingSlide?.HasImage == true)
+                            {
+                                <label class="carousel-check">
+                                    <input asp-for="Input.RemoveImage" type="checkbox" data-remove-image />
+                                    <span>@L["Remove current photo"]</span>
+                                </label>
+                            }
+
+                            <label class="carousel-field">
+                                <span>@L["Headline"] <small>@L["Optional if uploading a photo"]</small></span>
+                                <input asp-for="Input.Title" maxlength="160" placeholder="@L["e.g. Annual Company Retreat 2026"]" />
+                            </label>
+
+                            <label class="carousel-field">
+                                <span>@L["Caption / Subtitle"]</span>
+                                <textarea asp-for="Input.Subtitle" rows="3" maxlength="400" placeholder="@L["Short description or event details..."]"></textarea>
+                            </label>
+
+                            <div class="carousel-field-pair">
+                                <label class="carousel-field">
+                                    <span>@L["Badge tag"]</span>
+                                    <input asp-for="Input.BadgeText" maxlength="40" placeholder="@L["e.g. Company Event"]" />
+                                </label>
+                                <label class="carousel-field">
+                                    <span>@L["Card style"]</span>
+                                    <select asp-for="Input.Tone">
+                                        <option value="brand">@L["Theme blue"]</option>
+                                        <option value="photo">@L["Photo focus"]</option>
+                                        <option value="urgent">@L["Urgent red"]</option>
+                                        <option value="important">@L["Highlight amber"]</option>
+                                        <option value="success">@L["Success green"]</option>
+                                    </select>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="carousel-form-col">
+                            <fieldset class="carousel-fieldset">
+                                <legend>@L["Display schedule"]</legend>
+                                <div class="carousel-radio-row">
+                                    <label class="carousel-check">
+                                        <input type="radio" name="Input.StartMode" value="now" checked="@(Model.Input.StartMode != "schedule")" data-start-mode />
+                                        <span>@L["Start immediately"]</span>
+                                    </label>
+                                    <label class="carousel-check">
+                                        <input type="radio" name="Input.StartMode" value="schedule" checked="@(Model.Input.StartMode == "schedule")" data-start-mode />
+                                        <span>@L["Schedule start"]</span>
+                                    </label>
+                                </div>
+                                <label class="carousel-field" data-start-input-wrap hidden="@(Model.Input.StartMode != "schedule")">
+                                    <span>@L["Start date and time"] <small>@Model.Zone.DisplayName</small></span>
+                                    <input name="Input.StartsAtLocal" type="datetime-local" value="@Model.Input.StartsAtLocal?.ToString("yyyy-MM-ddTHH:mm")" />
+                                </label>
+
+                                <label class="carousel-field">
+                                    <span>@L["How long to show on carousel"]</span>
+                                    <select asp-for="Input.DurationPreset" data-duration-preset>
+                                        <option value="forever">@L["Forever (no expiry)"]</option>
+                                        <option value="1d">@L["1 day"]</option>
+                                        <option value="3d">@L["3 days"]</option>
+                                        <option value="7d">@L["7 days"]</option>
+                                        <option value="30d">@L["30 days"]</option>
+                                        <option value="custom">@L["Custom end date & time"]</option>
+                                    </select>
+                                </label>
+
+                                <label class="carousel-field" data-end-input-wrap hidden="@(Model.Input.DurationPreset != "custom")">
+                                    <span>@L["End date and time"] <small>@Model.Zone.DisplayName</small></span>
+                                    <input name="Input.EndsAtLocal" type="datetime-local" value="@Model.Input.EndsAtLocal?.ToString("yyyy-MM-ddTHH:mm")" />
+                                </label>
+                            </fieldset>
+
+                            <fieldset class="carousel-fieldset">
+                                <legend>@L["Target audience"]</legend>
+                                <label class="carousel-check">
+                                    <input asp-for="Input.EntireCompany" type="checkbox" data-entire-company />
+                                    <span><strong>@L["Entire company"]</strong> <small class="carousel-muted">(@L["Selects all departments"])</small></span>
+                                </label>
+                                @if (Model.Departments.Count > 0)
+                                {
+                                    <div class="carousel-dept-list" data-dept-list>
+                                        @foreach (var dept in Model.Departments)
+                                        {
+                                            var isChecked = Model.Input.EntireCompany || Model.Input.DepartmentIds.Contains(dept.Id);
+                                            <label class="carousel-check">
+                                                <input type="checkbox" name="Input.DepartmentIds" value="@dept.Id"
+                                                       checked="@isChecked" data-dept-check />
+                                                <span>@dept.Name</span>
+                                            </label>
+                                        }
+                                    </div>
+                                }
+                            </fieldset>
+
+                            <fieldset class="carousel-fieldset">
+                                <legend>@L["Optional link button"]</legend>
+                                <div class="carousel-field-pair">
+                                    <label class="carousel-field">
+                                        <span>@L["Button label"]</span>
+                                        <input asp-for="Input.ActionLabel" maxlength="60" placeholder="@L["e.g. View announcements"]" />
+                                    </label>
+                                    <label class="carousel-field">
+                                        <span>@L["Destination URL"]</span>
+                                        <input asp-for="Input.ActionUrl" maxlength="300" list="carousel-quick-links" placeholder="/Dashboard/@role/communications/announcements" />
+                                        <datalist id="carousel-quick-links">
+                                            <option value="/Dashboard/@role/communications/announcements">@L["Announcements"]</option>
+                                            <option value="/Dashboard/@role/communications/circulars">@L["Circulars"]</option>
+                                            <option value="/Leave/MyLeave">@L["My Leave"]</option>
+                                            <option value="/Learning/MyTraining">@L["My Training"]</option>
+                                        </datalist>
+                                    </label>
+                                </div>
+                            </fieldset>
+
+                            <label class="carousel-check">
+                                <input asp-for="Input.IsActive" type="checkbox" />
+                                <span>@L["Active (visible during scheduled window)"]</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <footer class="carousel-dialog-foot">
+                        <button type="button" class="dashboard-button company-cancel-button" data-close-carousel-dialog>@L["Cancel"]</button>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Save slide"]</button>
+                    </footer>
+                </form>
+            </dialog>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/carousel-setup.js" asp-append-version="true"></script>
+}

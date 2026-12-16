@@ -135,7 +135,8 @@ else
                                 </div>
                                 <div class="circular-record-footer comms-meta">
                                     <time>@Model.LibraryDate(item).ToString("dd MMM yyyy")</time>
-                                    <span>@await Html.PartialAsync("_CorporateKpiIcon", "paperclip") @Model.AttachmentCounts.GetValueOrDefault(item.Id) attachments</span>
+                                    @{ var attCount = Model.AttachmentCounts.GetValueOrDefault(item.Id); }
+                                    <span>@await Html.PartialAsync("_CorporateKpiIcon", "paperclip") @attCount @(attCount == 1 ? "attachment" : "attachments")</span>
                                 </div>
                             </article>
                         }

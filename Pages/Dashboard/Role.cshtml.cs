@@ -23,7 +23,8 @@ public sealed partial class RoleModel(
     global::Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null,
     global::Microsoft.Extensions.Options.IOptions<global::HrmsLogin.Options.NavigationOptions>? navigationOptions = null,
     FeedbackService? feedbackService = null,
-    CompensationReviewService? compensationReviews = null) : PageModel
+    CompensationReviewService? compensationReviews = null,
+    DashboardCarouselService? carouselService = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public long UserId { get; private set; }
@@ -35,6 +36,7 @@ public sealed partial class RoleModel(
     public string? ModuleSetupSlug { get; private set; }
     public string? AccessRightSetupSlug { get; private set; }
     public IReadOnlyList<DashboardShortcut> FeaturedShortcuts { get; private set; } = [];
+    public IReadOnlyList<CarouselSlideView> CarouselSlides { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken cancellationToken)
     {

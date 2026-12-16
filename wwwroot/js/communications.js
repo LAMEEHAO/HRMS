@@ -23,7 +23,15 @@
                 const url = new URL(card.href);
                 url.searchParams.set('handler', 'Read');
                 fetch(url).then(response => {
-                    if (response.status === 204) unread.remove();
+                    if (response.status === 204) {
+                        unread.remove();
+                        const badge = document.querySelector('[data-announcement-unread-badge]');
+                        if (badge) {
+                            const next = Math.max(0, (Number(badge.textContent.trim()) || 0) - 1);
+                            if (next === 0) badge.remove();
+                            else badge.textContent = String(next);
+                        }
+                    }
                 }).catch(() => {});
             }
             return;
@@ -74,10 +82,13 @@
         event.preventDefault();
         const form = button.form;
         const count = form.querySelector('[data-confirmed-count]')?.value;
+        const sendEmailCheck = form.querySelector('[data-send-email]');
+        const willEmail = form.dataset.wizard === 'true' && (!sendEmailCheck || sendEmailCheck.checked);
+        const empWord = Number(count) === 1 ? 'employee' : 'employees';
         confirmation.querySelector('p').textContent = button.dataset.confirm ?? (form.hasAttribute('data-circular-editor')
-            ? `Publish to ${count} employees?` : (
-            `${form.querySelector('[data-publish-later]:checked') ? 'Schedule' : 'Publish'} this item for the selected audience? ${count} active employees are in the audience.` +
-            (form.dataset.wizard === 'true' ? ' The announcement will also be emailed to eligible employees when it goes live.' : '')));
+            ? `Publish to ${count} ${empWord}?` : (
+            `${form.querySelector('[data-publish-later]:checked') ? 'Schedule' : 'Publish'} this announcement for ${count} active ${empWord}?` +
+            (willEmail ? ' Eligible employees will also receive an email when it goes live.' : ' Employees will see it in their Notification Bell and Announcements inbox (no email will be sent).')));
         const recipients = button.dataset.confirmList && document.getElementById(button.dataset.confirmList);
         confirmation.querySelector('[data-confirm-recipients]').replaceChildren(
             ...(recipients instanceof HTMLTemplateElement ? [recipients.content.cloneNode(true)] : []));
@@ -230,13 +241,26 @@
             select('[data-confirmed-count]').value = String(count);
             select('[data-recipient-total]').textContent = String(count);
             const summary = select('[data-circular-publish-summary]');
-            if (summary) summary.textContent = `${form.dataset.circularMode ?? 'Publish'} · ${count} employees`;
+            if (summary) summary.textContent = `${form.dataset.circularMode ?? 'Publish'} · ${count} ${count === 1 ? 'employee' : 'employees'}`;
             if (!wizard) return;
-            select('[data-start-field]').hidden = !later.checked;
-            start.required = later.checked;
-            select('[data-timeline-start]').textContent = later.checked ? start.value.replace('T', ' ') || 'Choose a publication time' : 'On publication';
-            select('[data-timeline-end]').textContent = end.value.replace('T', ' ') || 'No expiry set';
-            select('[data-publish-label]').textContent = later.checked ? 'Schedule' : 'Publish';
+            const startField = select('[data-start-field]');
+            if (later && startField && start) {
+                startField.hidden = !later.checked;
+                start.required = later.checked;
+                const tlStart = select('[data-timeline-start]');
+                if (tlStart) tlStart.textContent = later.checked ? start.value.replace('T', ' ') || 'Choose a publication time' : 'On publication';
+                const pubLabel = select('[data-publish-label]');
+                if (pubLabel) pubLabel.textContent = later.checked ? 'Schedule' : 'Publish';
+            }
+            const tlEnd = select('[data-timeline-end]');
+            if (tlEnd && end) tlEnd.textContent = end.value.replace('T', ' ') || 'No expiry set';
+            const sendEmail = select('[data-send-email]');
+            const delivSummary = select('[data-delivery-summary]');
+            if (sendEmail && delivSummary) {
+                delivSummary.textContent = sendEmail.checked
+                    ? 'Eligible employees will receive an in-app notification and an email when this announcement goes live.'
+                    : 'Eligible employees will receive an in-app notification only (no email will be sent).';
+            }
             all('[data-render-title]').forEach(label => label.textContent = select('[data-preview-title]').value || 'Announcement title');
             all('[data-render-message]').forEach(label => label.textContent = select('[data-preview-message]').value.slice(0, 180) || 'Announcement summary');
             all('[data-preview-banner]').forEach(banner => banner.dataset.type = select('[data-preview-type]').value);
