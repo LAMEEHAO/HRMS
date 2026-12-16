@@ -1,6 +1,7 @@
 (() => {
     if (window.workspaceDashboardBound) return;
     window.workspaceDashboardBound = true;
+
     const animateMetrics = () => {
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         const observer = new IntersectionObserver(entries => {
@@ -22,30 +23,66 @@
         });
         document.querySelectorAll("[data-workspace-dashboard] [data-count-up]").forEach(metric => observer.observe(metric));
     };
+
     const tabStorageKey = () => `hrms:workspace-tab:${location.pathname}`;
-    const WIDGET_KINDS = ["attention", "metric", "panel"];
+    const WIDGET_KINDS = ["calendar", "metric", "panel", "attention"];
     let dragState = null;
-    let customizeFilter = "all";
+    let drawerTab = "overview";
+    let drawerQuery = "";
+    let drawerShownOnly = false;
 
     const getRoot = () => document.querySelector("[data-workspace-dashboard]");
-    const getPrefsKey = root => root?.dataset.workspaceStorageKey || `hrms:dashboard-prefs:v1:${location.pathname}`;
+    const getDrawer = () => document.querySelector("[data-workspace-customize-panel]");
+    const getBackdrop = () => document.querySelector("[data-workspace-customize-backdrop]");
+    const portalDrawer = root => {
+        // Remove any stale portaled drawer from an earlier smooth navigation
+        document.querySelectorAll("[data-workspace-portal='true']").forEach(el => el.remove());
+        const backdrop = root.querySelector("[data-workspace-customize-backdrop]");
+        const panel = root.querySelector("[data-workspace-customize-panel]");
+        if (backdrop) {
+            backdrop.dataset.workspacePortal = "true";
+            document.body.appendChild(backdrop);
+        }
+        if (panel) {
+            panel.dataset.workspacePortal = "true";
+            document.body.appendChild(panel);
+        }
+    };
+    const getPrefsKey = root => root?.dataset.workspaceStorageKey || `hrms:dashboard-prefs:v2:${location.pathname}`;
+    const emptyPrefs = () => ({ hidden: [], overviewPinned: [], overviewUnpinned: [], order: {} });
     const loadPrefs = root => {
         try {
             const raw = localStorage.getItem(getPrefsKey(root));
-            if (!raw) return { hidden: [], order: {} };
+            if (!raw) return emptyPrefs();
             const parsed = JSON.parse(raw);
             return {
                 hidden: Array.isArray(parsed?.hidden) ? parsed.hidden.filter(x => typeof x === "string") : [],
+                overviewPinned: Array.isArray(parsed?.overviewPinned) ? parsed.overviewPinned.filter(x => typeof x === "string") : [],
+                overviewUnpinned: Array.isArray(parsed?.overviewUnpinned) ? parsed.overviewUnpinned.filter(x => typeof x === "string") : [],
                 order: parsed?.order && typeof parsed.order === "object" ? parsed.order : {}
             };
         } catch {
-            return { hidden: [], order: {} };
+            return emptyPrefs();
         }
     };
     const savePrefs = (root, prefs) => {
         try {
             localStorage.setItem(getPrefsKey(root), JSON.stringify(prefs));
         } catch { }
+    };
+    const isShownOnOverview = (el, prefs) => {
+        const id = el.dataset.widgetId;
+        if (!id) return true;
+        if (prefs.overviewPinned.includes(id)) return true;
+        if (prefs.overviewUnpinned.includes(id)) return false;
+        return el.dataset.overviewDefault === "true";
+    };
+    const isCardActiveForTab = (el, tab, hasTabs, prefs) => {
+        const id = el.dataset.widgetId;
+        if (!id) return true;
+        if (prefs.hidden.includes(id)) return false;
+        if (!hasTabs) return true;
+        return tab === "overview" ? isShownOnOverview(el, prefs) : true;
     };
     const captureDefaultOrder = root => {
         for (const kind of WIDGET_KINDS) {
@@ -87,8 +124,9 @@
         const prefs = prefsOverride || loadPrefs(root);
         const hiddenSet = new Set(prefs.hidden);
         const tabs = [...root.querySelectorAll("[data-workspace-tabs] [data-workspace-tab]")];
+        const hasTabs = tabs.length > 1;
         const allowed = new Set(tabs.map(tab => tab.dataset.workspaceTab));
-        const active = tabs.length > 0 && allowed.has(section) ? section : "overview";
+        const active = hasTabs && allowed.has(section) ? section : "overview";
         root.dataset.activeSection = active;
         for (const tab of tabs) {
             const selected = tab.dataset.workspaceTab === active;
@@ -96,39 +134,48 @@
             tab.setAttribute("aria-pressed", String(selected));
         }
 
+        root.querySelectorAll("[data-workspace-overview-only]").forEach(el => {
+            const show = !hasTabs || active === "overview";
+            el.hidden = !show;
+            el.dataset.workspaceHidden = show ? "false" : "true";
+        });
+
         let anyInActiveTab = false;
         let anyVisibleInTab = false;
-        const sectionVisibleCounts = new Map();
         root.querySelectorAll("[data-workspace-section]").forEach(el => {
             const sec = el.dataset.workspaceSection || "overview";
             const widgetId = el.dataset.widgetId;
-            const tabMatches = active === "overview" || sec === active;
-            if (tabMatches) anyInActiveTab = true;
             const userHidden = Boolean(widgetId && hiddenSet.has(widgetId));
-            const visible = tabMatches && !userHidden;
+            const inTab = !hasTabs || (active === "overview" ? isShownOnOverview(el, prefs) : sec === active);
+            if (inTab) anyInActiveTab = true;
+            const visible = inTab && !userHidden;
             el.hidden = !visible;
             el.dataset.workspaceHidden = visible ? "false" : "true";
             if (visible) anyVisibleInTab = true;
-            if (!userHidden) sectionVisibleCounts.set(sec, (sectionVisibleCounts.get(sec) || 0) + 1);
         });
 
         root.querySelectorAll("[data-workspace-group]").forEach(group => {
-            const hasVisible = [...group.querySelectorAll(":scope > [data-workspace-section]")].some(el => !el.hidden);
-            group.hidden = !hasVisible;
-            group.dataset.workspaceHidden = hasVisible ? "false" : "true";
+            const visibleItems = [...group.querySelectorAll(":scope > [data-workspace-section]")].filter(el => !el.hidden);
+            const count = visibleItems.length;
+            group.hidden = count === 0;
+            group.dataset.workspaceHidden = count === 0 ? "true" : "false";
+            group.dataset.visibleCount = String(count);
+            if (group.classList.contains("workspace-panels")) {
+                group.querySelectorAll(":scope > .workspace-panel").forEach(p => { delete p.dataset.panelSpan; });
+                if (active === "overview" && count === 3) {
+                    const wideCandidate = visibleItems.find(p => p.querySelector(".workspace-line-svg, .workspace-columns")) || visibleItems[0];
+                    if (wideCandidate) wideCandidate.dataset.panelSpan = "wide";
+                }
+            }
         });
 
-        for (const tab of tabs) {
-            const key = tab.dataset.workspaceTab;
-            if (!key || key === "overview") continue;
-            const badge = tab.querySelector(".workspace-tab-count");
-            if (badge) badge.textContent = String(sectionVisibleCounts.get(key) || 0);
+        const allHiddenEl = root.querySelector("[data-workspace-all-hidden]");
+        if (allHiddenEl) {
+            const hasAttentionStrip = [...root.querySelectorAll("[data-workspace-overview-only]")].some(el => !el.hidden);
+            allHiddenEl.hidden = !(anyInActiveTab && !anyVisibleInTab && !hasAttentionStrip);
         }
 
-        const allHiddenEl = root.querySelector("[data-workspace-all-hidden]");
-        if (allHiddenEl) allHiddenEl.hidden = !(anyInActiveTab && !anyVisibleInTab);
-
-        const panel = root.querySelector("[data-workspace-customize-panel]");
+        const panel = getDrawer();
         const hiddenBadge = root.querySelector("[data-workspace-hidden-count]");
         if (hiddenBadge) {
             const permittedIds = new Set([...root.querySelectorAll("[data-widget-container] > [data-widget-id]")].map(el => el.dataset.widgetId));
@@ -138,36 +185,60 @@
             hiddenBadge.hidden = count === 0;
         }
     };
-    const renderCustomizePanel = () => {
+
+    const getMatchingWidgets = (root, kind, tab, hasTabs, prefs, query, shownOnly) => {
+        const container = root.querySelector(`[data-widget-container="${kind}"]`);
+        if (!container) return [];
+        const q = query.trim().toLowerCase();
+        return [...container.querySelectorAll(":scope > [data-widget-id]")].filter(w => {
+            if (hasTabs && tab !== "overview" && (w.dataset.workspaceSection || "overview") !== tab) return false;
+            if (shownOnly && !isCardActiveForTab(w, tab, hasTabs, prefs)) return false;
+            if (q) {
+                const hay = `${w.dataset.widgetLabel || ""} ${w.dataset.widgetSectionLabel || ""}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    };
+
+    const renderCustomizeDrawer = () => {
         const root = getRoot();
-        if (!root) return;
-        const panel = root.querySelector("[data-workspace-customize-panel]");
-        if (!panel) return;
+        const panel = getDrawer();
+        if (!root || !panel) return;
         const prefs = loadPrefs(root);
-        const hiddenSet = new Set(prefs.hidden);
+        const tabs = [...root.querySelectorAll("[data-workspace-tabs] [data-workspace-tab]")];
+        const hasTabs = tabs.length > 1;
+        const activeTab = hasTabs ? drawerTab : "overview";
         const upLabel = panel.dataset.labelMoveUp || "Move up";
         const downLabel = panel.dataset.labelMoveDown || "Move down";
 
-        panel.querySelectorAll("[data-customize-filter]").forEach(btn => {
-            const active = btn.dataset.customizeFilter === customizeFilter;
-            btn.classList.toggle("is-active", active);
-            btn.setAttribute("aria-pressed", String(active));
+        panel.querySelectorAll("[data-drawer-tab]").forEach(btn => {
+            const sel = btn.dataset.drawerTab === activeTab;
+            btn.classList.toggle("is-active", sel);
+            btn.setAttribute("aria-selected", String(sel));
         });
 
+        const shownOnlyBtn = panel.querySelector("[data-customize-shown-only]");
+        if (shownOnlyBtn) {
+            shownOnlyBtn.classList.toggle("is-active", drawerShownOnly);
+            shownOnlyBtn.setAttribute("aria-pressed", String(drawerShownOnly));
+        }
+
+        let totalRendered = 0;
         for (const kind of WIDGET_KINDS) {
             const wrap = panel.querySelector(`[data-customize-group-wrap="${kind}"]`);
             const list = panel.querySelector(`[data-customize-list="${kind}"]`);
             const countEl = panel.querySelector(`[data-customize-group-count="${kind}"]`);
-            const container = root.querySelector(`[data-widget-container="${kind}"]`);
             if (!wrap || !list) continue;
-            const allWidgets = container ? [...container.querySelectorAll(":scope > [data-widget-id]")] : [];
-            const widgets = customizeFilter === "all"
-                ? allWidgets
-                : allWidgets.filter(w => (w.dataset.workspaceSection || "overview") === customizeFilter);
+
+            const tabAll = getMatchingWidgets(root, kind, activeTab, hasTabs, prefs, "", false);
+            const widgets = getMatchingWidgets(root, kind, activeTab, hasTabs, prefs, drawerQuery, drawerShownOnly);
             wrap.hidden = widgets.length === 0;
+            totalRendered += widgets.length;
+
             if (countEl) {
-                const shown = widgets.filter(w => !hiddenSet.has(w.dataset.widgetId)).length;
-                countEl.textContent = `${shown}/${widgets.length}`;
+                const activeCount = tabAll.filter(w => isCardActiveForTab(w, activeTab, hasTabs, prefs)).length;
+                countEl.textContent = `${activeCount}/${tabAll.length}`;
             }
             list.replaceChildren();
 
@@ -175,10 +246,10 @@
                 const id = widget.dataset.widgetId;
                 const label = widget.dataset.widgetLabel || id;
                 const secLabel = widget.dataset.widgetSectionLabel || "";
-                const isHidden = hiddenSet.has(id);
+                const isOn = isCardActiveForTab(widget, activeTab, hasTabs, prefs);
 
                 const row = document.createElement("div");
-                row.className = "workspace-customize-item" + (isHidden ? " is-hidden" : "");
+                row.className = "workspace-drawer-item" + (isOn ? "" : " is-off");
                 row.draggable = widgets.length > 1;
                 row.dataset.customizeId = id;
                 row.dataset.customizeKind = kind;
@@ -191,35 +262,28 @@
                     row.appendChild(grip);
                 }
 
-                const checkWrap = document.createElement("label");
-                checkWrap.className = "workspace-customize-check";
-
-                const input = document.createElement("input");
-                input.type = "checkbox";
-                input.checked = !isHidden;
-                input.dataset.customizeToggle = id;
-                checkWrap.appendChild(input);
-
-                const meta = document.createElement("span");
+                const meta = document.createElement("div");
                 meta.className = "workspace-customize-meta";
 
-                const text = document.createElement("span");
-                text.className = "workspace-customize-name";
-                text.textContent = label;
-                meta.appendChild(text);
+                const name = document.createElement("span");
+                name.className = "workspace-customize-name";
+                name.textContent = label;
+                meta.appendChild(name);
 
-                if (secLabel && customizeFilter === "all") {
-                    const chip = document.createElement("span");
-                    chip.className = "workspace-customize-section";
-                    chip.textContent = secLabel;
-                    meta.appendChild(chip);
+                if (secLabel && activeTab === "overview" && hasTabs) {
+                    const sub = document.createElement("span");
+                    sub.className = "workspace-drawer-sub";
+                    sub.textContent = secLabel;
+                    meta.appendChild(sub);
                 }
-                checkWrap.appendChild(meta);
-                row.appendChild(checkWrap);
+                row.appendChild(meta);
+
+                const controls = document.createElement("div");
+                controls.className = "workspace-drawer-controls";
 
                 if (widgets.length > 1) {
-                    const controls = document.createElement("div");
-                    controls.className = "workspace-customize-move";
+                    const moveWrap = document.createElement("div");
+                    moveWrap.className = "workspace-drawer-move";
 
                     const upBtn = document.createElement("button");
                     upBtn.type = "button";
@@ -241,14 +305,46 @@
                     downBtn.setAttribute("aria-label", `${downLabel}: ${label}`);
                     downBtn.textContent = "↓";
 
-                    controls.append(upBtn, downBtn);
-                    row.appendChild(controls);
+                    moveWrap.append(upBtn, downBtn);
+                    controls.appendChild(moveWrap);
                 }
 
+                const sw = document.createElement("button");
+                sw.type = "button";
+                sw.className = "workspace-switch" + (isOn ? " is-on" : "");
+                sw.setAttribute("role", "switch");
+                sw.setAttribute("aria-checked", String(isOn));
+                sw.setAttribute("aria-label", label);
+                sw.dataset.customizeSwitch = id;
+                controls.appendChild(sw);
+
+                row.appendChild(controls);
                 list.appendChild(row);
             });
         }
+
+        const emptyEl = panel.querySelector("[data-customize-empty]");
+        if (emptyEl) emptyEl.hidden = totalRendered > 0;
     };
+
+    const setDrawerOpen = (root, open) => {
+        const panel = getDrawer();
+        const backdrop = getBackdrop();
+        const toggleBtn = root?.querySelector("[data-workspace-customize-toggle]");
+        if (!panel) return;
+        panel.hidden = !open;
+        if (backdrop) backdrop.hidden = !open;
+        if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(open));
+        document.body.classList.toggle("workspace-drawer-open", open);
+        if (open) {
+            drawerTab = root.dataset.activeSection || "overview";
+            drawerQuery = "";
+            const searchInput = panel.querySelector("[data-customize-search]");
+            if (searchInput) searchInput.value = "";
+            renderCustomizeDrawer();
+        }
+    };
+
     const reorderKind = (root, kind, updater) => {
         const container = root.querySelector(`[data-widget-container="${kind}"]`);
         if (!container) return;
@@ -261,89 +357,526 @@
         savePrefs(root, prefs);
         applyOrder(root, prefs);
         applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
-        renderCustomizePanel();
+        renderCustomizeDrawer();
     };
-        const initWorkspace = () => {
+
+    const toggleCardForTab = (root, id, desiredOn, tabOverride) => {
+        const widget = root.querySelector(`[data-widget-container] > [data-widget-id="${CSS.escape(id)}"]`);
+        if (!widget) return;
+        const hasTabs = root.querySelectorAll("[data-workspace-tabs] [data-workspace-tab]").length > 1;
+        const tab = tabOverride || (hasTabs ? drawerTab : "overview");
+        const prefs = loadPrefs(root);
+        const hidden = new Set(prefs.hidden);
+        const pinned = new Set(prefs.overviewPinned);
+        const unpinned = new Set(prefs.overviewUnpinned);
+
+        if (hasTabs && tab === "overview") {
+            if (desiredOn) {
+                hidden.delete(id);
+                unpinned.delete(id);
+                pinned.add(id);
+            } else {
+                pinned.delete(id);
+                unpinned.add(id);
+            }
+        } else {
+            if (desiredOn) hidden.delete(id);
+            else hidden.add(id);
+        }
+
+        prefs.hidden = [...hidden];
+        prefs.overviewPinned = [...pinned];
+        prefs.overviewUnpinned = [...unpinned];
+        savePrefs(root, prefs);
+        applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
+        renderCustomizeDrawer();
+    };
+
+    // Lightweight floating tooltip for inline SVG charts
+    let tooltipEl = null;
+    const ensureTooltip = () => {
+        if (tooltipEl && tooltipEl.isConnected) return tooltipEl;
+        tooltipEl = document.createElement("div");
+        tooltipEl.className = "workspace-chart-tooltip";
+        tooltipEl.setAttribute("role", "tooltip");
+        tooltipEl.hidden = true;
+        document.body.appendChild(tooltipEl);
+        return tooltipEl;
+    };
+    const hideTooltip = () => {
+        if (tooltipEl) tooltipEl.hidden = true;
+    };
+    document.addEventListener("mouseover", event => {
+        const tipTarget = event.target.closest("[data-workspace-dashboard] [data-chart-tip]");
+        if (!tipTarget) return;
+        const text = tipTarget.dataset.chartTip;
+        if (!text) return;
+        const tip = ensureTooltip();
+        tip.textContent = text;
+        tip.hidden = false;
+    });
+    document.addEventListener("mousemove", event => {
+        if (!tooltipEl || tooltipEl.hidden) return;
+        const tipTarget = event.target.closest("[data-workspace-dashboard] [data-chart-tip]");
+        if (!tipTarget) {
+            hideTooltip();
+            return;
+        }
+        const x = Math.min(window.innerWidth - tooltipEl.offsetWidth - 12, event.clientX + 12);
+        const y = Math.max(8, event.clientY - tooltipEl.offsetHeight - 10);
+        tooltipEl.style.left = `${Math.max(8, x)}px`;
+        tooltipEl.style.top = `${y}px`;
+    });
+    document.addEventListener("mouseout", event => {
+        const tipTarget = event.target.closest("[data-workspace-dashboard] [data-chart-tip]");
+        if (tipTarget && !tipTarget.contains(event.relatedTarget)) hideTooltip();
+    });
+
+    const calendarStates = new WeakMap();
+
+    const parseIsoDate = iso => {
+        const parts = String(iso || "").split("-").map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+        return { year: parts[0], month: parts[1], day: parts[2] };
+    };
+    const toIsoDate = (year, month, day) =>
+        `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const formatHours = hours => {
+        const num = Number(hours);
+        if (!Number.isFinite(num) || num <= 0) return "";
+        return `${Number.isInteger(num) ? num : Number(num.toFixed(2))}h`;
+    };
+    const getHolidaysForDate = (payload, year, month, day) => {
+        const iso = toIsoDate(year, month, day);
+        const matches = [];
+        const seen = new Set();
+        for (const h of payload.holidays || []) {
+            let hit = false;
+            if (h.isRecurring) {
+                const parsed = parseIsoDate(h.date);
+                hit = Boolean(parsed && parsed.month === month && parsed.day === day);
+            } else {
+                hit = h.date === iso;
+            }
+            if (hit) {
+                const key = `${h.name}|${h.scopeLabel || ""}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    matches.push(h);
+                }
+            }
+        }
+        return matches;
+    };
+    const getLeavesForDate = (payload, iso) =>
+        (payload.approvedLeaves || []).filter(lv => lv.fromDate <= iso && iso <= lv.toDate);
+
+    const classifyCalendarDay = (state, year, month, day) => {
+        const { payload, patternByDow, labels } = state;
+        const dt = new Date(year, month - 1, day);
+        const dow = dt.getDay();
+        const iso = toIsoDate(year, month, day);
+        const pat = patternByDow.get(dow);
+        const isWorkingWeekday = pat ? Boolean(pat.isWorkingDay) : (dow !== 0 && dow !== 6);
+        const holidays = getHolidaysForDate(payload, year, month, day);
+        const hasHoliday = holidays.length > 0;
+        const isHolidayOff = hasHoliday && payload.observePublicHolidays;
+        const isHolidayWorking = hasHoliday && !payload.observePublicHolidays && isWorkingWeekday;
+        const leaves = getLeavesForDate(payload, iso);
+        const isLeave = leaves.length > 0 && isWorkingWeekday && !isHolidayOff;
+
+        let tone = "working";
+        let statusLabel = labels.working;
+        if (isHolidayOff) {
+            tone = "holiday";
+            statusLabel = labels.holiday;
+        } else if (isLeave) {
+            tone = "leave";
+            statusLabel = labels.leave;
+        } else if (isHolidayWorking) {
+            tone = "holiday-work";
+            statusLabel = labels.holidayWorking;
+        } else if (!isWorkingWeekday) {
+            tone = "rest";
+            statusLabel = labels.rest;
+        }
+
+        return {
+            iso,
+            dt,
+            pat,
+            isWorkingWeekday,
+            holidays,
+            leaves,
+            isHolidayOff,
+            isHolidayWorking,
+            isLeave,
+            tone,
+            statusLabel
+        };
+    };
+
+    const renderCalendar = el => {
+        const state = calendarStates.get(el);
+        if (!state) return;
+        const { payload, labels, viewYear, viewMonth, selectedIso } = state;
+        const lang = document.documentElement.lang || undefined;
+
+        const titleEl = el.querySelector("[data-cal-title]");
+        if (titleEl) {
+            const monthDate = new Date(viewYear, viewMonth - 1, 1);
+            titleEl.textContent = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }).format(monthDate);
+        }
+
+        const gridEl = el.querySelector("[data-cal-grid]");
+        if (gridEl) {
+            gridEl.replaceChildren();
+            const firstDow = new Date(viewYear, viewMonth - 1, 1).getDay();
+            const startOffset = (firstDow + 6) % 7;
+            const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+            const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+            const dateFmt = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+            for (let i = 0; i < totalCells; i++) {
+                const cellDate = new Date(viewYear, viewMonth - 1, 1 - startOffset + i);
+                const cy = cellDate.getFullYear();
+                const cm = cellDate.getMonth() + 1;
+                const cd = cellDate.getDate();
+                const isOutside = cm !== viewMonth || cy !== viewYear;
+                const info = classifyCalendarDay(state, cy, cm, cd);
+                const isToday = info.iso === payload.today;
+                const isSelected = info.iso === selectedIso;
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "workspace-cal-day";
+                btn.dataset.calDay = info.iso;
+                btn.dataset.calTone = info.tone;
+                if (isOutside) btn.classList.add("is-outside");
+                if (isToday) btn.classList.add("is-today");
+                if (isSelected) btn.classList.add("is-selected");
+                btn.setAttribute("aria-pressed", String(isSelected));
+
+                const ariaParts = [dateFmt.format(cellDate), info.statusLabel];
+                if (info.holidays.length > 0) ariaParts.push(info.holidays.map(h => h.name).join(", "));
+                if (info.isLeave) ariaParts.push(info.leaves.map(l => l.leaveType).join(", "));
+                btn.setAttribute("aria-label", ariaParts.join(" · "));
+                btn.title = ariaParts.join(" · ");
+
+                const num = document.createElement("span");
+                num.className = "workspace-cal-num";
+                num.textContent = String(cd);
+                btn.appendChild(num);
+
+                if (info.holidays.length > 0 || info.isLeave) {
+                    const dots = document.createElement("span");
+                    dots.className = "workspace-cal-dots";
+                    dots.setAttribute("aria-hidden", "true");
+                    if (info.holidays.length > 0) {
+                        const d = document.createElement("i");
+                        d.className = info.isHolidayOff ? "is-holiday" : "is-holiday-work";
+                        dots.appendChild(d);
+                    }
+                    if (info.isLeave) {
+                        const d = document.createElement("i");
+                        d.className = "is-leave";
+                        dots.appendChild(d);
+                    }
+                    btn.appendChild(dots);
+                }
+
+                gridEl.appendChild(btn);
+            }
+        }
+
+        const detailEl = el.querySelector("[data-cal-detail]");
+        if (detailEl) {
+            detailEl.replaceChildren();
+            const parsedSel = parseIsoDate(selectedIso) || parseIsoDate(payload.today);
+            if (parsedSel) {
+                const info = classifyCalendarDay(state, parsedSel.year, parsedSel.month, parsedSel.day);
+                const dateLabel = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(info.dt);
+
+                const top = document.createElement("div");
+                top.className = "workspace-cal-detail-top";
+
+                const dateStrong = document.createElement("strong");
+                dateStrong.textContent = dateLabel;
+                top.appendChild(dateStrong);
+
+                const badge = document.createElement("span");
+                badge.className = "workspace-cal-badge";
+                badge.dataset.calTone = info.tone;
+                badge.textContent = info.statusLabel;
+                top.appendChild(badge);
+                detailEl.appendChild(top);
+
+                const notes = [];
+                if (info.holidays.length > 0) {
+                    notes.push(info.holidays.map(h => h.scopeLabel ? `${h.name} (${h.scopeLabel})` : h.name).join(" · "));
+                }
+                if (info.isLeave) {
+                    notes.push(info.leaves.map(l => l.leaveType).join(", "));
+                }
+                if ((info.tone === "working" || info.tone === "holiday-work") && info.pat) {
+                    const parts = [];
+                    if (info.pat.shiftTime) parts.push(info.pat.shiftTime);
+                    const hrs = formatHours(info.pat.hours);
+                    if (hrs) parts.push(hrs);
+                    if (parts.length > 0) notes.push(parts.join(" · "));
+                }
+
+                if (notes.length > 0) {
+                    const sub = document.createElement("small");
+                    sub.className = "workspace-cal-detail-sub";
+                    sub.textContent = notes.join(" — ");
+                    detailEl.appendChild(sub);
+                }
+            }
+        }
+
+        const holidaysEl = el.querySelector("[data-cal-holidays]");
+        if (holidaysEl) {
+            holidaysEl.replaceChildren();
+            const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+            const shortFmt = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" });
+            const monthItems = [];
+            for (let d = 1; d <= daysInMonth; d++) {
+                const hs = getHolidaysForDate(payload, viewYear, viewMonth, d);
+                for (const h of hs) {
+                    monthItems.push({
+                        iso: toIsoDate(viewYear, viewMonth, d),
+                        shortDate: shortFmt.format(new Date(viewYear, viewMonth - 1, d)),
+                        name: h.name,
+                        scope: h.scopeLabel
+                    });
+                }
+            }
+            if (monthItems.length === 0) {
+                const empty = document.createElement("span");
+                empty.className = "workspace-cal-no-holidays";
+                empty.textContent = labels.noHolidays;
+                holidaysEl.appendChild(empty);
+            } else {
+                for (const item of monthItems) {
+                    const chip = document.createElement("button");
+                    chip.type = "button";
+                    chip.className = "workspace-cal-holiday-chip" + (item.iso === selectedIso ? " is-selected" : "");
+                    chip.dataset.calDay = item.iso;
+
+                    const dtSpan = document.createElement("b");
+                    dtSpan.textContent = item.shortDate;
+                    const nmSpan = document.createElement("span");
+                    nmSpan.textContent = item.scope ? `${item.name} (${item.scope})` : item.name;
+                    chip.append(dtSpan, nmSpan);
+                    holidaysEl.appendChild(chip);
+                }
+            }
+        }
+    };
+
+    const initCalendars = root => {
+        root.querySelectorAll("[data-workspace-calendar]").forEach(el => {
+            const raw = el.dataset.calendarJson;
+            if (!raw) return;
+            let payload;
+            try {
+                payload = JSON.parse(raw);
+            } catch {
+                return;
+            }
+            const todayParts = parseIsoDate(payload.today) || (() => {
+                const now = new Date();
+                return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+            })();
+            const patternByDow = new Map();
+            for (const p of payload.weekPattern || []) {
+                patternByDow.set(Number(p.dayOfWeek), p);
+            }
+            calendarStates.set(el, {
+                payload,
+                patternByDow,
+                viewYear: todayParts.year,
+                viewMonth: todayParts.month,
+                selectedIso: toIsoDate(todayParts.year, todayParts.month, todayParts.day),
+                labels: {
+                    working: el.dataset.labelWorking || "Working day",
+                    rest: el.dataset.labelRest || "Rest day",
+                    holiday: el.dataset.labelHoliday || "Holiday (day off)",
+                    holidayWorking: el.dataset.labelHolidayWorking || "Public holiday (working shift)",
+                    leave: el.dataset.labelLeave || "Approved leave",
+                    noHolidays: el.dataset.labelNoHolidays || "No public holidays this month",
+                    today: el.dataset.labelToday || "Today"
+                }
+            });
+            renderCalendar(el);
+        });
+    };
+
+    let heroCarouselTimer = null;
+    const initHeroCarousel = () => {
+        if (heroCarouselTimer) {
+            clearInterval(heroCarouselTimer);
+            heroCarouselTimer = null;
+        }
+        const carousel = document.querySelector("[data-hero-carousel]");
+        if (!carousel) return;
+        const slides = [...carousel.querySelectorAll("[data-hero-slide]")];
+        const dots = [...carousel.querySelectorAll("[data-hero-dot]")];
+        if (slides.length <= 1) return;
+
+        let index = 0;
+        let paused = false;
+        const show = next => {
+            index = ((next % slides.length) + slides.length) % slides.length;
+            slides.forEach((slide, i) => {
+                const active = i === index;
+                slide.classList.toggle("is-current", active);
+                slide.setAttribute("aria-hidden", String(!active));
+            });
+            dots.forEach((dot, i) => {
+                const active = i === index;
+                dot.classList.toggle("is-current", active);
+                dot.setAttribute("aria-selected", String(active));
+            });
+        };
+
+        carousel.querySelector("[data-hero-prev]")?.addEventListener("click", () => show(index - 1));
+        carousel.querySelector("[data-hero-next]")?.addEventListener("click", () => show(index + 1));
+        dots.forEach(dot => dot.addEventListener("click", () => show(Number(dot.dataset.heroDot) || 0)));
+        carousel.addEventListener("mouseenter", () => { paused = true; });
+        carousel.addEventListener("mouseleave", () => { paused = false; });
+        carousel.addEventListener("focusin", () => { paused = true; });
+        carousel.addEventListener("focusout", () => { paused = false; });
+
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            heroCarouselTimer = setInterval(() => {
+                if (!carousel.isConnected) {
+                    clearInterval(heroCarouselTimer);
+                    heroCarouselTimer = null;
+                    return;
+                }
+                if (!paused) show(index + 1);
+            }, 7000);
+        }
+    };
+
+    const initWorkspace = () => {
+        hideTooltip();
+        document.body.classList.remove("workspace-drawer-open");
+        initHeroCarousel();
         const root = getRoot();
-        if (!root) return;
-        customizeFilter = "all";
+        if (!root) {
+            document.querySelectorAll("[data-workspace-portal='true']").forEach(el => el.remove());
+            return;
+        }
+        portalDrawer(root);
+        drawerQuery = "";
+        drawerShownOnly = false;
         captureDefaultOrder(root);
         const prefs = loadPrefs(root);
         applyOrder(root, prefs);
         let savedTab = "overview";
         try { savedTab = sessionStorage.getItem(tabStorageKey()) || "overview"; } catch { }
+        drawerTab = savedTab;
         applyWorkspaceView(savedTab, prefs);
+        initCalendars(root);
         animateMetrics();
     };
+
     document.addEventListener("click", event => {
         const root = getRoot();
         const tabButton = event.target.closest("[data-workspace-dashboard] [data-workspace-tab]");
         if (tabButton) {
             const section = tabButton.dataset.workspaceTab || "overview";
+            drawerTab = section;
             applyWorkspaceView(section);
             try { sessionStorage.setItem(tabStorageKey(), section); } catch { }
             return;
         }
-        const filterBtn = event.target.closest("[data-workspace-dashboard] [data-customize-filter]");
-        if (filterBtn && root) {
-            customizeFilter = filterBtn.dataset.customizeFilter || "all";
-            renderCustomizePanel();
+        const drawerTabBtn = event.target.closest("[data-workspace-customize-panel] [data-drawer-tab]");
+        if (drawerTabBtn && root) {
+            drawerTab = drawerTabBtn.dataset.drawerTab || "overview";
+            applyWorkspaceView(drawerTab);
+            try { sessionStorage.setItem(tabStorageKey(), drawerTab); } catch { }
+            renderCustomizeDrawer();
             return;
         }
-        const bulkBtn = event.target.closest("[data-workspace-dashboard] [data-customize-bulk]");
+        const shownOnlyBtn = event.target.closest("[data-workspace-customize-panel] [data-customize-shown-only]");
+        if (shownOnlyBtn && root) {
+            drawerShownOnly = !drawerShownOnly;
+            renderCustomizeDrawer();
+            return;
+        }
+        const switchBtn = event.target.closest("[data-workspace-customize-panel] [data-customize-switch]");
+        if (switchBtn && root) {
+            const id = switchBtn.dataset.customizeSwitch;
+            const currentlyOn = switchBtn.getAttribute("aria-checked") === "true";
+            toggleCardForTab(root, id, !currentlyOn);
+            return;
+        }
+        const bulkBtn = event.target.closest("[data-workspace-customize-panel] [data-customize-bulk]");
         if (bulkBtn && root) {
             const { customizeBulk: action, customizeKind: kind } = bulkBtn.dataset;
-            const container = root.querySelector(`[data-widget-container="${kind}"]`);
-            if (!container) return;
-            const targets = [...container.querySelectorAll(":scope > [data-widget-id]")]
-                .filter(w => customizeFilter === "all" || (w.dataset.workspaceSection || "overview") === customizeFilter)
-                .map(w => w.dataset.widgetId);
+            const hasTabs = root.querySelectorAll("[data-workspace-tabs] [data-workspace-tab]").length > 1;
+            const activeTab = hasTabs ? drawerTab : "overview";
             const prefs = loadPrefs(root);
-            const hiddenSet = new Set(prefs.hidden);
+            const targets = getMatchingWidgets(root, kind, activeTab, hasTabs, prefs, drawerQuery, false)
+                .map(w => w.dataset.widgetId);
+            const hidden = new Set(prefs.hidden);
+            const pinned = new Set(prefs.overviewPinned);
+            const unpinned = new Set(prefs.overviewUnpinned);
+            const show = action === "show";
             for (const id of targets) {
-                if (action === "show") hiddenSet.delete(id);
-                else hiddenSet.add(id);
+                if (hasTabs && activeTab === "overview") {
+                    if (show) {
+                        hidden.delete(id);
+                        unpinned.delete(id);
+                        pinned.add(id);
+                    } else {
+                        pinned.delete(id);
+                        unpinned.add(id);
+                    }
+                } else {
+                    if (show) hidden.delete(id);
+                    else hidden.add(id);
+                }
             }
-            prefs.hidden = [...hiddenSet];
+            prefs.hidden = [...hidden];
+            prefs.overviewPinned = [...pinned];
+            prefs.overviewUnpinned = [...unpinned];
             savePrefs(root, prefs);
             applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
-            renderCustomizePanel();
+            renderCustomizeDrawer();
             return;
         }
         const toggleCustomize = event.target.closest("[data-workspace-dashboard] [data-workspace-customize-toggle]");
         if (toggleCustomize && root) {
-            const panel = root.querySelector("[data-workspace-customize-panel]");
-            if (!panel) return;
-            const opening = panel.hidden;
-            panel.hidden = !opening;
-            toggleCustomize.setAttribute("aria-expanded", String(opening));
-            if (opening) renderCustomizePanel();
+            const panel = getDrawer();
+            setDrawerOpen(root, Boolean(panel?.hidden));
             return;
         }
-        const closeCustomize = event.target.closest("[data-workspace-dashboard] [data-workspace-customize-close]");
+        const closeCustomize = event.target.closest("[data-workspace-customize-close], [data-workspace-customize-backdrop]");
         if (closeCustomize && root) {
-            const panel = root.querySelector("[data-workspace-customize-panel]");
-            const btn = root.querySelector("[data-workspace-customize-toggle]");
-            if (panel) panel.hidden = true;
-            if (btn) btn.setAttribute("aria-expanded", "false");
+            setDrawerOpen(root, false);
             return;
         }
-        const resetCustomize = event.target.closest("[data-workspace-dashboard] [data-workspace-customize-reset]");
+        const resetCustomize = event.target.closest("[data-workspace-customize-reset]");
         if (resetCustomize && root) {
             try { localStorage.removeItem(getPrefsKey(root)); } catch { }
-            const fresh = { hidden: [], order: {} };
+            const fresh = emptyPrefs();
             applyOrder(root, fresh);
             applyWorkspaceView(root.dataset.activeSection || "overview", fresh);
-            renderCustomizePanel();
+            renderCustomizeDrawer();
             return;
         }
-        const moveBtn = event.target.closest("[data-workspace-dashboard] [data-customize-move]");
+        const moveBtn = event.target.closest("[data-workspace-customize-panel] [data-customize-move]");
         if (moveBtn && root) {
             const { customizeKind: kind, customizeId: id, customizeMove: dir } = moveBtn.dataset;
-            const container = root.querySelector(`[data-widget-container="${kind}"]`);
-            if (!container) return;
-            const visibleIds = [...container.querySelectorAll(":scope > [data-widget-id]")]
-                .filter(w => customizeFilter === "all" || (w.dataset.workspaceSection || "overview") === customizeFilter)
+            const hasTabs = root.querySelectorAll("[data-workspace-tabs] [data-workspace-tab]").length > 1;
+            const activeTab = hasTabs ? drawerTab : "overview";
+            const prefs = loadPrefs(root);
+            const visibleIds = getMatchingWidgets(root, kind, activeTab, hasTabs, prefs, drawerQuery, drawerShownOnly)
                 .map(w => w.dataset.widgetId);
             const visIdx = visibleIds.indexOf(id);
             const neighborIdx = dir === "up" ? visIdx - 1 : visIdx + 1;
@@ -359,6 +892,47 @@
             });
             return;
         }
+        const calNavBtn = event.target.closest("[data-workspace-calendar] [data-cal-nav]");
+        if (calNavBtn) {
+            const calEl = calNavBtn.closest("[data-workspace-calendar]");
+            const state = calEl ? calendarStates.get(calEl) : null;
+            if (!state) return;
+            const delta = Number(calNavBtn.dataset.calNav) || 0;
+            const next = new Date(state.viewYear, state.viewMonth - 1 + delta, 1);
+            state.viewYear = next.getFullYear();
+            state.viewMonth = next.getMonth() + 1;
+            const todayParts = parseIsoDate(state.payload.today);
+            state.selectedIso = todayParts && todayParts.year === state.viewYear && todayParts.month === state.viewMonth
+                ? state.payload.today
+                : toIsoDate(state.viewYear, state.viewMonth, 1);
+            renderCalendar(calEl);
+            return;
+        }
+        const calTodayBtn = event.target.closest("[data-workspace-calendar] [data-cal-today]");
+        if (calTodayBtn) {
+            const calEl = calTodayBtn.closest("[data-workspace-calendar]");
+            const state = calEl ? calendarStates.get(calEl) : null;
+            if (!state) return;
+            const todayParts = parseIsoDate(state.payload.today);
+            if (!todayParts) return;
+            state.viewYear = todayParts.year;
+            state.viewMonth = todayParts.month;
+            state.selectedIso = state.payload.today;
+            renderCalendar(calEl);
+            return;
+        }
+        const calDayBtn = event.target.closest("[data-workspace-calendar] [data-cal-day]");
+        if (calDayBtn) {
+            const calEl = calDayBtn.closest("[data-workspace-calendar]");
+            const state = calEl ? calendarStates.get(calEl) : null;
+            const parsed = parseIsoDate(calDayBtn.dataset.calDay);
+            if (!state || !parsed) return;
+            state.viewYear = parsed.year;
+            state.viewMonth = parsed.month;
+            state.selectedIso = calDayBtn.dataset.calDay;
+            renderCalendar(calEl);
+            return;
+        }
         const button = event.target.closest("[data-workspace-dashboard] [data-pay-amount]");
         if (!button) return;
         const reveal = button.getAttribute("aria-pressed") !== "true";
@@ -368,33 +942,16 @@
         button.textContent = reveal ? button.dataset.hideLabel : original;
         button.setAttribute("aria-pressed", String(reveal));
     });
-    document.addEventListener("change", event => {
-        const checkbox = event.target.closest("[data-workspace-dashboard] input[data-customize-toggle]");
-        if (!checkbox) return;
-        const root = getRoot();
-        if (!root) return;
-        const id = checkbox.dataset.customizeToggle;
-        const prefs = loadPrefs(root);
-        const hiddenSet = new Set(prefs.hidden);
-        if (checkbox.checked) hiddenSet.delete(id);
-        else hiddenSet.add(id);
-        prefs.hidden = [...hiddenSet];
-        savePrefs(root, prefs);
-        applyWorkspaceView(root.dataset.activeSection || "overview", prefs);
-        checkbox.closest(".workspace-customize-item")?.classList.toggle("is-hidden", !checkbox.checked);
-        const kind = checkbox.closest(".workspace-customize-item")?.dataset.customizeKind;
-        if (kind) {
-            const panel = root.querySelector("[data-workspace-customize-panel]");
-            const countEl = panel?.querySelector(`[data-customize-group-count="${kind}"]`);
-            const list = panel?.querySelector(`[data-customize-list="${kind}"]`);
-            if (countEl && list) {
-                const boxes = [...list.querySelectorAll("input[data-customize-toggle]")];
-                countEl.textContent = `${boxes.filter(b => b.checked).length}/${boxes.length}`;
-            }
-        }
+
+    document.addEventListener("input", event => {
+        const search = event.target.closest("[data-workspace-customize-panel] [data-customize-search]");
+        if (!search) return;
+        drawerQuery = search.value || "";
+        renderCustomizeDrawer();
     });
+
     document.addEventListener("dragstart", event => {
-        const item = event.target.closest(".workspace-customize-item[data-customize-id]");
+        const item = event.target.closest(".workspace-drawer-item[data-customize-id]");
         if (!item) return;
         dragState = { id: item.dataset.customizeId, kind: item.dataset.customizeKind };
         item.classList.add("is-dragging");
@@ -405,21 +962,21 @@
     });
     document.addEventListener("dragover", event => {
         if (!dragState) return;
-        const target = event.target.closest(".workspace-customize-item[data-customize-id]");
+        const target = event.target.closest(".workspace-drawer-item[data-customize-id]");
         if (!target || target.dataset.customizeKind !== dragState.kind || target.dataset.customizeId === dragState.id) return;
         event.preventDefault();
-        document.querySelectorAll(".workspace-customize-item.is-drag-over").forEach(el => {
+        document.querySelectorAll(".workspace-drawer-item.is-drag-over").forEach(el => {
             if (el !== target) el.classList.remove("is-drag-over");
         });
         target.classList.add("is-drag-over");
     });
     document.addEventListener("dragleave", event => {
-        const target = event.target.closest(".workspace-customize-item.is-drag-over");
+        const target = event.target.closest(".workspace-drawer-item.is-drag-over");
         if (target && !target.contains(event.relatedTarget)) target.classList.remove("is-drag-over");
     });
     document.addEventListener("drop", event => {
         if (!dragState) return;
-        const target = event.target.closest(".workspace-customize-item[data-customize-id]");
+        const target = event.target.closest(".workspace-drawer-item[data-customize-id]");
         if (!target || target.dataset.customizeKind !== dragState.kind) return;
         event.preventDefault();
         const root = getRoot();
@@ -427,7 +984,7 @@
         const targetId = target.dataset.customizeId;
         const kind = dragState.kind;
         dragState = null;
-        document.querySelectorAll(".workspace-customize-item.is-dragging, .workspace-customize-item.is-drag-over")
+        document.querySelectorAll(".workspace-drawer-item.is-dragging, .workspace-drawer-item.is-drag-over")
             .forEach(el => el.classList.remove("is-dragging", "is-drag-over"));
         if (!root || srcId === targetId) return;
         reorderKind(root, kind, ids => {
@@ -442,16 +999,15 @@
     });
     document.addEventListener("dragend", () => {
         dragState = null;
-        document.querySelectorAll(".workspace-customize-item.is-dragging, .workspace-customize-item.is-drag-over")
+        document.querySelectorAll(".workspace-drawer-item.is-dragging, .workspace-drawer-item.is-drag-over")
             .forEach(el => el.classList.remove("is-dragging", "is-drag-over"));
     });
     document.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
         const root = getRoot();
-        const panel = root?.querySelector("[data-workspace-customize-panel]");
+        const panel = getDrawer();
         if (!panel || panel.hidden) return;
-        panel.hidden = true;
-        root.querySelector("[data-workspace-customize-toggle]")?.setAttribute("aria-expanded", "false");
+        setDrawerOpen(root, false);
     });
     initWorkspace();
     document.addEventListener("hrms:page-ready", initWorkspace);

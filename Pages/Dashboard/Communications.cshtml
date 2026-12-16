@@ -78,7 +78,7 @@
     {
         @if (detail == null) { @await Html.PartialAsync("_CircularList", Model) }
         else { @await Html.PartialAsync("_CircularDetail", Model) }
-        @if (Model.Manage && (detail == null ? Model.Access.Permission.CanCreate : detail.Phase == "Draft" && Model.Access.Permission.CanEdit))
+        @if (Model.Manage && (detail == null ? Model.Access.Permission.CanCreate : Model.Access.Permission.CanEdit))
         {
             @await Html.PartialAsync("_CircularEditor", Model)
         }
@@ -223,8 +223,7 @@
                 @await Html.PartialAsync("_CommunicationDetail", Model)
             }
         }
-        @if (Model.Manage && (detail == null && Model.Access.Permission.CanCreate ||
-            detail?.Phase == "Draft" && Model.Access.Permission.CanEdit))
+        @if (Model.Manage && (detail == null ? Model.Access.Permission.CanCreate : Model.Access.Permission.CanEdit))
         {
             @await Html.PartialAsync("_CommunicationEditor", Model)
         }

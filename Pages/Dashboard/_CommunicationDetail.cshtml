@@ -42,12 +42,9 @@
                             </button>
                         }
                     }
-                    @if (status != "Archived")
-                    {
-                        <button class="dashboard-button company-cancel-button" name="command" value="archive" data-confirm="Archive this item and remove it from employee view?" aria-disabled="@(!Model.Access.Permission.CanDelete ? "true" : null)" title="@(!Model.Access.Permission.CanDelete ? "Delete permission is required" : null)">
-                            @if (!Model.Access.Permission.CanDelete) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Archive
-                        </button>
-                    }
+                    <button class="dashboard-button company-cancel-button" name="command" value="delete" data-confirm="Permanently delete this item?" aria-disabled="@(!Model.Access.Permission.CanDelete ? "true" : null)" title="@(!Model.Access.Permission.CanDelete ? "Delete permission is required" : null)">
+                        @if (!Model.Access.Permission.CanDelete) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Delete
+                    </button>
                 </form>
             </div>
         }
@@ -99,16 +96,8 @@
                 </div>
             }
             @if (!Model.Attachments.Any(file => !file.Main)) { <p class="comms-muted">No supporting files.</p> }
-            @if (Model.Related is { } announcement)
-            {
-                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="announcements" asp-route-id="@announcement.Id" asp-route-workspace="employee">Related announcement</a>
-            }
         </aside>
     </div>
-}
-else if (Model.Related is { } relatedCircular)
-{
-    <div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@relatedCircular.Id" asp-route-workspace="employee">View circular</a></div>
 }
 @if (Model.Manage)
 {

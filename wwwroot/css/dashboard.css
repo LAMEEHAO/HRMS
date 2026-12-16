@@ -1581,6 +1581,8 @@ summary {
   color: light-dark(#858e99, var(--appearance-dark-muted));
 }
 .dashboard-search kbd {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 3px 6px;
   color: light-dark(#89919b, var(--appearance-dark-muted));
   font: 10px/1.2 inherit;

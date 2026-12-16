@@ -17,8 +17,7 @@
             { <span class="score-pill" data-tone="@workspace.Tone(workspace.Status(item))">@await Html.PartialAsync("_CorporateKpiIcon", workspace.Icon(workspace.Status(item))) @workspace.Status(item)</span> }
             <time>@workspace.LibraryDate(item).ToString("dd MMM yyyy")</time>
             @if (!string.IsNullOrEmpty(item.Reference)) { <span>@item.Reference</span> }
-            @if (!workspace.IsAnnouncements) { <span>@workspace.AttachmentCounts.GetValueOrDefault(item.Id) attachments</span> }
-            @if (workspace.IsAnnouncements && item.CircularId.HasValue) { <span class="score-pill" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "book-open") Linked circular</span> }
+            @if (!workspace.IsAnnouncements) { var attCount = workspace.AttachmentCounts.GetValueOrDefault(item.Id); <span>@attCount @(attCount == 1 ? "attachment" : "attachments")</span> }
         </div>
         @if (workspace.IsAnnouncements) { <p>@item.Message</p> }
     </div>

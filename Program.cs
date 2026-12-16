@@ -456,6 +456,7 @@ builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<ICompanyEmailSettingsService, CompanyEmailSettingsService>();
 builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<CommunicationsService>();
+builder.Services.AddScoped<DashboardCarouselService>();
 builder.Services.AddHostedService<CommunicationsEmailWorker>();
 builder.Services.AddScoped<PasswordLinkService>();
 builder.Services.AddScoped<EmailTemplateRenderer>();

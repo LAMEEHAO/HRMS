@@ -42,6 +42,9 @@ public sealed class ModuleModel(
         if (moduleSlug is CommunicationsService.Announcements or CommunicationsService.Circulars)
             return RedirectToPage("/Dashboard/Communications", new { roleDashboard, section = moduleSlug });
 
+        if (moduleSlug.Equals(DashboardCarouselService.ModuleSlug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/CarouselSetup", new { roleDashboard });
+
         // Preserve the original sidebar/bookmark URL; the destination enforces live HR access.
         if (moduleSlug.Equals("360-appraisal", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(

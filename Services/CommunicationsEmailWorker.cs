@@ -14,7 +14,6 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            if (!options.Value.EmailDeliveryEnabled) continue;
             try { await ProcessAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception ex) { logger.LogError(ex, "Communications delivery polling failed"); }
@@ -26,13 +25,27 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HrmsDbContext>();
         if (!await db.Modules.AnyAsync(m => m.ModuleCode == "ANNOUNCEMENTS" && m.IsActive && m.DeletedAt == null, ct)) return;
+        var communications = scope.ServiceProvider.GetRequiredService<CommunicationsService>();
+        var readyAt = DateTimeOffset.UtcNow;
+
+        // Ensure any newly-live scheduled announcements push real-time in-app notifications to their audience.
+        var activeAnnouncements = await db.Set<CommunicationItem>().AsNoTracking()
+            .Where(item => item.Kind == CommunicationsService.Announcements && item.Phase == "Published" &&
+                item.StartsAt <= readyAt && (item.EndsAt == null || item.EndsAt > readyAt))
+            .OrderByDescending(item => item.StartsAt)
+            .Take(20)
+            .ToListAsync(ct);
+        foreach (var live in activeAnnouncements)
+            await communications.NotifyAudienceAsync(live, ct);
+
+        if (!options.Value.EmailDeliveryEnabled) return;
+
         var sender = scope.ServiceProvider.GetRequiredService<IHrmsEmailSender>();
         var deliveries = db.Set<CommunicationDelivery>();
         var stale = DateTimeOffset.UtcNow.AddHours(-1);
         // An interrupted SMTP attempt may have reached the recipient. Do not send it again automatically.
         await deliveries.Where(d => d.State == "Sending" && d.AttemptedAt < stale)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.State, "Unconfirmed"), ct);
-        var readyAt = DateTimeOffset.UtcNow;
         var batch = await deliveries.AsNoTracking().Where(delivery => delivery.State == "Queued" &&
                 db.Set<CommunicationItem>().Any(item => item.Id == delivery.ItemId &&
                     (item.Phase != "Published" || item.StartsAt <= readyAt)))
@@ -46,8 +59,8 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
                 .SetProperty(d => d.AttemptedAt, now), ct) == 0) continue;
 
             var item = await db.Set<CommunicationItem>().AsNoTracking().SingleOrDefaultAsync(i => i.Id == delivery.ItemId &&
+                i.CompanyId == delivery.CompanyId &&
                 i.Audience.Any(a => a.CompanyId == delivery.CompanyId), ct);
-            var communications = scope.ServiceProvider.GetRequiredService<CommunicationsService>();
             var eligible = await communications.AudienceAccounts(delivery.ItemId).AnyAsync(account =>
                 account.Id == delivery.UserId && account.CompanyId == delivery.CompanyId && account.Email == delivery.Address, ct);
             var state = "Skipped";
@@ -55,7 +68,8 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
             {
                 try
                 {
-                    await sender.SendAsync(CommunicationsService.Email(item, delivery.Address, delivery.CompanyId, delivery.Link), ct);
+                    var email = await communications.BuildEmailAsync(item, delivery.Address, delivery.CompanyId, delivery.Link, ct: ct);
+                    await sender.SendAsync(email, ct);
                     state = "Sent";
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
