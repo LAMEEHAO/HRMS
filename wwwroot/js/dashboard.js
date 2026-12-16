@@ -663,6 +663,17 @@
 
                 window.hrmsReturn?.activate(window.history.state);
                 syncSidebarSelection(responseUrl, nextDocument);
+                const nextBadge = nextDocument.querySelector("[data-announcement-unread-badge]");
+                const currentBadge = document.querySelector("[data-announcement-unread-badge]");
+                if (currentBadge && nextBadge) {
+                    currentBadge.textContent = nextBadge.textContent;
+                    currentBadge.hidden = nextBadge.hidden;
+                } else if (currentBadge && !nextBadge) {
+                    currentBadge.remove();
+                } else if (!currentBadge && nextBadge) {
+                    const targetLink = document.querySelector('.dashboard-sidebar a[href*="/communications/announcements"]');
+                    if (targetLink) targetLink.appendChild(document.importNode(nextBadge, true));
+                }
                 renderedNavigationUrl = responseUrl.href;
                 return true;
             };

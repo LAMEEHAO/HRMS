@@ -19,16 +19,46 @@ public sealed class NotificationAccess(
     > permissions = [];
 
     private readonly Dictionary<(string Type, long Entity, long User, long Company), bool> inboxEntityVisibility = [];
+    private readonly Dictionary<(Guid AnnouncementId, long User, long Company), bool> inboxAnnouncementVisibility = [];
 
     internal async Task PrimeInboxEntitiesAsync(
         long userId, long companyId, IReadOnlyList<NotificationRecipient> rows, CancellationToken ct)
     {
         inboxEntityVisibility.Clear();
+        inboxAnnouncementVisibility.Clear();
         var principal = await PrincipalAsync(userId, companyId, ct);
         if (principal is null) return;
         var employeeId = long.TryParse(principal.FindFirstValue("employee_id"), out var employee) ? (long?)employee : null;
         foreach (var group in rows.GroupBy(row => row.EntityType))
         {
+            if (group.Key == nameof(CommunicationItem))
+            {
+                var itemIds = group
+                    .Select(row => Guid.TryParse(row.State, out var gid) ? (Guid?)gid : null)
+                    .Where(id => id.HasValue)
+                    .Select(id => id!.Value)
+                    .Distinct()
+                    .ToArray();
+                if (itemIds.Length == 0) continue;
+
+                var now = DateTimeOffset.UtcNow;
+                var allowedItems = (await db.Set<CommunicationItem>().AsNoTracking()
+                    .Where(i => itemIds.Contains(i.Id) && i.CompanyId == companyId &&
+                        i.Kind == CommunicationsService.Announcements && i.Phase == "Published" &&
+                        i.StartsAt <= now && (i.EndsAt == null || i.EndsAt > now) &&
+                        i.Audience.Any(a => a.CompanyId == companyId &&
+                            (!a.Departments.Any() || db.Employees.Any(e =>
+                                e.CompanyId == companyId && e.IsActive && e.DeletedAt == null &&
+                                db.Users.Any(u => u.Id == userId && u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null) &&
+                                a.Departments.Any(d => d.DepartmentId == e.DepartmentId)))))
+                    .Select(i => i.Id)
+                    .Distinct()
+                    .ToListAsync(ct)).ToHashSet();
+                foreach (var id in itemIds)
+                    inboxAnnouncementVisibility[(id, userId, companyId)] = allowedItems.Contains(id);
+                continue;
+            }
+
             IQueryable<long>? visible = group.Key switch
             {
                 "Course" => CourseEntities(userId, companyId, employeeId),
@@ -45,7 +75,11 @@ public sealed class NotificationAccess(
         }
     }
 
-    internal void ClearInboxEntities() => inboxEntityVisibility.Clear();
+    internal void ClearInboxEntities()
+    {
+        inboxEntityVisibility.Clear();
+        inboxAnnouncementVisibility.Clear();
+    }
 
     private IQueryable<long> CourseEntities(long userId, long companyId, long? employeeId) =>
         db.CourseEnrollments.Where(x => x.CompanyId == companyId && x.DeletedAt == null
@@ -68,6 +102,7 @@ public sealed class NotificationAccess(
         principals.Clear();
         permissions.Clear();
         inboxEntityVisibility.Clear();
+        inboxAnnouncementVisibility.Clear();
     }
 
     public async Task<ClaimsPrincipal?> PrincipalAsync(
@@ -136,6 +171,8 @@ public sealed class NotificationAccess(
             case nameof(CommunicationItem):
             {
                 if (!Guid.TryParse(r.State, out var announcementId)) return false;
+                if (inboxAnnouncementVisibility.TryGetValue((announcementId, r.UserId, r.CompanyId), out var cachedVisible))
+                    return cachedVisible;
                 var now = DateTimeOffset.UtcNow;
                 var visible = await db.Set<CommunicationItem>().AsNoTracking()
                     .Where(i => i.Id == announcementId && i.CompanyId == r.CompanyId &&

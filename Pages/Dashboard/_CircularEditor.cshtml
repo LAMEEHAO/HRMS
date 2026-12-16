@@ -2,7 +2,7 @@
 @{
     var isEdit = Model.Item is not null;
     var isPublishedEdit = Model.Item?.Phase == "Published";
-    var attachments = Model.Attachments.Where(file => !file.Main).ToArray();
+    var savedFiles = Model.Attachments.ToArray();
     var audienceCount = Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees)
         + Model.Departments.Where(d => Model.Input.DepartmentIds.Contains(d.Id) && !Model.Input.CompanyIds.Contains(d.CompanyId)).Sum(d => d.Employees);
 }
@@ -26,29 +26,39 @@
                 <label>Effective date <span aria-hidden="true">*</span><small>Date the circular takes effect.</small>
                     <input name="Input.EffectiveDate" type="date" value="@Model.Input.EffectiveDate?.ToString("yyyy-MM-dd")" required /><span asp-validation-for="Input.EffectiveDate"></span>
                 </label>
-                <label class="comms-drop circular-drop" data-drop-zone>
-                    @await Html.PartialAsync("_CorporateKpiIcon", "upload") <strong>Drag a PDF here or browse</strong><small>PDF, up to 20 MB</small>
-                    <input asp-for="Input.MainPdf" type="file" accept=".pdf,application/pdf" data-main-pdf aria-label="Choose main PDF" />
+                <label>Description<small>Optional summary or key highlights shown above the document viewer.</small>
+                    <textarea asp-for="Input.Message" rows="3" maxlength="12000" placeholder="Add a short description or key takeaways for employees..."></textarea>
                 </label>
-                @if (Model.Input.MainOnFile) { <p class="comms-muted">The saved PDF is kept until you choose a replacement.</p> }
-                <div class="circular-file-preview" data-main-file-preview hidden>
-                    <iframe title="PDF first page preview" class="comms-thumbnail" data-pdf-thumbnail hidden></iframe>
-                    <div><strong data-main-file-name></strong><small data-main-file-size></small><progress max="100" value="100" aria-label="File ready to upload"></progress>
-                        <div class="announcement-controls">
-                            <button type="button" class="circular-link" data-replace-pdf>Replace</button>
-                            <button type="button" class="circular-link" data-remove-pdf>Remove</button>
-                        </div>
-                    </div>
+                <div class="comms-upload-block" data-file-manager data-max-files="9" data-max-file-mb="10" data-max-pdf-mb="20" data-max-total-mb="40">
+                    <span class="comms-upload-label">Files <small>PDF (up to 20 MB), Word, Excel, PowerPoint, images, or TXT (up to 10 MB each) · up to 9 files</small></span>
+                    <label class="comms-drop circular-drop" data-drop-zone>
+                        @await Html.PartialAsync("_CorporateKpiIcon", "upload")
+                        <strong>Drag files here or browse</strong>
+                        <small>Stored securely in database · PDFs &amp; images preview automatically</small>
+                        <input asp-for="Input.Files" type="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.gif,.txt" multiple data-comms-files aria-label="Choose circular files" />
+                    </label>
+                    <p class="comms-muted" data-file-count role="status">@savedFiles.Length of 9 files</p>
+                    <div data-removed-files-bucket></div>
+                    @if (savedFiles.Length > 0)
+                    {
+                        <ul class="circular-file-chips comms-saved-files" data-saved-file-list>
+                            @foreach (var file in savedFiles)
+                            {
+                                var isImg = HrmsLogin.Services.CommunicationsService.IsImageFile(file.Name);
+                                <li class="score-pill comms-file-chip" data-tone="neutral" data-saved-file-id="@file.Id">
+                                    @if (isImg)
+                                    {
+                                        <img class="comms-chip-thumb" src="@Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = Model.Item!.Id, file = file.Id, inline = true, workspace = Model.Area })" alt="" />
+                                    }
+                                    <span class="comms-chip-name" title="@file.Name">@file.Name · @Math.Ceiling(file.Size / 1024d) KB</span>
+                                    <button type="button" class="circular-file-remove" data-remove-saved-file="@file.Id" aria-label="Remove @file.Name">×</button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    <ul class="circular-file-chips" data-new-file-chips></ul>
+                    <p class="comms-form-error" data-file-error role="alert" hidden></p>
                 </div>
-                <label class="comms-drop circular-drop" data-drop-zone>
-                    @await Html.PartialAsync("_CorporateKpiIcon", "paperclip") <strong>Drag supporting files here or browse</strong><small>Up to 8 files, 10 MB each</small>
-                    <input asp-for="Input.Files" type="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.txt" multiple data-circular-files aria-label="Choose supporting files" />
-                </label>
-                <p class="comms-muted" data-circular-file-count data-saved-count="@attachments.Length" role="status">@attachments.Length of 8 files</p>
-                @foreach (var file in attachments)
-                { <span class="score-pill" data-tone="neutral">@file.Name · @Math.Ceiling(file.Size / 1024d) KB</span> }
-                <ul class="circular-file-chips" data-circular-file-chips></ul>
-                <p class="comms-form-error" data-file-error role="alert" hidden></p>
             </section>
             <section class="comms-fields circular-editor-audience" aria-label="Audience">
                 <fieldset>
@@ -75,14 +85,14 @@
                             </fieldset>
                         }
                     </div>
-                    <p class="score-pill" data-tone="active" role="status">Will reach <strong data-recipient-total>@audienceCount</strong> @(audienceCount == 1 ? "employee" : "employees")</p>
+                    <p class="score-pill" data-tone="active" role="status">Will reach <strong data-recipient-total>@audienceCount</strong> <span data-recipient-word data-singular="employee" data-plural="employees">@(audienceCount == 1 ? "employee" : "employees")</span></p>
                 </fieldset>
             </section>
         </div>
         @if (Model.Error is { } error && Model.OpenWizard) { <p class="comms-form-error circular-editor-error" role="alert">@error</p> }
         <p class="comms-form-error" role="alert" data-comms-error hidden></p>
         <footer class="comms-sheet-actions">
-            <button type="button" data-close-comms class="circular-link">Cancel</button>
+            <button type="button" data-close-comms class="dashboard-button company-cancel-button">Cancel</button>
             @if (isPublishedEdit)
             {
                 <button class="dashboard-button circular-primary" name="intent" value="update">Save changes</button>

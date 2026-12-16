@@ -49,6 +49,7 @@ public sealed class CommunicationsModel(
     public IReadOnlyList<CommunicationTemplate> Templates { get; private set; } = [];
     public IReadOnlyList<HistoryRow> History { get; private set; } = [];
     public IReadOnlyList<AttachmentRow> Attachments { get; private set; } = [];
+    public IReadOnlyDictionary<Guid, IReadOnlyList<AttachmentRow>> ItemAttachments { get; private set; } = new Dictionary<Guid, IReadOnlyList<AttachmentRow>>();
     public IReadOnlyDictionary<Guid, int> AttachmentCounts { get; private set; } = new Dictionary<Guid, int>();
     public IReadOnlyDictionary<string, int> Deliveries { get; private set; } = new Dictionary<string, int>();
     public CommunicationItem? Item { get; private set; }
@@ -94,6 +95,7 @@ public sealed class CommunicationsModel(
         public bool SendEmail { get; set; } = true;
         public IFormFile? MainPdf { get; set; }
         public List<IFormFile> Files { get; set; } = [];
+        public Guid[] RemovedFileIds { get; set; } = [];
         public bool MainOnFile { get; set; }
         public int ConfirmedCount { get; set; } = -1;
         public string? Version { get; set; }
@@ -122,8 +124,12 @@ public sealed class CommunicationsModel(
         ? ["Active", "Scheduled", "Draft", "Expiring soon"]
         : ["Published this year", "Drafts", "New this month"];
     public string[] Chips => IsAnnouncements
-        ? ["All", "Draft", "Scheduled", "Active", "Expired"]
-        : ["All", "Draft", "Published"];
+        ? (Catalog.Any(item => Status(item) == "Archived")
+            ? ["All", "Draft", "Scheduled", "Active", "Expired", "Archived"]
+            : ["All", "Draft", "Scheduled", "Active", "Expired"])
+        : (Catalog.Any(item => Status(item) == "Archived")
+            ? ["All", "Draft", "Published", "Archived"]
+            : ["All", "Draft", "Published"]);
 
     public bool MatchesFilter(CommunicationItem item, string? filter) => filter switch
     {
@@ -209,6 +215,7 @@ public sealed class CommunicationsModel(
             && (string.IsNullOrEmpty(Category) || i.Category == Category)
             && (!Year.HasValue || LibraryDate(i).Year == Year)
             && (string.IsNullOrEmpty(term) || i.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                i.Message.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 i.Reference?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)).ToArray();
         var ids = Items.Select(i => i.Id).ToArray();
         Read = (await db.Set<CommunicationRead>().Where(r => r.UserId == Access.UserId && ids.Contains(r.ItemId))
@@ -221,9 +228,28 @@ public sealed class CommunicationsModel(
             Acknowledged = (await db.Set<CommunicationRead>().Where(r => r.UserId == Access.UserId &&
                 r.AcknowledgedAt != null && acknowledgmentIds.Contains(r.ItemId)).Select(r => r.ItemId).ToListAsync(ct)).ToHashSet();
         }
-        if (!IsAnnouncements)
-            AttachmentCounts = await db.Set<CommunicationFile>().Where(f => !f.Main && ids.Contains(f.ItemId))
-                .GroupBy(f => f.ItemId).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
+        if (ids.Length > 0)
+        {
+            if (IsAnnouncements && !Manage)
+            {
+                var rows = await db.Set<CommunicationFile>().AsNoTracking()
+                    .Where(f => ids.Contains(f.ItemId))
+                    .OrderByDescending(f => f.Main).ThenBy(f => f.Name)
+                    .Select(f => new { f.ItemId, Row = new AttachmentRow(f.Id, f.Name, f.Main, f.Size) })
+                    .ToListAsync(ct);
+                var grouped = rows.GroupBy(x => x.ItemId)
+                    .ToDictionary(g => g.Key, g => (IReadOnlyList<AttachmentRow>)g.Select(x => x.Row).ToList());
+                ItemAttachments = grouped;
+                AttachmentCounts = grouped.ToDictionary(kv => kv.Key, kv => kv.Value.Count);
+            }
+            else
+            {
+                AttachmentCounts = await db.Set<CommunicationFile>().AsNoTracking()
+                    .Where(f => ids.Contains(f.ItemId))
+                    .GroupBy(f => f.ItemId)
+                    .ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
+            }
+        }
 
         var defaultRef = !IsAnnouncements && Item is null && Manage
             ? await communications.NextCircularReferenceAsync(Access.CompanyId, Today.Year, ct)
@@ -242,7 +268,7 @@ public sealed class CommunicationsModel(
             PublishLater = Item?.StartsAt > Now,
             StartsAt = Item?.StartsAt is { } start ? DisplayDate(start).DateTime : null,
             EndsAt = Item?.EndsAt is { } end ? DisplayDate(end).DateTime : null,
-            SendEmail = Item is null || Item.Phase == "Draft",
+            SendEmail = MailReady && (Item is null || Item.Phase == "Draft"),
             MainOnFile = Attachments.Any(f => f.Main),
             Version = Item is null ? null : Convert.ToBase64String(Item.Version)
         };
@@ -399,30 +425,64 @@ public sealed class CommunicationsModel(
                 : Input.Reference.Trim();
         }
 
+        var maxFiles = IsAnnouncements ? 8 : 9;
+        var maxBatchBytes = (IsAnnouncements ? 36L : 40L) * 1024 * 1024;
+        var uploadedInputs = new List<(IFormFile File, bool PreferMain)>();
+        if (Input.MainPdf is { Length: > 0 }) uploadedInputs.Add((Input.MainPdf, true));
+        if (Input.Files is { Count: > 0 })
+        {
+            foreach (var f in Input.Files.Where(f => f is { Length: > 0 }))
+                uploadedInputs.Add((f, false));
+        }
+
+        var existingFiles = Id.HasValue
+            ? await db.Set<CommunicationFile>().Where(f => f.ItemId == item.Id).OrderByDescending(f => f.Main).ThenBy(f => f.Name).ToListAsync(ct)
+            : [];
+        var removeSet = (Input.RemovedFileIds ?? []).Distinct().ToHashSet();
+        var filesToDelete = existingFiles.Where(f => removeSet.Contains(f.Id)).ToList();
+        var remainingFiles = existingFiles.Where(f => !removeSet.Contains(f.Id)).ToList();
+
         var files = new List<CommunicationFile>();
+        try
+        {
+            if (uploadedInputs.Count > maxFiles || uploadedInputs.Sum(f => f.File.Length) > maxBatchBytes)
+                return await InputErrorAsync($"Upload up to {maxFiles} files and keep each upload under {(IsAnnouncements ? 36 : 40)} MB.", ct);
+            foreach (var (uploadFile, preferMain) in uploadedInputs)
+                files.Add(await ReadFileAsync(item.Id, uploadFile, preferMain, allowLargerPdf: !IsAnnouncements, ct));
+        }
+        catch (InvalidDataException ex) { return await InputErrorAsync(ex.Message, ct); }
+
+        if (remainingFiles.Count + files.Count > maxFiles)
+            return await InputErrorAsync($"Each {(IsAnnouncements ? "announcement" : "circular")} supports up to {maxFiles} files.", ct);
+
+        if (!IsAnnouncements && publish && remainingFiles.Count + files.Count == 0)
+            return await InputErrorAsync("Upload at least one file before publishing this circular.", ct);
+
+        if (filesToDelete.Count > 0)
+            db.RemoveRange(filesToDelete);
+
+        // Ensure Circulars always have one primary preview file (preferring PDF, then image, then first file).
         if (!IsAnnouncements)
         {
-            try
+            var allAfterSave = remainingFiles.Concat(files).ToList();
+            var explicitMain = files.FirstOrDefault(f => f.Main);
+            if (explicitMain is not null)
             {
-                if (Input.Files.Count > 8 || Input.Files.Sum(f => f.Length) + (Input.MainPdf?.Length ?? 0) > 36 * 1024 * 1024)
-                    return await InputErrorAsync("Upload up to eight attachments and keep the upload under 36 MB.", ct);
-                if (Input.MainPdf != null) files.Add(await ReadFileAsync(item.Id, Input.MainPdf, true, ct));
-                foreach (var file in Input.Files) files.Add(await ReadFileAsync(item.Id, file, false, ct));
+                foreach (var f in allAfterSave) f.Main = ReferenceEquals(f, explicitMain);
             }
-            catch (InvalidDataException ex) { return await InputErrorAsync(ex.Message, ct); }
-            if (publish && !files.Any(f => f.Main) && !await db.Set<CommunicationFile>().AnyAsync(f => f.ItemId == item.Id && f.Main, ct))
-                return await InputErrorAsync("Upload the main PDF before publishing.", ct);
-            var previousCount = await db.Set<CommunicationFile>().CountAsync(f => f.ItemId == item.Id && !f.Main, ct);
-            if (previousCount + files.Count(f => !f.Main) > 8)
-                return await InputErrorAsync("Each circular supports up to eight attachments.", ct);
-            if (files.Any(f => f.Main))
-                db.RemoveRange(await db.Set<CommunicationFile>().Where(f => f.ItemId == item.Id && f.Main).ToListAsync(ct));
+            else if (!allAfterSave.Any(f => f.Main) && allAfterSave.Count > 0)
+            {
+                var preferred = allAfterSave.FirstOrDefault(f => CommunicationsService.IsPdfFile(f.Name))
+                    ?? allAfterSave.FirstOrDefault(f => CommunicationsService.IsImageFile(f.Name))
+                    ?? allAfterSave[0];
+                preferred.Main = true;
+            }
         }
 
         if (!Id.HasValue) db.Add(item);
         item.UpdatedAt = Now;
         item.Title = Input.Title.Trim();
-        item.Message = IsAnnouncements ? Input.Message!.Trim() : "";
+        item.Message = Input.Message?.Trim() ?? "";
         item.Category = Input.Category;
         item.Reference = resolvedReference;
         item.EffectiveDate = IsAnnouncements ? null : Input.EffectiveDate;
@@ -461,7 +521,7 @@ public sealed class CommunicationsModel(
                 : "Draft saved";
         Record(item, action, publish && !wasPublished ? audienceCount : null);
 
-        if (publish && !wasPublished && IsAnnouncements && Input.SendEmail)
+        if (publish && !wasPublished && IsAnnouncements && Input.SendEmail && MailReady)
         {
             var recipients = await communications.ActiveAccounts()
                 .Where(recipient => recipient.CompanyId == Access.CompanyId && recipient.Email != "" &&
@@ -499,18 +559,30 @@ public sealed class CommunicationsModel(
         return Zone.IsInvalidTime(value) || Zone.IsAmbiguousTime(value) ? null : new DateTimeOffset(value, Zone.GetUtcOffset(value));
     }
 
-    private static async Task<CommunicationFile> ReadFileAsync(Guid itemId, IFormFile file, bool main, CancellationToken ct)
+    private static async Task<CommunicationFile> ReadFileAsync(Guid itemId, IFormFile file, bool main, bool allowLargerPdf, CancellationToken ct)
     {
         var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
         var extension = Path.GetExtension(name).ToLowerInvariant();
-        if (file.Length <= 0 || file.Length > (main ? 20 : 10) * 1024 * 1024 || name.Length is 0 or > 180 || name.Any(char.IsControl) ||
-            (main ? extension != ".pdf" : extension is not (".pdf" or ".docx" or ".xlsx" or ".pptx" or ".png" or ".jpg" or ".jpeg" or ".txt")))
-            throw new InvalidDataException(main ? "Choose a PDF up to 20 MB." : "Choose a supported PDF, Office, image or text attachment up to 10 MB.");
+        var maxBytes = (allowLargerPdf && extension == ".pdf" ? 20L : 10L) * 1024 * 1024;
+        if (file.Length <= 0 || file.Length > maxBytes || name.Length is 0 or > 180 || name.Any(char.IsControl) ||
+            !CommunicationsService.AllowedFileExtensions.Contains(extension))
+            throw new InvalidDataException(allowLargerPdf && extension == ".pdf"
+                ? "Choose a PDF up to 20 MB."
+                : "Choose a supported PDF, Office, image (PNG, JPG, WebP, GIF), or text file up to 10 MB.");
         using var stream = new MemoryStream();
         await file.CopyToAsync(stream, ct);
         var content = stream.ToArray();
         if (extension == ".pdf" && !content.AsSpan().StartsWith("%PDF-"u8))
             throw new InvalidDataException("The uploaded PDF is invalid.");
+        if (extension == ".png" && !(content.Length >= 8 && content[0] == 0x89 && content[1] == 0x50 && content[2] == 0x4E && content[3] == 0x47))
+            throw new InvalidDataException("The uploaded PNG image is invalid.");
+        if (extension is ".jpg" or ".jpeg" && !(content.Length >= 3 && content[0] == 0xFF && content[1] == 0xD8 && content[2] == 0xFF))
+            throw new InvalidDataException("The uploaded JPEG image is invalid.");
+        if (extension == ".webp" && !(content.Length >= 12 && content[0] == (byte)'R' && content[1] == (byte)'I' && content[2] == (byte)'F' && content[3] == (byte)'F' &&
+            content[8] == (byte)'W' && content[9] == (byte)'E' && content[10] == (byte)'B' && content[11] == (byte)'P'))
+            throw new InvalidDataException("The uploaded WebP image is invalid.");
+        if (extension == ".gif" && !(content.Length >= 6 && content[0] == (byte)'G' && content[1] == (byte)'I' && content[2] == (byte)'F'))
+            throw new InvalidDataException("The uploaded GIF image is invalid.");
         return new CommunicationFile { ItemId = itemId, Name = name, Main = main, Size = content.Length, Content = content };
     }
 
@@ -524,16 +596,18 @@ public sealed class CommunicationsModel(
     public async Task<IActionResult> OnGetFileAsync(string roleDashboard, string section, Guid file, bool inline, CancellationToken ct)
     {
         if (await InitializeAsync(roleDashboard, section, false, ct) is { } denied) return denied;
-        if (IsAnnouncements) return NotFound();
         var allowed = communications.Visible(Access, Section, Now, Manage);
         var document = await db.Set<CommunicationFile>().AsNoTracking()
             .SingleOrDefaultAsync(f => f.Id == file && f.ItemId == Id && allowed.Any(i => i.Id == f.ItemId), ct);
         if (document == null) return NotFound();
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        if (inline && document.Main)
+        if (inline && CommunicationsService.InlineContentType(document.Name) is { } mime)
         {
-            Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'";
-            return new FileContentResult(document.Content, "application/pdf") { EnableRangeProcessing = true };
+            if (CommunicationsService.IsPdfFile(document.Name))
+                Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'";
+            else if (CommunicationsService.IsTextFile(document.Name))
+                Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'";
+            return new FileContentResult(document.Content, mime) { EnableRangeProcessing = true };
         }
         return new FileContentResult(document.Content, "application/octet-stream") { FileDownloadName = document.Name, EnableRangeProcessing = true };
     }
@@ -574,6 +648,15 @@ public sealed class CommunicationsModel(
                             DepartmentId = d.DepartmentId
                         }).ToList()
                     });
+                var sourceFiles = await db.Set<CommunicationFile>().AsNoTracking()
+                    .Where(f => f.ItemId == item.Id).ToListAsync(ct);
+                foreach (var srcFile in sourceFiles)
+                {
+                    db.Add(new CommunicationFile
+                    {
+                        ItemId = copy.Id, Name = srcFile.Name, Main = srcFile.Main, Size = srcFile.Size, Content = srcFile.Content
+                    });
+                }
                 db.Add(copy); Record(copy, "Draft duplicated"); await db.SaveChangesAsync(ct);
                 return Back("Draft duplicated.", id: copy.Id, edit: Access.Permission.CanEdit);
             default: return Forbid();

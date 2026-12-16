@@ -13,7 +13,7 @@
         <button class="score-icon-button" type="button" data-close-comms aria-label="Close editor">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
     </header>
     <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/Communications" asp-page-handler="Save" asp-all-route-data="@Model.Routes(Model.Item?.Id)"
-          class="comms-editor-form" data-comms-editor data-wizard="true" data-published-edit="@(isPublishedEdit ? "true" : null)">
+          class="comms-editor-form" data-comms-editor data-wizard="true" data-published-edit="@(isPublishedEdit ? "true" : null)" data-draft-id="@(Model.Item?.Phase == "Draft" ? Model.Item.Id.ToString() : null)">
         <input type="hidden" name="Input.ConfirmedCount" value="@audienceCount" data-confirmed-count />
         <input asp-for="Input.Version" type="hidden" />
         <ol class="comms-stepper" aria-label="Announcement creation steps">
@@ -44,6 +44,36 @@
             <label>Type<select asp-for="Input.Category" data-preview-type>
                 @foreach (var type in HrmsLogin.Services.CommunicationsService.Types) { <option value="@type">@type</option> }
             </select></label>
+            <div class="comms-upload-block" data-file-manager data-max-files="8" data-max-file-mb="10" data-max-pdf-mb="10" data-max-total-mb="36">
+                <span class="comms-upload-label">Images &amp; attachments <small>Optional · PNG, JPG, WebP, GIF, PDF, Word, Excel, PowerPoint, or TXT · up to 8 files (10 MB each)</small></span>
+                <label class="comms-drop circular-drop" data-drop-zone>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "paperclip")
+                    <strong>Drag images or files here, or browse</strong>
+                    <small>Stored securely in database · up to 8 files</small>
+                    <input asp-for="Input.Files" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.docx,.xlsx,.pptx,.txt" multiple data-comms-files aria-label="Choose announcement images or files" />
+                </label>
+                <p class="comms-muted" data-file-count role="status">@Model.Attachments.Count of 8 files</p>
+                <div data-removed-files-bucket></div>
+                @if (Model.Attachments.Count > 0)
+                {
+                    <ul class="circular-file-chips comms-saved-files" data-saved-file-list>
+                        @foreach (var file in Model.Attachments)
+                        {
+                            var isImg = HrmsLogin.Services.CommunicationsService.IsImageFile(file.Name);
+                            <li class="score-pill comms-file-chip" data-tone="neutral" data-saved-file-id="@file.Id">
+                                @if (isImg)
+                                {
+                                    <img class="comms-chip-thumb" src="@Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = Model.Item!.Id, file = file.Id, inline = true, workspace = Model.Area })" alt="" />
+                                }
+                                <span class="comms-chip-name" title="@file.Name">@file.Name · @Math.Ceiling(file.Size / 1024d) KB</span>
+                                <button type="button" class="circular-file-remove" data-remove-saved-file="@file.Id" aria-label="Remove @file.Name">×</button>
+                            </li>
+                        }
+                    </ul>
+                }
+                <ul class="circular-file-chips" data-new-file-chips></ul>
+                <p class="comms-form-error" data-file-error role="alert" hidden></p>
+            </div>
         </section>
         <section class="comms-fields" data-comms-step hidden>
             <fieldset>
@@ -64,7 +94,7 @@
                         }
                     </fieldset>
                 }
-                <p role="status"><strong data-recipient-total>@audienceCount</strong> active employees</p>
+                <p role="status"><strong data-recipient-total>@audienceCount</strong> <span data-recipient-word data-singular="active employee" data-plural="active employees">@(audienceCount == 1 ? "active employee" : "active employees")</span></p>
             </fieldset>
         </section>
         <section class="comms-fields" data-comms-step hidden>
@@ -92,10 +122,12 @@
                 <fieldset>
                     <legend>Delivery</legend>
                     <label class="comms-check">
-                        <input asp-for="Input.SendEmail" type="checkbox" data-send-email />
+                        <input asp-for="Input.SendEmail" type="checkbox" data-send-email disabled="@(!Model.MailReady)" />
                         <span>Send email to eligible recipients when published</span>
                     </label>
-                    <p class="comms-muted">Untick for minor notices—employees will still see the announcement in their Notification Bell and Announcements inbox.</p>
+                    <p class="comms-muted">@(Model.MailReady
+                        ? "Untick for minor notices—employees will still see the announcement in their Notification Bell and Announcements inbox."
+                        : "Email delivery is currently disabled in system settings. Employees will still receive an in-app notification.")</p>
                 </fieldset>
             }
             <ol class="comms-history">
@@ -111,13 +143,14 @@
                     <span>Read more</span>
                 </div>
             </div>
+            <p class="comms-muted" data-review-attachments hidden></p>
             <p class="comms-muted" data-delivery-summary>
                 @(isPublishedEdit
                     ? "Saving changes updates this announcement without resending emails."
                     : "Eligible employees will receive an in-app notification and an email when this announcement goes live.")
             </p>
         </section>
-        <p class="comms-form-error" role="alert" data-comms-error hidden></p>
+        <p class="comms-form-error" role="alert" data-comms-error hidden="@string.IsNullOrWhiteSpace(Model.Error)">@Model.Error</p>
         <footer class="comms-sheet-actions">
             <button type="button" class="dashboard-button company-cancel-button" data-comms-back hidden>Back</button>
             <button type="button" class="dashboard-button company-primary-button" data-comms-next>Continue</button>

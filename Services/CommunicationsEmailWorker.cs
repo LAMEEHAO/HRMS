@@ -31,7 +31,11 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
         // Ensure any newly-live scheduled announcements push real-time in-app notifications to their audience.
         var activeAnnouncements = await db.Set<CommunicationItem>().AsNoTracking()
             .Where(item => item.Kind == CommunicationsService.Announcements && item.Phase == "Published" &&
-                item.StartsAt <= readyAt && (item.EndsAt == null || item.EndsAt > readyAt))
+                item.StartsAt <= readyAt && (item.EndsAt == null || item.EndsAt > readyAt) &&
+                !db.NotificationRecipients.Any(r =>
+                    r.EntityType == nameof(CommunicationItem) &&
+                    r.CompanyId == item.CompanyId &&
+                    r.State == item.Id.ToString()))
             .OrderByDescending(item => item.StartsAt)
             .Take(20)
             .ToListAsync(ct);

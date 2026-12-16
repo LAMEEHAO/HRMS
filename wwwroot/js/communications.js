@@ -58,6 +58,7 @@
 
     const confirmation = document.createElement('dialog');
     confirmation.className = 'comms-confirm score-surface';
+    confirmation.setAttribute('role', 'dialog');
     confirmation.setAttribute('aria-labelledby', 'comms-confirm-title');
     confirmation.innerHTML = '<form method="dialog"><h2 id="comms-confirm-title">Confirm action</h2><p></p><div data-confirm-recipients></div><div class="comms-sheet-actions"><button value="cancel" class="dashboard-button company-cancel-button" autofocus>Cancel</button><button value="confirm" class="dashboard-button company-primary-button">Confirm</button></div></form>';
     page.append(confirmation);
@@ -240,6 +241,8 @@
                 total + (option.checked && !option.disabled ? Number(option.dataset.recipientCount) : 0), 0);
             select('[data-confirmed-count]').value = String(count);
             select('[data-recipient-total]').textContent = String(count);
+            const word = select('[data-recipient-word]');
+            if (word) word.textContent = count === 1 ? (word.dataset.singular || 'employee') : (word.dataset.plural || 'employees');
             const summary = select('[data-circular-publish-summary]');
             if (summary) summary.textContent = `${form.dataset.circularMode ?? 'Publish'} · ${count} ${count === 1 ? 'employee' : 'employees'}`;
             if (!wizard) return;
@@ -265,7 +268,7 @@
             all('[data-render-message]').forEach(label => label.textContent = select('[data-preview-message]').value.slice(0, 180) || 'Announcement summary');
             all('[data-preview-banner]').forEach(banner => banner.dataset.type = select('[data-preview-type]').value);
         };
-        const show = (step, focus = false) => {
+        const show = (step, focus = false, preserveNotice = false) => {
             index = step;
             steps.forEach((panel, position) => panel.hidden = index !== position);
             all('[data-comms-step-label]').forEach((label, position) => {
@@ -276,7 +279,7 @@
             select('[data-comms-back]').hidden = index === 0;
             select('[data-comms-next]').hidden = index === steps.length - 1;
             all('[data-comms-finish]').forEach(button => button.hidden = index !== steps.length - 1);
-            notice.hidden = true;
+            if (!preserveNotice) notice.hidden = true;
             if (focus) {
                 steps[index].tabIndex = -1;
                 steps[index].focus();
@@ -320,37 +323,197 @@
                 all('[data-template-type]').forEach(choice => choice.setAttribute('aria-pressed', String(choice === button)));
                 update();
             }));
-            show(0);
+            const draftId = form.dataset.draftId;
+            const sendEmail = select('[data-send-email]');
+            if (sendEmail && !sendEmail.disabled) {
+                const draftKey = draftId ? `hrms:draft-send-email:${draftId}` : 'hrms:draft-send-email:last';
+                try {
+                    if (draftId) {
+                        const saved = localStorage.getItem(draftKey) ?? localStorage.getItem('hrms:draft-send-email:last');
+                        if (saved === 'false') sendEmail.checked = false;
+                        else if (saved === 'true') sendEmail.checked = true;
+                        localStorage.removeItem('hrms:draft-send-email:last');
+                    }
+                } catch {}
+                form.addEventListener('submit', event => {
+                    try {
+                        const intent = event.submitter?.value;
+                        if (intent === 'draft') {
+                            localStorage.setItem(draftKey, String(sendEmail.checked));
+                            if (!draftId) localStorage.setItem('hrms:draft-send-email:last', String(sendEmail.checked));
+                        } else if (intent === 'publish' && draftId) {
+                            localStorage.removeItem(draftKey);
+                        }
+                    } catch {}
+                });
+            }
+            show(0, false, true);
         }
 
-        all('[data-drop-zone]').forEach(zone => {
-            const input = zone.querySelector('input[type=file]');
-            zone.addEventListener('dragover', event => {
-                event.preventDefault();
-                zone.classList.add('is-dragging');
-            });
-            zone.addEventListener('dragleave', () => zone.classList.remove('is-dragging'));
-            zone.addEventListener('drop', event => {
-                event.preventDefault();
-                zone.classList.remove('is-dragging');
-                if (!event.dataTransfer?.files.length) return;
+        all('[data-file-manager]').forEach(manager => {
+            const input = manager.querySelector('[data-comms-files]');
+            const dropZone = manager.querySelector('[data-drop-zone]');
+            const countEl = manager.querySelector('[data-file-count]');
+            const savedList = manager.querySelector('[data-saved-file-list]');
+            const removedBucket = manager.querySelector('[data-removed-files-bucket]');
+            const newChips = manager.querySelector('[data-new-file-chips]');
+            const errorEl = manager.querySelector('[data-file-error]');
+            const maxFiles = Number(manager.dataset.maxFiles || 8);
+            const maxFileMb = Number(manager.dataset.maxFileMb || 10);
+            const maxPdfMb = Number(manager.dataset.maxPdfMb || maxFileMb);
+            const maxTotalMb = Number(manager.dataset.maxTotalMb || 36);
+            const allowedExt = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.txt']);
+            const imgExt = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+            const removedIds = new Set();
+            let queued = [];
+            let thumbUrls = [];
+
+            const formatSize = bytes => bytes < 1024 * 1024
+                ? `${Math.max(1, Math.ceil(bytes / 1024))} KB`
+                : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+            const extOf = name => {
+                const dot = name.lastIndexOf('.');
+                return dot >= 0 ? name.slice(dot).toLowerCase() : '';
+            };
+            const savedCount = () => savedList ? savedList.querySelectorAll('[data-saved-file-id]:not([hidden])').length : 0;
+
+            const syncInputFiles = () => {
                 const transfer = new DataTransfer();
-                [...event.dataTransfer.files].slice(0, input.multiple ? 8 : 1).forEach(file => transfer.items.add(file));
+                queued.forEach(file => transfer.items.add(file));
                 input.files = transfer.files;
-                input.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+
+            const syncReviewSummary = () => {
+                const reviewEl = form.querySelector('[data-review-attachments]');
+                if (!reviewEl) return;
+                const total = savedCount() + queued.length;
+                if (total === 0) {
+                    reviewEl.hidden = true;
+                    reviewEl.textContent = '';
+                    return;
+                }
+                const savedNames = savedList
+                    ? [...savedList.querySelectorAll('[data-saved-file-id]:not([hidden]) .comms-chip-name')].map(el => el.title || el.textContent || '')
+                    : [];
+                const allNames = [...savedNames, ...queued.map(f => f.name)];
+                const images = allNames.filter(n => imgExt.has(extOf(n))).length;
+                const docs = allNames.length - images;
+                const parts = [];
+                if (images > 0) parts.push(`${images} ${images === 1 ? 'image' : 'images'}`);
+                if (docs > 0) parts.push(`${docs} ${docs === 1 ? 'file' : 'files'}`);
+                reviewEl.textContent = `Attachments included: ${parts.join(', ')}`;
+                reviewEl.hidden = false;
+            };
+
+            const renderFiles = () => {
+                thumbUrls.forEach(url => URL.revokeObjectURL(url));
+                thumbUrls = [];
+
+                const remainingSaved = savedCount();
+                if (countEl) countEl.textContent = `${remainingSaved + queued.length} of ${maxFiles} files`;
+
+                const rendered = queued.map((file, idx) => {
+                    const chip = document.createElement('li');
+                    chip.className = 'score-pill comms-file-chip';
+                    chip.dataset.tone = 'neutral';
+                    if (file.type.startsWith('image/') || imgExt.has(extOf(file.name))) {
+                        const img = document.createElement('img');
+                        img.className = 'comms-chip-thumb';
+                        const url = URL.createObjectURL(file);
+                        thumbUrls.push(url);
+                        img.src = url;
+                        img.alt = '';
+                        chip.append(img);
+                    }
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'comms-chip-name';
+                    nameSpan.title = file.name;
+                    nameSpan.textContent = `${file.name} · ${formatSize(file.size)}`;
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'circular-file-remove';
+                    removeBtn.textContent = '×';
+                    removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
+                    removeBtn.addEventListener('click', () => {
+                        queued = queued.filter((_, pos) => pos !== idx);
+                        syncInputFiles();
+                        renderFiles();
+                        (newChips.querySelector('button') ?? input).focus();
+                    });
+                    chip.append(nameSpan, removeBtn);
+                    return chip;
+                });
+                newChips.replaceChildren(...rendered);
+
+                const mb = 1024 * 1024;
+                const badExt = queued.find(f => !allowedExt.has(extOf(f.name)));
+                const oversized = queued.find(f => f.size > (extOf(f.name) === '.pdf' ? maxPdfMb : maxFileMb) * mb);
+                const totalBytes = queued.reduce((sum, f) => sum + f.size, 0);
+                let message = '';
+                if (badExt) message = `Unsupported file format: ${badExt.name}.`;
+                else if (oversized) message = extOf(oversized.name) === '.pdf'
+                    ? `Keep PDF files under ${maxPdfMb} MB (${oversized.name}).`
+                    : `Keep each file under ${maxFileMb} MB (${oversized.name}).`;
+                else if (remainingSaved + queued.length > maxFiles) message = `Keep the total at ${maxFiles} files or fewer.`;
+                else if (totalBytes > maxTotalMb * mb) message = `Keep the combined upload under ${maxTotalMb} MB.`;
+
+                if (errorEl) {
+                    errorEl.textContent = message;
+                    errorEl.hidden = !message;
+                }
+                input.setCustomValidity(message);
+                syncReviewSummary();
+            };
+
+            const appendFiles = incoming => {
+                const next = [...queued];
+                for (const file of incoming) {
+                    const dup = next.some(existing => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified);
+                    if (!dup) next.push(file);
+                }
+                queued = next;
+                syncInputFiles();
+                renderFiles();
+            };
+
+            input?.addEventListener('change', () => {
+                const picked = [...(input.files || [])];
+                if (picked.length > 0) appendFiles(picked);
             });
-        });
-        let previewUrl;
-        select('[data-main-pdf]')?.addEventListener('change', event => {
-            if (previewUrl) URL.revokeObjectURL(previewUrl);
-            const file = event.target.files[0];
-            const thumbnail = select('[data-pdf-thumbnail]');
-            const pdf = file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
-            thumbnail.hidden = !pdf;
-            if (pdf) {
-                previewUrl = URL.createObjectURL(file);
-                thumbnail.src = previewUrl + '#page=1&toolbar=0&navpanes=0';
-            } else thumbnail.removeAttribute('src');
+
+            if (dropZone && input) {
+                dropZone.addEventListener('dragover', event => {
+                    event.preventDefault();
+                    dropZone.classList.add('is-dragging');
+                });
+                dropZone.addEventListener('dragleave', () => dropZone.classList.remove('is-dragging'));
+                dropZone.addEventListener('drop', event => {
+                    event.preventDefault();
+                    dropZone.classList.remove('is-dragging');
+                    if (!event.dataTransfer?.files.length) return;
+                    appendFiles([...event.dataTransfer.files]);
+                });
+            }
+
+            savedList?.addEventListener('click', event => {
+                const btn = event.target.closest('[data-remove-saved-file]');
+                if (!btn) return;
+                const fileId = btn.dataset.removeSavedFile;
+                const row = btn.closest('[data-saved-file-id]');
+                if (!fileId || !row || removedIds.has(fileId)) return;
+                removedIds.add(fileId);
+                row.hidden = true;
+                if (removedBucket) {
+                    const hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'Input.RemovedFileIds';
+                    hidden.value = fileId;
+                    removedBucket.append(hidden);
+                }
+                renderFiles();
+            });
+
+            renderFiles();
         });
         update();
     });
@@ -440,50 +603,113 @@
     page.querySelectorAll('[data-circular-detail]').forEach(detail => {
         detail.querySelector('[data-circular-fullscreen]')?.addEventListener('click', event => {
             const link = event.currentTarget;
-            const viewer = detail.querySelector('[data-circular-document] iframe');
+            const iframe = detail.querySelector('[data-viewer-iframe]:not([hidden])');
+            const imgWrap = detail.querySelector('[data-viewer-image-wrap]:not([hidden])');
+            const viewer = iframe || imgWrap;
             if (!document.fullscreenEnabled || typeof viewer?.requestFullscreen !== 'function') return;
             event.preventDefault();
             viewer.requestFullscreen().catch(() => location.assign(link.href));
         });
         detail.querySelector('[data-circular-download-all]')?.addEventListener('click', () =>
             detail.querySelectorAll('[data-circular-download]').forEach(link => link.click()));
+
+        let selectTab = null;
         const tabs = [...detail.querySelectorAll('[data-circular-tab]')];
-        if (tabs.length === 0) return;
-        const panels = [...detail.querySelectorAll('[data-circular-panel]')];
-        const indicator = detail.querySelector('.announcement-tab-indicator');
-        let active = 0;
-        const slide = () => {
-            indicator.style.width = `${tabs[active].offsetWidth}px`;
-            indicator.style.transform = `translateX(${tabs[active].offsetLeft}px)`;
-        };
-        const select = (index, focus = false) => {
-            active = index;
-            tabs.forEach((tab, position) => {
-                tab.setAttribute('aria-selected', String(position === index));
-                tab.tabIndex = position === index ? 0 : -1;
+        if (tabs.length > 0) {
+            const panels = [...detail.querySelectorAll('[data-circular-panel]')];
+            const indicator = detail.querySelector('.announcement-tab-indicator');
+            let active = 0;
+            const slide = () => {
+                indicator.style.width = `${tabs[active].offsetWidth}px`;
+                indicator.style.transform = `translateX(${tabs[active].offsetLeft}px)`;
+            };
+            selectTab = (index, focus = false) => {
+                active = index;
+                tabs.forEach((tab, position) => {
+                    tab.setAttribute('aria-selected', String(position === index));
+                    tab.tabIndex = position === index ? 0 : -1;
+                });
+                panels.forEach((panel, position) => panel.hidden = index !== position);
+                slide();
+                if (focus) tabs[index].focus();
+            };
+            tabs.forEach((tab, index) => {
+                tab.addEventListener('click', () => selectTab(index));
+                tab.addEventListener('keydown', event => {
+                    const target = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                        ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+                    if (target === undefined) return;
+                    event.preventDefault();
+                    selectTab(target, true);
+                });
             });
-            panels.forEach((panel, position) => panel.hidden = index !== position);
-            slide();
-            if (focus) tabs[index].focus();
-        };
-        tabs.forEach((tab, index) => {
-            tab.addEventListener('click', () => select(index));
-            tab.addEventListener('keydown', event => {
-                const target = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
-                    ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
-                if (target === undefined) return;
-                event.preventDefault();
-                select(target, true);
-            });
-        });
-        if (typeof ResizeObserver !== 'undefined') {
-            const observer = new ResizeObserver(slide);
-            tabs.forEach(tab => observer.observe(tab));
-            document.addEventListener('hrms:page-ready', () => {
-                if (!detail.isConnected) observer.disconnect();
-            });
+            if (typeof ResizeObserver !== 'undefined') {
+                const observer = new ResizeObserver(slide);
+                tabs.forEach(tab => observer.observe(tab));
+                document.addEventListener('hrms:page-ready', () => {
+                    if (!detail.isConnected) observer.disconnect();
+                });
+            }
+            selectTab(0);
         }
-        select(0);
+
+        const fileButtons = [...detail.querySelectorAll('[data-circular-file-select]')];
+        if (fileButtons.length > 0) {
+            const titleEl = detail.querySelector('[data-viewer-title]');
+            const metaEl = detail.querySelector('[data-viewer-meta]');
+            const fullBtn = detail.querySelector('[data-circular-fullscreen]');
+            const dlBtn = detail.querySelector('[data-viewer-download]');
+            const iframe = detail.querySelector('[data-viewer-iframe]');
+            const imgWrap = detail.querySelector('[data-viewer-image-wrap]');
+            const imgEl = detail.querySelector('[data-viewer-image]');
+            const cardEl = detail.querySelector('[data-viewer-download-card]');
+            const cardName = detail.querySelector('[data-viewer-card-name]');
+            const cardMeta = detail.querySelector('[data-viewer-card-meta]');
+            const cardLink = detail.querySelector('[data-viewer-card-link]');
+
+            fileButtons.forEach(btn => btn.addEventListener('click', () => {
+                const { fileName, fileMeta, fileKind, inlineUrl, downloadUrl } = btn.dataset;
+                fileButtons.forEach(other => {
+                    const isCurrent = other === btn;
+                    if (isCurrent) other.setAttribute('aria-current', 'true');
+                    else other.removeAttribute('aria-current');
+                    other.closest('[data-circular-file-row]')?.classList.toggle('is-active', isCurrent);
+                    const icon = other.querySelector('.score-icon');
+                    if (icon) icon.dataset.tone = isCurrent ? 'active' : 'neutral';
+                });
+
+                if (titleEl) titleEl.textContent = fileName || 'Document';
+                if (metaEl) metaEl.textContent = fileMeta || '';
+                if (dlBtn) dlBtn.href = downloadUrl || '#';
+                if (fullBtn) {
+                    fullBtn.href = inlineUrl || '#';
+                    fullBtn.hidden = fileKind === 'download';
+                }
+
+                if (iframe) {
+                    const showFrame = fileKind === 'pdf' || fileKind === 'text';
+                    iframe.hidden = !showFrame;
+                    iframe.src = showFrame
+                        ? (fileKind === 'pdf' ? `${inlineUrl}#page=1&zoom=page-width` : inlineUrl)
+                        : 'about:blank';
+                }
+                if (imgWrap && imgEl) {
+                    const showImg = fileKind === 'image';
+                    imgWrap.hidden = !showImg;
+                    imgEl.src = showImg ? (inlineUrl || '') : '';
+                    imgEl.alt = fileName || '';
+                }
+                if (cardEl) {
+                    const showCard = fileKind === 'download';
+                    cardEl.hidden = !showCard;
+                    if (cardName) cardName.textContent = fileName || '';
+                    if (cardMeta) cardMeta.textContent = `${fileMeta || ''} · Preview is not available in the browser for this file format.`;
+                    if (cardLink) cardLink.href = downloadUrl || '#';
+                }
+                if (selectTab) selectTab(0);
+            }));
+        }
+
         const search = detail.querySelector('[data-circular-ack-search]');
         const filter = detail.querySelector('[data-circular-ack-filter]');
         if (search && filter) {
@@ -503,7 +729,7 @@
         const dialog = form.closest('dialog');
         const search = form.querySelector('[data-audience-search]');
         const companies = [...form.querySelectorAll('[data-company-audience]')];
-        search.addEventListener('input', () => {
+        search?.addEventListener('input', () => {
             const term = search.value.trim().toLocaleLowerCase();
             companies.forEach(group => {
                 const companyMatches = group.dataset.companyName.toLocaleLowerCase().includes(term);
@@ -512,62 +738,6 @@
                     !row.dataset.departmentName.toLocaleLowerCase().includes(term));
                 group.hidden = !companyMatches && !departments.some(row => !row.hidden);
             });
-        });
-        const main = form.querySelector('[data-main-pdf]');
-        const files = form.querySelector('[data-circular-files]');
-        const mainPreview = form.querySelector('[data-main-file-preview]');
-        const count = form.querySelector('[data-circular-file-count]');
-        const chips = form.querySelector('[data-circular-file-chips]');
-        const error = form.querySelector('[data-file-error]');
-        const assigned = Number(count.dataset.savedCount);
-        const size = file => file.size < 1024 * 1024 ? `${Math.ceil(file.size / 1024)} KB` :
-            `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-        const change = input => input.dispatchEvent(new Event('change', { bubbles: true }));
-        const updateFiles = () => {
-            const pdf = main.files[0];
-            mainPreview.hidden = !pdf;
-            form.querySelector('[data-main-file-name]').textContent = pdf?.name ?? '';
-            form.querySelector('[data-main-file-size]').textContent = pdf ? size(pdf) : '';
-            count.textContent = `${assigned + files.files.length} of 8 files`;
-            const rendered = [...files.files].map((file, index) => {
-                const chip = document.createElement('li');
-                chip.className = 'score-pill';
-                chip.dataset.tone = 'neutral';
-                chip.append(`${file.name} · ${size(file)} `);
-                const remove = document.createElement('button');
-                remove.type = 'button';
-                remove.className = 'circular-file-remove';
-                remove.textContent = '×';
-                remove.setAttribute('aria-label', `Remove ${file.name}`);
-                remove.addEventListener('click', () => {
-                    const transfer = new DataTransfer();
-                    [...files.files].filter((_, position) => position !== index).forEach(entry => transfer.items.add(entry));
-                    files.files = transfer.files;
-                    change(files);
-                    (chips.querySelector('button') ?? files).focus();
-                });
-                chip.append(remove);
-                return chip;
-            });
-            chips.replaceChildren(...rendered);
-            const supporting = [...files.files];
-            const mb = 1024 * 1024;
-            const message = pdf && (!/\.pdf$/i.test(pdf.name) || pdf.size > 20 * mb) ? 'Choose a PDF no larger than 20 MB.' :
-                supporting.some(file => file.size > 10 * mb) ? 'Keep each supporting file under 10 MB.' :
-                assigned + supporting.length > 8 ? 'Keep the total at eight supporting files or fewer.' :
-                supporting.reduce((total, file) => total + file.size, pdf?.size ?? 0) > 36 * mb ?
-                    'Keep the combined upload under 36 MB.' : '';
-            error.textContent = message;
-            error.hidden = !message;
-            main.setCustomValidity(message);
-        };
-        main.addEventListener('change', updateFiles);
-        files.addEventListener('change', updateFiles);
-        form.querySelector('[data-replace-pdf]').addEventListener('click', () => main.click());
-        form.querySelector('[data-remove-pdf]').addEventListener('click', () => {
-            main.value = '';
-            change(main);
-            main.focus();
         });
 
         const showValidation = field => {

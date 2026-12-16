@@ -3,8 +3,12 @@
 @{
     var item = Model.Item!;
     var status = Model.Status(item);
-    var main = Model.Attachments.FirstOrDefault(file => file.Main);
-    var attachments = Model.Attachments.Where(file => !file.Main).ToArray();
+    var allFiles = Model.Attachments.ToArray();
+    var initialFile = allFiles.FirstOrDefault(file => file.Main)
+        ?? allFiles.FirstOrDefault(file => HrmsLogin.Services.CommunicationsService.IsPdfFile(file.Name))
+        ?? allFiles.FirstOrDefault(file => HrmsLogin.Services.CommunicationsService.IsImageFile(file.Name))
+        ?? allFiles.FirstOrDefault();
+    var initialKind = initialFile is null ? "none" : HrmsLogin.Services.CommunicationsService.FilePreviewKind(initialFile.Name);
     var total = Model.Acknowledgements.Count;
     var acknowledged = Model.Acknowledgements.Count(row => row.At.HasValue);
     var pending = total - acknowledged;
@@ -24,6 +28,10 @@
                 <span class="score-pill" data-tone="active">@item.Category</span>
                 <time datetime="@Model.LibraryDate(item).ToString("yyyy-MM-dd")">@Model.LibraryDate(item).ToString("dd MMM yyyy")</time>
             </div>
+            @if (!string.IsNullOrWhiteSpace(item.Message))
+            {
+                <p class="comms-message circular-description">@item.Message</p>
+            }
         </div>
         <aside class="announcement-schedule">
             @if (Model.Manage)
@@ -60,8 +68,8 @@
             <div class="announcement-controls">
                 @if (Model.Manage)
                 { <button type="button" class="dashboard-button circular-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">@(item.Phase == "Draft" ? "Edit draft" : "Edit")</button> }
-                @if (main != null)
-                { <a class="dashboard-button company-cancel-button" href="@FileUrl(main.Id)" download>Download PDF</a> }
+                @if (initialFile != null)
+                { <a class="dashboard-button company-cancel-button" href="@FileUrl(initialFile.Id)" download>@(allFiles.Length == 1 && HrmsLogin.Services.CommunicationsService.IsPdfFile(initialFile.Name) ? "Download PDF" : "Download")</a> }
                 @if (Model.Manage) { @await Html.PartialAsync("_CircularActions", (Model, item, false)) }
             </div>
         </aside>
@@ -72,7 +80,7 @@
         @foreach (var (label, value, icon, tone) in new[]
         {
             ("Recipients", total.ToString(), "user-check", "active"), ("Acknowledged", $"{acknowledged}/{total}", "met", "complete"),
-            ("Pending", pending.ToString(), "missing", "action"), ("Attachments", attachments.Length.ToString(), "paperclip", "neutral")
+            ("Pending", pending.ToString(), "missing", "action"), (allFiles.Length == 1 ? "File" : "Files", allFiles.Length.ToString(), "paperclip", "neutral")
         })
         {
             <div class="score-surface score-tile">
@@ -100,17 +108,40 @@
             </div>
             }
             <section id="circular-panel-document" role="@(Model.Manage ? "tabpanel" : null)" aria-labelledby="@(Model.Manage ? "circular-tab-document" : null)" class="announcement-tab-panel" data-circular-panel>
-                @if (main != null)
+                @if (initialFile != null)
                 {
+                    var initInlineUrl = FileUrl(initialFile.Id, true);
+                    var initDlUrl = FileUrl(initialFile.Id);
+                    var initExt = System.IO.Path.GetExtension(initialFile.Name).TrimStart('.').ToUpperInvariant();
+                    var initSize = $"{Math.Ceiling(initialFile.Size / 1024d)} KB";
                     <div class="circular-pdf-stage" data-circular-document>
                         <div class="circular-pdf-toolbar">
-                            <h2>Document</h2>
-                            <a href="@FileUrl(main.Id, true)" target="_blank" rel="noopener" class="dashboard-button company-cancel-button" data-circular-fullscreen>Open full screen</a>
+                            <div class="circular-viewer-heading">
+                                <h2 data-viewer-title>@initialFile.Name</h2>
+                                <small class="comms-muted" data-viewer-meta>@initExt · @initSize</small>
+                            </div>
+                            <div class="announcement-controls">
+                                <a href="@initInlineUrl" target="_blank" rel="noopener" class="dashboard-button company-cancel-button" data-circular-fullscreen hidden="@(initialKind == "download")">Open full screen</a>
+                                <a href="@initDlUrl" download class="dashboard-button company-cancel-button" data-viewer-download>Download</a>
+                            </div>
                         </div>
-                        <iframe title="Circular PDF viewer" src="@FileUrl(main.Id, true)#page=1&amp;zoom=page-width" loading="lazy"></iframe>
+                        <iframe title="Circular PDF viewer"
+                                src="@(initialKind == "pdf" ? initInlineUrl + "#page=1&zoom=page-width" : initialKind == "text" ? initInlineUrl : "about:blank")"
+                                data-viewer-iframe
+                                hidden="@(initialKind is not ("pdf" or "text"))"
+                                loading="lazy"></iframe>
+                        <div class="circular-image-stage" data-viewer-image-wrap hidden="@(initialKind != "image")">
+                            <img src="@(initialKind == "image" ? initInlineUrl : "")" alt="@initialFile.Name" data-viewer-image />
+                        </div>
+                        <div class="circular-download-stage" data-viewer-download-card hidden="@(initialKind != "download")">
+                            <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "paperclip")</span>
+                            <strong data-viewer-card-name>@initialFile.Name</strong>
+                            <p class="comms-muted" data-viewer-card-meta>@initExt · @initSize · Preview is not available in the browser for this file format.</p>
+                            <a href="@initDlUrl" download class="dashboard-button circular-primary" data-viewer-card-link>Download to open</a>
+                        </div>
                     </div>
                 }
-                else { <p class="comms-muted">Upload the main PDF to preview this draft.</p> }
+                else { <p class="comms-muted">Upload at least one file to preview this circular draft.</p> }
             </section>
             @if (Model.Manage)
             {
@@ -154,7 +185,7 @@
                         <li><span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(entry.Action))</span>
                             <div><strong>@entry.Action</strong>
                                 <small>@(entry.Actor ?? "HRMS") · <time datetime="@date.ToString("O")" title="@date.ToString("dd MMM yyyy, HH:mm:ss zzz")">@date.ToString("dd MMM, HH:mm")</time></small>
-                                @if (entry.Count is { } count) { <small>@(entry.Action == "Published" ? $"Published to {count} employees" : $"{count} employees")</small> }
+                                @if (entry.Count is { } count) { <small>@(entry.Action == "Published" ? $"Published to {HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(count)}" : HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(count))</small> }
                             </div>
                         </li>
                     }
@@ -164,18 +195,42 @@
         </section>
         <aside class="circular-sidebar">
             <section class="score-surface comms-section">
-                <div class="circular-section-heading"><h2>Attachments</h2>
-                    @if (attachments.Length > 1) { <button type="button" class="circular-link" data-circular-download-all>Download all</button> }
+                <div class="circular-section-heading"><h2>Files (@allFiles.Length)</h2>
+                    @if (allFiles.Length > 1) { <button type="button" class="circular-link" data-circular-download-all>Download all</button> }
                 </div>
-                @foreach (var file in attachments)
+                @if (allFiles.Length > 1)
                 {
-                    <div class="comms-file">
-                        <span class="score-icon" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "paperclip")</span>
-                        <span><strong>@file.Name</strong><small>@System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant() · @Math.Ceiling(file.Size / 1024d) KB</small></span>
+                    <p class="comms-muted circular-files-hint">Click any file to preview it in the viewer, or download it directly.</p>
+                }
+                <div class="circular-file-list" data-circular-file-list>
+                @foreach (var file in allFiles)
+                {
+                    var kind = HrmsLogin.Services.CommunicationsService.FilePreviewKind(file.Name);
+                    var ext = System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant();
+                    var sizeText = file.Size < 1024 * 1024 ? $"{Math.Ceiling(file.Size / 1024d)} KB" : $"{file.Size / (1024d * 1024d):0.0} MB";
+                    var isActive = initialFile?.Id == file.Id;
+                    <div class="comms-file circular-file-item @(isActive ? "is-active" : null)" data-circular-file-row="@file.Id">
+                        <button type="button"
+                                class="circular-file-select"
+                                data-circular-file-select
+                                data-file-id="@file.Id"
+                                data-file-name="@file.Name"
+                                data-file-meta="@ext · @sizeText"
+                                data-file-kind="@kind"
+                                data-inline-url="@FileUrl(file.Id, true)"
+                                data-download-url="@FileUrl(file.Id)"
+                                aria-current="@(isActive ? "true" : null)">
+                            <span class="score-icon" data-tone="@(isActive ? "active" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", kind == "pdf" ? "book-open" : "paperclip")</span>
+                            <span class="circular-file-copy">
+                                <strong>@file.Name</strong>
+                                <small>@ext · @sizeText</small>
+                            </span>
+                        </button>
                         <a href="@FileUrl(file.Id)" download class="score-icon-button" data-circular-download aria-label="Download @file.Name">@await Html.PartialAsync("_CorporateKpiIcon", "download")</a>
                     </div>
                 }
-                @if (attachments.Length == 0) { <p class="comms-muted">No supporting files.</p> }
+                </div>
+                @if (allFiles.Length == 0) { <p class="comms-muted">No files uploaded yet.</p> }
             </section>
         </aside>
     </div>

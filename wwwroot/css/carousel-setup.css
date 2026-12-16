@@ -279,6 +279,41 @@
     border: 1px solid var(--dash-border);
     border-radius: 12px;
     background: var(--dash-surface);
+    transition: opacity 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.carousel-slide-row[draggable="true"] {
+    cursor: grab;
+}
+.carousel-slide-row[draggable="true"]:active {
+    cursor: grabbing;
+}
+.carousel-slide-row.is-dragging {
+    opacity: .42;
+    cursor: grabbing;
+}
+.carousel-slide-row.is-drag-over-above {
+    box-shadow: inset 0 3px 0 0 var(--dash-blue, #2563eb);
+    border-top-color: var(--dash-blue, #2563eb);
+}
+.carousel-slide-row.is-drag-over-below {
+    box-shadow: inset 0 -3px 0 0 var(--dash-blue, #2563eb);
+    border-bottom-color: var(--dash-blue, #2563eb);
+}
+.carousel-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    color: var(--dash-muted);
+    font-size: 16px;
+    line-height: 1;
+    letter-spacing: -2px;
+    user-select: none;
+    cursor: grab;
+    flex: 0 0 auto;
+}
+.carousel-slide-row:hover .carousel-drag-handle {
+    color: var(--dash-ink);
 }
 .carousel-slide-row.is-muted {
     opacity: .72;
@@ -400,8 +435,9 @@
 /* Editor Dialog */
 .carousel-dialog {
     width: min(860px, 95vw);
-    max-height: 92vh;
+    max-height: 90dvh;
     padding: 0;
+    overflow: hidden;
     border: 1px solid var(--dash-border);
     border-radius: 16px;
     background: var(--dash-surface);
@@ -434,7 +470,7 @@
 .carousel-close-btn:hover { background: var(--dash-blue-soft); color: var(--dash-ink); }
 .carousel-form {
     display: grid;
-    max-height: calc(92vh - 66px);
+    max-height: calc(90dvh - 68px);
     overflow-y: auto;
 }
 .carousel-form-grid {

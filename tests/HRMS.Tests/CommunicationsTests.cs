@@ -312,6 +312,77 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
         Assert.DoesNotContain("Planned maintenance", await client.GetStringAsync(announcements));
         Assert.Contains("Planned maintenance", await client.GetStringAsync(announcements + "?filter=Past"));
+
+        // Verify announcement binary image + file attachment upload, inline serving, and Option A email summary
+        client.DefaultRequestHeaders.Remove("X-Employee");
+        var validPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        using (var mediaUpload = new MultipartFormDataContent())
+        {
+            foreach (var (key, value) in new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Token(admin), ["Input.Title"] = "Company townhall", ["Input.Message"] = "See poster and agenda.",
+                ["Input.Category"] = "Info", ["Input.DepartmentIds"] = departmentId.ToString(), ["Input.ConfirmedCount"] = "1",
+                ["Input.SendEmail"] = "false", ["intent"] = "publish"
+            }) mediaUpload.Add(new StringContent(value), key);
+            mediaUpload.Add(new ByteArrayContent(validPng), "Input.Files", "poster.png");
+            mediaUpload.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("Agenda item 1")), "Input.Files", "agenda.txt");
+            using var mediaSaved = await client.PostAsync(FormAction(admin, "Save"), mediaUpload);
+            Assert.Equal(HttpStatusCode.Redirect, mediaSaved.StatusCode);
+        }
+        var townhall = await check.Set<CommunicationItem>().SingleAsync(i => i.Title == "Company townhall");
+        var townhallFiles = await check.Set<CommunicationFile>().Where(f => f.ItemId == townhall.Id).OrderBy(f => f.Name).ToListAsync();
+        Assert.Equal(2, townhallFiles.Count);
+        var posterFile = townhallFiles.Single(f => f.Name == "poster.png");
+        Assert.Equal("image/png", (await client.GetAsync($"{announcements}/{townhall.Id}?handler=File&file={posterFile.Id}&inline=true")).Content.Headers.ContentType?.MediaType);
+        var townhallEmail = await new CommunicationsService(check, null!, null!, null!).BuildEmailAsync(townhall, "comms@gmail.com", company.Id, "https://hrms.example.invalid/test");
+        Assert.Contains("2 attachments included", townhallEmail.Html);
+        Assert.Contains("poster.png", townhallEmail.Html);
+        Assert.Contains("agenda.txt", townhallEmail.Html);
+        Assert.NotNull(townhallEmail.InlineImages);
+        Assert.Contains(townhallEmail.InlineImages!, img => img.ContentType == "image/png");
+
+        // Verify circular description, unified upload without PDF, and removing an uploaded file on edit
+        var circPage = await client.GetStringAsync(circulars);
+        using (var circUpload = new MultipartFormDataContent())
+        {
+            foreach (var (key, value) in new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Token(circPage), ["Input.Title"] = "Office map update",
+                ["Input.Message"] = "Updated floor plan and notes.", ["Input.Category"] = "General",
+                ["Input.Reference"] = "", ["Input.EffectiveDate"] = "2026-12-01", ["Input.DepartmentIds"] = departmentId.ToString(),
+                ["Input.ConfirmedCount"] = "1", ["intent"] = "publish"
+            }) circUpload.Add(new StringContent(value), key);
+            circUpload.Add(new ByteArrayContent(validPng), "Input.Files", "floorplan.png");
+            circUpload.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("Desk assignments")), "Input.Files", "notes.txt");
+            using var circSaved = await client.PostAsync(FormAction(circPage, "Save"), circUpload);
+            Assert.Equal(HttpStatusCode.Redirect, circSaved.StatusCode);
+        }
+        var mapCircular = await check.Set<CommunicationItem>().SingleAsync(i => i.Title == "Office map update");
+        Assert.Equal("Updated floor plan and notes.", mapCircular.Message);
+        var mapFiles = await check.Set<CommunicationFile>().Where(f => f.ItemId == mapCircular.Id).OrderBy(f => f.Name).ToListAsync();
+        Assert.Equal(2, mapFiles.Count);
+        var mapDetailHtml = await client.GetStringAsync($"{circulars}/{mapCircular.Id}");
+        Assert.Contains("Updated floor plan and notes.", mapDetailHtml);
+        Assert.Contains("floorplan.png", mapDetailHtml);
+        Assert.Contains("notes.txt", mapDetailHtml);
+
+        var fileToRemove = mapFiles.Single(f => f.Name == "notes.txt");
+        using (var editUpload = new MultipartFormDataContent())
+        {
+            foreach (var (key, value) in new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Token(mapDetailHtml), ["Input.Title"] = "Office map update",
+                ["Input.Message"] = "Updated floor plan only.", ["Input.Category"] = "General",
+                ["Input.Reference"] = mapCircular.Reference ?? "", ["Input.EffectiveDate"] = "2026-12-01",
+                ["Input.DepartmentIds"] = departmentId.ToString(), ["Input.ConfirmedCount"] = "1",
+                ["Input.Version"] = Convert.ToBase64String(mapCircular.Version),
+                ["Input.RemovedFileIds"] = fileToRemove.Id.ToString(), ["intent"] = "update"
+            }) editUpload.Add(new StringContent(value), key);
+            using var edited = await client.PostAsync(FormAction(mapDetailHtml, "Save"), editUpload);
+            Assert.Equal(HttpStatusCode.Redirect, edited.StatusCode);
+        }
+        var remainingMapFiles = await check.Set<CommunicationFile>().AsNoTracking().Where(f => f.ItemId == mapCircular.Id).ToListAsync();
+        Assert.Equal("floorplan.png", Assert.Single(remainingMapFiles).Name);
     }
 
     private sealed record Identity(long UserId, long ExcludedUserId, long CompanyId, long OtherCompanyId);

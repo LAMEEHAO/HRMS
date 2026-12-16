@@ -51,6 +51,47 @@
                     <span class="announcement-read-preview" aria-hidden="true">Read more</span>
                 </article>
             </div>
+            @if (Model.Attachments.Count > 0)
+            {
+                var annImages = Model.Attachments.Where(f => HrmsLogin.Services.CommunicationsService.IsImageFile(f.Name)).ToArray();
+                var annDocs = Model.Attachments.Where(f => !HrmsLogin.Services.CommunicationsService.IsImageFile(f.Name)).ToArray();
+                <div class="comms-admin-attachments">
+                    @if (annImages.Length > 0)
+                    {
+                        <div class="comms-inline-gallery @(annImages.Length == 1 ? "is-single" : null)">
+                            @foreach (var img in annImages)
+                            {
+                                var imgUrl = Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = item.Id, file = img.Id, inline = true, workspace = Model.Area });
+                                <a class="comms-inline-photo" href="@imgUrl" target="_blank" rel="noopener" title="Open @img.Name">
+                                    <img src="@imgUrl" alt="@img.Name" loading="lazy" />
+                                </a>
+                            }
+                        </div>
+                    }
+                    @if (annDocs.Length > 0)
+                    {
+                        <div class="comms-attachment-list">
+                            <strong>Attachments (@annDocs.Length)</strong>
+                            @foreach (var doc in annDocs)
+                            {
+                                var previewUrl = Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = item.Id, file = doc.Id, inline = true, workspace = Model.Area });
+                                var dlUrl = Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = item.Id, file = doc.Id, workspace = Model.Area });
+                                <div class="comms-file">
+                                    <span class="score-icon" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "paperclip")</span>
+                                    <span><strong>@doc.Name</strong><small>@System.IO.Path.GetExtension(doc.Name).TrimStart('.').ToUpperInvariant() · @Math.Ceiling(doc.Size / 1024d) KB</small></span>
+                                    <div class="comms-file-actions">
+                                        @if (HrmsLogin.Services.CommunicationsService.IsPreviewableFile(doc.Name))
+                                        {
+                                            <a href="@previewUrl" target="_blank" rel="noopener" class="dashboard-button company-cancel-button comms-file-btn">View</a>
+                                        }
+                                        <a href="@dlUrl" download class="score-icon-button" aria-label="Download @doc.Name">@await Html.PartialAsync("_CorporateKpiIcon", "download")</a>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
             <div class="announcement-audience" role="region" tabindex="0" aria-label="Audience">
                 <strong>Audience</strong>
                 @foreach (var target in Model.Audience)
@@ -80,7 +121,7 @@
             {
                 <span class="score-pill" data-tone="@(expiry!.Value.TotalHours < 24 ? "soon" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", "missing") @countdown</span>
             }
-            <form id="announcement-commands" class="announcement-controls announcement-hero-actions" method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
+            <form id="announcement-commands" class="announcement-controls announcement-hero-actions" method="post" asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
                 <button type="button" class="dashboard-button announcement-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">@(item.Phase == "Draft" ? "Edit draft" : "Edit")</button>
                 @if (Model.CanAddToCarousel && status is "Active" or "Scheduled")
                 {
@@ -161,6 +202,26 @@
                                 }
                                 <h3>@item.Title</h3>
                                 <p class="comms-message">@item.Message</p>
+                                @if (Model.Attachments.Count > 0)
+                                {
+                                    var previewImages = Model.Attachments.Where(f => HrmsLogin.Services.CommunicationsService.IsImageFile(f.Name)).Take(4).ToArray();
+                                    if (previewImages.Length > 0)
+                                    {
+                                        <div class="announcement-email-gallery">
+                                            @foreach (var img in previewImages)
+                                            {
+                                                <img src="@Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = item.Id, file = img.Id, inline = true, workspace = Model.Area })" alt="@img.Name" />
+                                            }
+                                        </div>
+                                    }
+                                    <div class="announcement-email-attachments">
+                                        <strong>@(Model.Attachments.Count == 1 ? "1 attachment included" : $"{Model.Attachments.Count} attachments included")</strong>
+                                        <ul>
+                                            @foreach (var f in Model.Attachments) { <li>@f.Name</li> }
+                                        </ul>
+                                        <small class="comms-muted">Open this announcement in HRMS to view or download attachments.</small>
+                                    </div>
+                                }
                                 @if (Model.HasPublicAnnouncementLink)
                                 {
                                     <span class="dashboard-button announcement-primary announcement-mail-cta">View announcement</span>

@@ -77,6 +77,7 @@
                         var hasText = !string.IsNullOrWhiteSpace(slide.Title) || !string.IsNullOrWhiteSpace(slide.Subtitle) || !string.IsNullOrWhiteSpace(slide.BadgeText) || !string.IsNullOrWhiteSpace(slide.ActionLabel);
                         <article class="hero-carousel-slide @(idx == 0 ? "is-current" : null) @(slide.HasImage ? "has-photo" : null) @(!hasText ? "is-photo-only" : null)"
                                  data-tone="@slide.Tone"
+                                 data-slide-id="@slide.Id"
                                  data-preview-slide>
                             @if (slide.HasImage)
                             {
@@ -142,7 +143,10 @@
             }
             else
             {
-                <ul class="carousel-slide-list">
+                var canDrag = Model.Access.CanEdit && Model.Slides.Count > 1;
+                <ul class="carousel-slide-list"
+                    data-sortable-slides="@(canDrag ? "true" : null)"
+                    data-reorder-url="@(canDrag ? Url.Page("/Dashboard/CarouselSetup", "Reorder", new { roleDashboard = role }) : null)">
                     @for (var i = 0; i < Model.Slides.Count; i++)
                     {
                         var slide = Model.Slides[i];
@@ -153,7 +157,13 @@
                         var scheduleText = slide.EndsAt.HasValue
                             ? $"{Model.DisplayDate(slide.StartsAt):dd MMM yyyy, HH:mm} – {Model.DisplayDate(slide.EndsAt.Value):dd MMM yyyy, HH:mm}"
                             : $"{L["From"].Value} {Model.DisplayDate(slide.StartsAt):dd MMM yyyy, HH:mm} · {L["Forever"].Value}";
-                        <li class="carousel-slide-row @(status == "Disabled" || status == "Expired" ? "is-muted" : null)">
+                        <li class="carousel-slide-row @(status == "Disabled" || status == "Expired" ? "is-muted" : null)"
+                            data-slide-id="@slide.Id"
+                            draggable="@(canDrag ? "true" : null)">
+                            @if (canDrag)
+                            {
+                                <span class="carousel-drag-handle" aria-hidden="true" title="@L["Drag to reorder"]">⋮⋮</span>
+                            }
                             <div class="carousel-slide-thumb" data-tone="@slide.Tone">
                                 @if (slide.HasImage)
                                 {
@@ -211,7 +221,7 @@
                                 @if (Model.Access.CanDelete)
                                 {
                                     <form method="post" asp-page-handler="Delete" asp-route-roleDashboard="@role" class="carousel-inline-form"
-                                          onsubmit="return confirm('@L["Delete this carousel slide?"].Value');">
+                                          onsubmit="return confirm(@System.Text.Json.JsonSerializer.Serialize(L["Delete this carousel slide?"].Value));">
                                         <input type="hidden" name="id" value="@slide.Id" />
                                         <button type="submit" class="dashboard-button carousel-danger-btn carousel-sm-btn">@L["Delete"]</button>
                                     </form>

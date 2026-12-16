@@ -303,13 +303,29 @@
         }
 
         const applyAnnouncement = id => {
-            if (!form || !id) return;
-            const picked = announcements.find(a => a.id === id);
-            if (!picked) return;
+            if (!form) return;
             const setVal = (selector, val) => {
                 const el = form.querySelector(selector);
                 if (el) el.value = val ?? "";
             };
+            if (!id) {
+                setVal("[name='Input.Title']", "");
+                setVal("[name='Input.Subtitle']", "");
+                setVal("[name='Input.BadgeText']", "");
+                setVal("[name='Input.Tone']", "brand");
+                setVal("[name='Input.ActionLabel']", "");
+                setVal("[name='Input.ActionUrl']", "");
+                applyEntireToDepts(true);
+                const nowRadio = form.querySelector("input[name='Input.StartMode'][value='now']");
+                if (nowRadio) nowRadio.checked = true;
+                setVal("[name='Input.StartsAtLocal']", "");
+                setVal("[name='Input.DurationPreset']", "forever");
+                setVal("[name='Input.EndsAtLocal']", "");
+                syncFormControls();
+                return;
+            }
+            const picked = announcements.find(a => a.id === id);
+            if (!picked) return;
             setVal("[name='Input.Title']", picked.title);
             setVal("[name='Input.Subtitle']", picked.subtitle);
             setVal("[name='Input.BadgeText']", picked.category === "Info" ? (form.dataset.labelAnnouncementBadge || "Announcement") : picked.category);
@@ -345,17 +361,38 @@
             syncFormControls();
         };
 
+        const clearQueryParams = () => {
+            if (location.search.includes("editId=") || location.search.includes("fromAnnouncement=")) {
+                const cleanUrl = new URL(location.href);
+                cleanUrl.searchParams.delete("editId");
+                cleanUrl.searchParams.delete("fromAnnouncement");
+                history.replaceState(history.state, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+            }
+        };
+
         root.addEventListener("click", event => {
             if (event.target.closest("[data-open-carousel-editor]")) {
-                if (form && !location.search.includes("editId=") && !location.search.includes("fromAnnouncement=")) {
+                clearQueryParams();
+                if (form) {
                     form.reset();
                     const idField = form.querySelector("input[name='Input.Id']");
                     if (idField) idField.value = "";
                     const picker = form.querySelector("[data-announcement-picker]");
                     if (picker) picker.value = "";
+                    const removeCheck = form.querySelector("[data-remove-image]");
+                    if (removeCheck) {
+                        removeCheck.checked = false;
+                        const removeWrap = removeCheck.closest(".carousel-check");
+                        if (removeWrap) removeWrap.hidden = true;
+                    }
+                    const errorBox = form.querySelector(".carousel-dialog-error");
+                    if (errorBox) errorBox.hidden = true;
                     crop.image = null;
                     if (crop.objectUrl) { URL.revokeObjectURL(crop.objectUrl); crop.objectUrl = null; }
-                    if (cropEditor) cropEditor.hidden = true;
+                    if (cropEditor) {
+                        cropEditor.dataset.existingImageUrl = "";
+                        cropEditor.hidden = true;
+                    }
                     resetCrop(false);
                     applyEntireToDepts(true);
                     syncFormControls();
@@ -364,9 +401,14 @@
                 return;
             }
             if (event.target.closest("[data-close-carousel-dialog]")) {
+                clearQueryParams();
                 if (dialog instanceof HTMLDialogElement) dialog.close();
             }
         });
+
+        if (dialog instanceof HTMLDialogElement) {
+            dialog.addEventListener("cancel", clearQueryParams);
+        }
 
         if (dialog instanceof HTMLDialogElement && dialog.dataset.openOnLoad === "true") {
             openDialog();
@@ -389,8 +431,13 @@
                     return;
                 }
                 if (target.matches("[data-remove-image]")) {
+                    const removing = Boolean(target.checked);
+                    if (removing) {
+                        const fileInput = form.querySelector("[data-carousel-file]");
+                        if (fileInput) fileInput.value = "";
+                        if (crop.objectUrl) { URL.revokeObjectURL(crop.objectUrl); crop.objectUrl = null; }
+                    }
                     if (cropEditor) {
-                        const removing = Boolean(target.checked);
                         cropEditor.hidden = removing;
                         if (!removing && !crop.image && cropEditor.dataset.existingImageUrl) {
                             loadImageSrc(cropEditor.dataset.existingImageUrl, false);
@@ -416,20 +463,145 @@
         }
 
         const preview = root.querySelector("[data-preview-carousel]");
+        let previewIdx = 0;
+        const showPreviewSlide = next => {
+            if (!preview) return;
+            const slides = [...preview.querySelectorAll("[data-preview-slide]")];
+            const dots = [...preview.querySelectorAll("[data-preview-dot]")];
+            if (slides.length === 0) return;
+            previewIdx = ((next % slides.length) + slides.length) % slides.length;
+            slides.forEach((s, i) => s.classList.toggle("is-current", i === previewIdx));
+            dots.forEach((d, i) => d.classList.toggle("is-current", i === previewIdx));
+        };
         if (preview) {
             const slides = [...preview.querySelectorAll("[data-preview-slide]")];
             const dots = [...preview.querySelectorAll("[data-preview-dot]")];
             if (slides.length > 1) {
-                let idx = 0;
-                const show = next => {
-                    idx = ((next % slides.length) + slides.length) % slides.length;
-                    slides.forEach((s, i) => s.classList.toggle("is-current", i === idx));
-                    dots.forEach((d, i) => d.classList.toggle("is-current", i === idx));
-                };
-                preview.querySelector("[data-preview-prev]")?.addEventListener("click", () => show(idx - 1));
-                preview.querySelector("[data-preview-next]")?.addEventListener("click", () => show(idx + 1));
-                dots.forEach(d => d.addEventListener("click", () => show(Number(d.dataset.previewDot) || 0)));
+                preview.querySelector("[data-preview-prev]")?.addEventListener("click", () => showPreviewSlide(previewIdx - 1));
+                preview.querySelector("[data-preview-next]")?.addEventListener("click", () => showPreviewSlide(previewIdx + 1));
+                dots.forEach(d => d.addEventListener("click", () => showPreviewSlide(Number(d.dataset.previewDot) || 0)));
             }
+        }
+
+        const sortableList = root.querySelector("[data-sortable-slides='true']");
+        if (sortableList) {
+            const reorderUrl = sortableList.dataset.reorderUrl;
+            let draggedRow = null;
+            let dragOverRow = null;
+            let dropAfter = false;
+
+            const clearIndicators = () => {
+                sortableList.querySelectorAll(".carousel-slide-row").forEach(row => {
+                    row.classList.remove("is-drag-over-above", "is-drag-over-below");
+                });
+                dragOverRow = null;
+            };
+
+            const syncMoveButtonsAndPreview = () => {
+                const rows = [...sortableList.querySelectorAll(".carousel-slide-row")];
+                rows.forEach((row, index) => {
+                    const upBtn = row.querySelector("button[name='direction'][value='up']");
+                    const downBtn = row.querySelector("button[name='direction'][value='down']");
+                    if (upBtn) upBtn.disabled = index === 0;
+                    if (downBtn) downBtn.disabled = index === rows.length - 1;
+                });
+                if (preview) {
+                    const controls = preview.querySelector(".hero-carousel-controls");
+                    const slideMap = new Map(
+                        [...preview.querySelectorAll("[data-preview-slide]")].map(el => [el.dataset.slideId, el])
+                    );
+                    rows.forEach(row => {
+                        const match = slideMap.get(row.dataset.slideId);
+                        if (match) preview.insertBefore(match, controls || null);
+                    });
+                    showPreviewSlide(0);
+                }
+            };
+
+            sortableList.addEventListener("dragstart", event => {
+                if (event.target.closest("button, a, input, select, textarea")) {
+                    event.preventDefault();
+                    return;
+                }
+                const row = event.target.closest(".carousel-slide-row[draggable='true']");
+                if (!row) return;
+                draggedRow = row;
+                row.classList.add("is-dragging");
+                if (event.dataTransfer) {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", row.dataset.slideId || "");
+                }
+            });
+
+            sortableList.addEventListener("dragover", event => {
+                if (!draggedRow) return;
+                const target = event.target.closest(".carousel-slide-row");
+                if (!target || target === draggedRow) {
+                    clearIndicators();
+                    return;
+                }
+                event.preventDefault();
+                if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                const rect = target.getBoundingClientRect();
+                const after = event.clientY > rect.top + rect.height / 2;
+                if (dragOverRow !== target || dropAfter !== after) {
+                    clearIndicators();
+                    dragOverRow = target;
+                    dropAfter = after;
+                    target.classList.add(after ? "is-drag-over-below" : "is-drag-over-above");
+                }
+            });
+
+            sortableList.addEventListener("dragleave", event => {
+                if (!sortableList.contains(event.relatedTarget)) clearIndicators();
+            });
+
+            sortableList.addEventListener("dragend", () => {
+                draggedRow?.classList.remove("is-dragging");
+                draggedRow = null;
+                clearIndicators();
+            });
+
+            sortableList.addEventListener("drop", async event => {
+                if (!draggedRow) return;
+                event.preventDefault();
+                const target = event.target.closest(".carousel-slide-row");
+                const beforeOrder = [...sortableList.querySelectorAll(".carousel-slide-row")];
+                if (target && target !== draggedRow) {
+                    const rect = target.getBoundingClientRect();
+                    const after = event.clientY > rect.top + rect.height / 2;
+                    sortableList.insertBefore(draggedRow, after ? target.nextElementSibling : target);
+                }
+                draggedRow.classList.remove("is-dragging");
+                draggedRow = null;
+                clearIndicators();
+
+                const afterOrder = [...sortableList.querySelectorAll(".carousel-slide-row")];
+                const changed = afterOrder.some((row, i) => row !== beforeOrder[i]);
+                if (!changed) return;
+
+                syncMoveButtonsAndPreview();
+
+                if (!reorderUrl) return;
+                const token = root.querySelector("input[name='__RequestVerificationToken']")?.value;
+                const body = new URLSearchParams();
+                if (token) body.append("__RequestVerificationToken", token);
+                afterOrder.forEach(row => {
+                    if (row.dataset.slideId) body.append("orderedIds", row.dataset.slideId);
+                });
+                try {
+                    const res = await fetch(reorderUrl, {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                        body
+                    });
+                    if (!res.ok) throw new Error("reorder failed");
+                } catch {
+                    beforeOrder.forEach(row => sortableList.appendChild(row));
+                    syncMoveButtonsAndPreview();
+                }
+            });
         }
     };
 

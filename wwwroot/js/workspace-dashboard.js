@@ -146,8 +146,9 @@
             const sec = el.dataset.workspaceSection || "overview";
             const widgetId = el.dataset.widgetId;
             const userHidden = Boolean(widgetId && hiddenSet.has(widgetId));
+            const eligibleForTab = !hasTabs || active === "overview" || sec === active;
+            if (eligibleForTab) anyInActiveTab = true;
             const inTab = !hasTabs || (active === "overview" ? isShownOnOverview(el, prefs) : sec === active);
-            if (inTab) anyInActiveTab = true;
             const visible = inTab && !userHidden;
             el.hidden = !visible;
             el.dataset.workspaceHidden = visible ? "false" : "true";

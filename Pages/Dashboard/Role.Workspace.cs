@@ -515,8 +515,18 @@ public sealed partial class RoleModel
             }
             if (await Access("company-calendar") is not null)
             {
-                var holidays = await db.PublicHolidays.AsNoTracking().Where(h => h.CompanyId == companyId &&
-                    (h.BranchId == null || h.BranchId == me.BranchId) && (h.IsRecurringYearly || h.Date >= day)).ToListAsync(ct);
+                var upcomingCompanyState = await CachedCompanyAsync("company-state", async () =>
+                    (await db.Companies.AsNoTracking()
+                        .Where(c => c.Id == companyId)
+                        .Select(c => c.State)
+                        .FirstOrDefaultAsync(ct))?.Trim() ?? "");
+                var holidays = (await db.PublicHolidays.AsNoTracking().Where(h => h.CompanyId == companyId &&
+                    (h.BranchId == null || h.BranchId == me.BranchId) && (h.IsRecurringYearly || h.Date >= day)).ToListAsync(ct))
+                    .Where(h =>
+                        string.IsNullOrWhiteSpace(h.ApplicableState) ||
+                        string.Equals(h.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrWhiteSpace(upcomingCompanyState) &&
+                         string.Equals(h.ApplicableState, upcomingCompanyState, StringComparison.OrdinalIgnoreCase)));
                 foreach (var holiday in holidays)
                 {
                     var date = holiday.Date;

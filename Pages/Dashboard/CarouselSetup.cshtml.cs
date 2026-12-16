@@ -211,6 +211,16 @@ public sealed class CarouselSetupModel(
 
         if (slide is null) return NotFound();
 
+        if (!ModelState.IsValid)
+        {
+            var firstError = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => e.ErrorMessage)
+                .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m))
+                ?? "Please check the slide fields and try again.";
+            return await ValidationErrorAsync(firstError, ct);
+        }
+
         var transform = new CarouselImageTransform(
             Input.ImagePanX,
             Input.ImagePanY,
@@ -220,7 +230,7 @@ public sealed class CarouselSetupModel(
             Input.ImageOutputSize);
 
         CarouselImagePayload? processedImage = null;
-        if (Input.ImageFile is { Length: > 0 })
+        if (!Input.RemoveImage && Input.ImageFile is { Length: > 0 })
         {
             try
             {
@@ -259,8 +269,9 @@ public sealed class CarouselSetupModel(
         if (!willHaveImage && string.IsNullOrWhiteSpace(cleanTitle) && string.IsNullOrWhiteSpace(cleanSubtitle))
             return await ValidationErrorAsync("Upload a banner image or enter a headline or caption.", ct);
 
+        var isScheduledStart = string.Equals(Input.StartMode, "schedule", StringComparison.OrdinalIgnoreCase);
         DateTimeOffset startsAt;
-        if (string.Equals(Input.StartMode, "schedule", StringComparison.OrdinalIgnoreCase))
+        if (isScheduledStart)
         {
             var converted = ConvertLocal(Input.StartsAtLocal);
             if (converted is null)
@@ -269,9 +280,12 @@ public sealed class CarouselSetupModel(
         }
         else
         {
-            startsAt = isEdit && slide.StartsAt <= Now ? slide.StartsAt : Now;
+            startsAt = isEdit && slide.StartsAt <= Now && (slide.EndsAt is null || slide.EndsAt > Now)
+                ? slide.StartsAt
+                : Now;
         }
 
+        var durationAnchor = isScheduledStart ? startsAt : Now;
         DateTimeOffset? endsAt;
         switch ((Input.DurationPreset ?? "forever").ToLowerInvariant())
         {
@@ -279,16 +293,16 @@ public sealed class CarouselSetupModel(
                 endsAt = null;
                 break;
             case "1d":
-                endsAt = startsAt.AddDays(1);
+                endsAt = durationAnchor.AddDays(1);
                 break;
             case "3d":
-                endsAt = startsAt.AddDays(3);
+                endsAt = durationAnchor.AddDays(3);
                 break;
             case "7d":
-                endsAt = startsAt.AddDays(7);
+                endsAt = durationAnchor.AddDays(7);
                 break;
             case "30d":
-                endsAt = startsAt.AddDays(30);
+                endsAt = durationAnchor.AddDays(30);
                 break;
             case "custom":
                 endsAt = ConvertLocal(Input.EndsAtLocal);
@@ -313,6 +327,8 @@ public sealed class CarouselSetupModel(
             deptCsv = allDeptIds.Count > 0 && validIds.Count == allDeptIds.Count
                 ? null
                 : DashboardCarouselService.FormatDepartmentIds(validIds);
+            if (deptCsv is { Length: > 500 })
+                return await ValidationErrorAsync("Too many individual departments selected. Choose Entire company or fewer departments.", ct);
         }
 
         slide.Title = cleanTitle;
@@ -387,6 +403,38 @@ public sealed class CarouselSetupModel(
             await db.SaveChangesAsync(ct);
         }
         return RedirectToPage(new { roleDashboard = Definition.Slug });
+    }
+
+    public async Task<IActionResult> OnPostReorderAsync(string roleDashboard, Guid[] orderedIds, CancellationToken ct)
+    {
+        if (await InitializeAsync(roleDashboard, redirect: false, ct) is { } denied) return denied;
+        if (!Access.CanEdit) return Forbid();
+        if (orderedIds is null || orderedIds.Length == 0) return BadRequest();
+        var companyId = companyContext.CompanyId!.Value;
+        var slides = await db.DashboardCarouselSlides
+            .Where(s => s.CompanyId == companyId)
+            .OrderBy(s => s.SortOrder)
+            .ThenByDescending(s => s.CreatedAt)
+            .ToListAsync(ct);
+        if (slides.Count <= 1) return new OkResult();
+
+        var orderMap = new Dictionary<Guid, int>();
+        for (var i = 0; i < orderedIds.Length; i++)
+            orderMap.TryAdd(orderedIds[i], i);
+
+        var sorted = slides
+            .Select((slide, originalIdx) => (slide, key: orderMap.TryGetValue(slide.Id, out var pos) ? pos : orderedIds.Length + originalIdx))
+            .OrderBy(x => x.key)
+            .Select(x => x.slide)
+            .ToList();
+
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            sorted[i].SortOrder = i;
+            sorted[i].UpdatedAt = Now;
+        }
+        await db.SaveChangesAsync(ct);
+        return new OkResult();
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(string roleDashboard, Guid id, CancellationToken ct)

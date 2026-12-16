@@ -127,6 +127,10 @@ else
                                     @if (Model.Manage) { @await Html.PartialAsync("_CircularActions", (Model, item, true)) }
                                 </div>
                                 <h3><a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(item.Id)">@item.Title</a></h3>
+                                @if (!string.IsNullOrWhiteSpace(item.Message))
+                                {
+                                    <p class="circular-card-desc">@HrmsLogin.Pages.Dashboard.CommunicationsModel.Summary(item.Message)</p>
+                                }
                                 <div class="comms-meta">
                                     <span class="score-pill" data-tone="neutral">Ref @item.Reference</span>
                                     <span class="score-pill" data-tone="active">@item.Category</span>
@@ -136,7 +140,7 @@ else
                                 <div class="circular-record-footer comms-meta">
                                     <time>@Model.LibraryDate(item).ToString("dd MMM yyyy")</time>
                                     @{ var attCount = Model.AttachmentCounts.GetValueOrDefault(item.Id); }
-                                    <span>@await Html.PartialAsync("_CorporateKpiIcon", "paperclip") @attCount @(attCount == 1 ? "attachment" : "attachments")</span>
+                                    <span>@await Html.PartialAsync("_CorporateKpiIcon", "paperclip") @attCount @(attCount == 1 ? "file" : "files")</span>
                                 </div>
                             </article>
                         }

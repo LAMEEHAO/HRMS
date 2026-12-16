@@ -105,11 +105,11 @@ public sealed class CommunicationsService(
             audience.ItemId == itemId && audience.CompanyId == account.CompanyId &&
             (!audience.Departments.Any() || audience.Departments.Any(d => d.DepartmentId == account.DepartmentId))));
 
-    /// <summary>Recipients who have not yet been queued, sent, or are currently sending (allows retrying Failed/Skipped).</summary>
+    /// <summary>Recipients who have not yet been queued, sent, sending, or unconfirmed (allows retrying Failed/Skipped).</summary>
     public IQueryable<Recipient> Recipients(Guid itemId) =>
         AudienceAccounts(itemId).Where(recipient => recipient.Email != "" &&
             !db.Set<CommunicationDelivery>().Any(delivery => delivery.ItemId == itemId && delivery.UserId == recipient.Id &&
-                (delivery.State == "Queued" || delivery.State == "Sending" || delivery.State == "Sent")));
+                (delivery.State == "Queued" || delivery.State == "Sending" || delivery.State == "Sent" || delivery.State == "Unconfirmed")));
 
     public sealed record Recipient
     {
@@ -347,6 +347,34 @@ public sealed class CommunicationsService(
         await db.Set<CommunicationItem>().Where(i => i.Id == itemId).ExecuteDeleteAsync(ct);
     }
 
+    public static readonly string[] AllowedFileExtensions =
+        [".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt"];
+
+    public static bool IsImageFile(string? name) =>
+        Path.GetExtension(name ?? "").ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif";
+
+    public static bool IsPdfFile(string? name) =>
+        string.Equals(Path.GetExtension(name ?? ""), ".pdf", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsTextFile(string? name) =>
+        string.Equals(Path.GetExtension(name ?? ""), ".txt", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsPreviewableFile(string? name) => IsPdfFile(name) || IsImageFile(name) || IsTextFile(name);
+
+    public static string FilePreviewKind(string? name) =>
+        IsPdfFile(name) ? "pdf" : IsImageFile(name) ? "image" : IsTextFile(name) ? "text" : "download";
+
+    public static string? InlineContentType(string? name) => Path.GetExtension(name ?? "").ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".gif" => "image/gif",
+        ".txt" => "text/plain; charset=utf-8",
+        _ => null
+    };
+
     public async Task<EmailMessage> BuildEmailAsync(
         CommunicationItem item,
         string address,
@@ -409,7 +437,33 @@ public sealed class CommunicationsService(
             }
         }
 
-        return Email(item, address, companyId, link ?? "", test, reminder, companyName, logoCid, inlineImages);
+        // Load binary attachments for Option A email presentation (inline image previews + attachment list note).
+        var files = await db.Set<CommunicationFile>().AsNoTracking()
+            .Where(f => f.ItemId == item.Id)
+            .OrderByDescending(f => f.Main)
+            .ThenBy(f => f.Name)
+            .ToListAsync(ct);
+
+        var attachmentImageCids = new List<(string Cid, string Name)>();
+        var totalInlineBytes = 0;
+        var imgIndex = 0;
+        foreach (var file in files)
+        {
+            if (imgIndex >= 4 || !IsImageFile(file.Name) || file.Content is not { Length: > 0 and <= 2 * 1024 * 1024 })
+                continue;
+            if (totalInlineBytes + file.Content.Length > 4 * 1024 * 1024)
+                continue;
+            var (mime, ext) = DetectLogoMime(file.Content);
+            if (mime is null) continue;
+            var cid = $"announcement-img-{imgIndex}@hrms";
+            inlineImages.Add(new EmailInlineImage(cid, $"attachment-{imgIndex}{ext}", mime, file.Content));
+            attachmentImageCids.Add((cid, file.Name));
+            totalInlineBytes += file.Content.Length;
+            imgIndex++;
+        }
+
+        var attachmentNames = files.Select(f => f.Name).ToArray();
+        return Email(item, address, companyId, link ?? "", test, reminder, companyName, logoCid, inlineImages, attachmentNames, attachmentImageCids);
     }
 
     public static EmailMessage Email(
@@ -421,7 +475,9 @@ public sealed class CommunicationsService(
         bool reminder = false,
         string? companyName = null,
         string? logoCid = null,
-        IReadOnlyList<EmailInlineImage>? inlineImages = null)
+        IReadOnlyList<EmailInlineImage>? inlineImages = null,
+        IReadOnlyList<string>? attachmentNames = null,
+        IReadOnlyList<(string Cid, string Name)>? attachmentImageCids = null)
     {
         var brand = string.IsNullOrWhiteSpace(companyName) ? "HRMS" : companyName!;
         var subject = reminder
@@ -431,11 +487,14 @@ public sealed class CommunicationsService(
         var intro = reminder
             ? "Please open this announcement in HRMS and select Acknowledge reading.\n\n"
             : "";
-        var text = intro + (string.IsNullOrEmpty(link)
-            ? item.Message
-            : $"{item.Message}\n\nRead more in HRMS\n{link}");
+        var attachmentNote = attachmentNames is { Count: > 0 }
+            ? $"\n\nAttachments ({attachmentNames.Count}): {string.Join(", ", attachmentNames)}\nOpen this announcement in HRMS to view or download attachments."
+            : "";
+        var text = intro + item.Message + attachmentNote + (string.IsNullOrEmpty(link)
+            ? ""
+            : $"\n\nRead more in HRMS\n{link}");
 
-        var html = BuildEmailHtml(item, brand, link, logoCid, reminder);
+        var html = BuildEmailHtml(item, brand, link, logoCid, reminder, attachmentNames, attachmentImageCids);
         return new EmailMessage(
             address,
             subject,
@@ -450,7 +509,9 @@ public sealed class CommunicationsService(
         string companyName,
         string? link,
         string? logoCid,
-        bool reminder)
+        bool reminder,
+        IReadOnlyList<string>? attachmentNames = null,
+        IReadOnlyList<(string Cid, string Name)>? attachmentImageCids = null)
     {
         var encBrand = WebUtility.HtmlEncode(companyName);
         var encTitle = WebUtility.HtmlEncode(item.Title);
@@ -470,6 +531,25 @@ public sealed class CommunicationsService(
             ? $"<img src=\"cid:{WebUtility.HtmlEncode(logoCid)}\" alt=\"{encBrand}\" style=\"max-height:44px;max-width:180px;display:block;border:0;\" />"
             : $"<span style=\"font-size:16px;font-weight:700;color:#1e293b;\">{encBrand}</span>";
 
+        var inlineGalleryHtml = attachmentImageCids is { Count: > 0 }
+            ? "<div style=\"margin:18px 0 6px;\">" + string.Concat(attachmentImageCids.Select(img =>
+                $"<div style=\"margin:0 0 10px;\"><img src=\"cid:{WebUtility.HtmlEncode(img.Cid)}\" alt=\"{WebUtility.HtmlEncode(img.Name)}\" style=\"max-width:100%;height:auto;border-radius:10px;border:1px solid #e2e8f0;display:block;\" /></div>")) + "</div>"
+            : "";
+
+        var attachmentsSummaryHtml = "";
+        if (attachmentNames is { Count: > 0 })
+        {
+            var label = attachmentNames.Count == 1 ? "1 attachment" : $"{attachmentNames.Count} attachments";
+            var listItems = string.Concat(attachmentNames.Select(n => $"<li style=\"margin:2px 0;\">{WebUtility.HtmlEncode(n)}</li>"));
+            attachmentsSummaryHtml = $"""
+                <div style="margin:16px 0 8px;padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;">
+                  <strong style="display:block;margin:0 0 6px;color:#0f172a;">{label} included</strong>
+                  <ul style="margin:0 0 6px;padding-left:18px;">{listItems}</ul>
+                  <span style="font-size:12px;color:#64748b;">Open this announcement in HRMS to view or download attachments.</span>
+                </div>
+                """;
+        }
+
         var buttonHtml = !string.IsNullOrWhiteSpace(link)
             ? $"<div style=\"margin:24px 0 8px;\"><a href=\"{WebUtility.HtmlEncode(link)}\" style=\"display:inline-block;padding:11px 22px;border-radius:10px;background:#2f45c5;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;\">View announcement</a></div>"
             : "";
@@ -486,6 +566,8 @@ public sealed class CommunicationsService(
                     {reminderHtml}
                     <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#0f172a;">{encTitle}</h1>
                     <div style="margin:0;font-size:15px;line-height:1.6;color:#334155;">{encMessage}</div>
+                    {inlineGalleryHtml}
+                    {attachmentsSummaryHtml}
                     {buttonHtml}
                   </td>
                 </tr>

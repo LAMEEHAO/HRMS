@@ -16,7 +16,7 @@
         if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('unavailable');
         return response.json();
     }
-    const categoryNames = { communications: t('Announcements'), recruitment: t('Recruitment'), leave: t('Leave'), payroll: t('Payroll'), assets: t('Assets'), onboarding: t('Onboarding') };
+    const categoryNames = { communications: t('Announcements'), recruitment: t('Recruitment'), leave: t('Leave'), payroll: t('Payroll'), assets: t('Assets'), onboarding: t('Onboarding'), appraisal: t('Appraisal') };
     const iconPaths = {
         communications: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
         recruitment: 'M8 6V4h8v2M3 7h18v13H3zM3 12h18M10 12v3h4v-3',
@@ -24,6 +24,7 @@
         payroll: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3',
         assets: 'm3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
         onboarding: 'M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M4 21v-2a6 6 0 0 1 12 0v2M17 11l2 2 4-4',
+        appraisal: 'M12 3l2.6 5.3 5.9.9-4.3 4.2 1 5.9L12 16.5l-5.2 2.8 1-5.9-4.3-4.2 5.9-.9z',
         general: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4'
     };
     function relativeTime(date) {
