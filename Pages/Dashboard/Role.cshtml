@@ -363,21 +363,19 @@
                 }
             </div>
         }
-        @if (Model.AttentionPanels.Count > 0)
+        @if (Model.AttentionPanels.Count > 0 || Model.Panels.Count > 0 || Model.MorePanels.Count > 0)
         {
-            <div class="workspace-panels" data-workspace-attention="true" data-workspace-group data-widget-container="attention">
+            <div class="workspace-panels" data-workspace-group data-widget-container="panel">
                 @foreach (var panel in Model.AttentionPanels)
                 {
                     @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "attention" })
                 }
+                @foreach (var panel in Model.Panels.Concat(Model.MorePanels))
+                {
+                    @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "panel" })
+                }
             </div>
         }
-        <div class="workspace-panels" data-workspace-group data-widget-container="panel">
-            @foreach (var panel in Model.Panels.Concat(Model.MorePanels))
-            {
-                @await Html.PartialAsync("_WorkspacePanel", panel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "panel" })
-            }
-        </div>
         @if (hasCustomizableWidgets)
         {
             <div class="workspace-empty workspace-empty-custom" data-workspace-all-hidden hidden>

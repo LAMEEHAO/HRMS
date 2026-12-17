@@ -25,11 +25,14 @@
     };
 
     const tabStorageKey = () => `hrms:workspace-tab:${location.pathname}`;
-    const WIDGET_KINDS = ["calendar", "metric", "panel", "attention"];
+    const WIDGET_KINDS = ["calendar", "metric", "attention", "panel"];
     let dragState = null;
     let drawerTab = "overview";
     let drawerQuery = "";
     let drawerShownOnly = false;
+    let masonryObserver = null;
+    let masonryRaf = 0;
+    const masonryMedia = window.matchMedia("(min-width: 1024px)");
 
     const getRoot = () => document.querySelector("[data-workspace-dashboard]");
     const getDrawer = () => document.querySelector("[data-workspace-customize-panel]");
@@ -84,21 +87,26 @@
         if (!hasTabs) return true;
         return tab === "overview" ? isShownOnOverview(el, prefs) : true;
     };
+    const getKindWidgets = (root, kind) => {
+        const direct = [...root.querySelectorAll(`[data-widget-container] > [data-widget-id][data-widget-kind="${kind}"]`)];
+        if (direct.length > 0) return direct;
+        const container = root.querySelector(`[data-widget-container="${kind}"]`);
+        return container ? [...container.querySelectorAll(":scope > [data-widget-id]")] : [];
+    };
+
     const captureDefaultOrder = root => {
         for (const kind of WIDGET_KINDS) {
-            const container = root.querySelector(`[data-widget-container="${kind}"]`);
-            if (!container) continue;
-            [...container.querySelectorAll(":scope > [data-widget-id]")].forEach((el, index) => {
+            getKindWidgets(root, kind).forEach((el, index) => {
                 if (!el.dataset.defaultIndex) el.dataset.defaultIndex = String(index);
             });
         }
     };
     const applyOrder = (root, prefs) => {
         for (const kind of WIDGET_KINDS) {
-            const container = root.querySelector(`[data-widget-container="${kind}"]`);
+            const children = getKindWidgets(root, kind);
+            if (children.length === 0) continue;
+            const container = children[0].parentElement;
             if (!container) continue;
-            const children = [...container.querySelectorAll(":scope > [data-widget-id]")];
-            if (children.length < 2) continue;
             const savedOrder = Array.isArray(prefs.order?.[kind]) ? prefs.order[kind] : null;
             if (!savedOrder || savedOrder.length === 0) {
                 children.sort((a, b) => Number(a.dataset.defaultIndex || 0) - Number(b.dataset.defaultIndex || 0))
@@ -117,6 +125,71 @@
             const remaining = [...byId.values()].sort((a, b) => Number(a.dataset.defaultIndex || 0) - Number(b.dataset.defaultIndex || 0));
             for (const el of ordered.concat(remaining)) container.appendChild(el);
         }
+    };
+
+    const layoutMasonry = root => {
+        if (!root) return;
+        const ROW_UNIT = 4;
+        const GAP = 16;
+        const isTwoCol = masonryMedia.matches;
+        root.querySelectorAll(".workspace-panels").forEach(group => {
+            const cards = [...group.querySelectorAll(":scope > .workspace-panel")];
+            const visibleCards = cards.filter(el => !el.hidden);
+            if (!isTwoCol || visibleCards.length < 2) {
+                group.classList.remove("is-masonry");
+                cards.forEach(card => {
+                    card.style.gridColumn = "";
+                    card.style.gridRow = "";
+                });
+                return;
+            }
+            group.classList.add("is-masonry");
+            cards.forEach(card => {
+                if (card.hidden) {
+                    card.style.gridColumn = "";
+                    card.style.gridRow = "";
+                }
+            });
+            const colEnds = [1, 1];
+            for (const card of visibleCards) {
+                const height = card.getBoundingClientRect().height;
+                const span = Math.max(1, Math.ceil((height + GAP) / ROW_UNIT));
+                if (card.dataset.panelSpan === "wide") {
+                    const start = Math.max(colEnds[0], colEnds[1]);
+                    card.style.gridColumn = "1 / -1";
+                    card.style.gridRow = `${start} / span ${span}`;
+                    colEnds[0] = start + span;
+                    colEnds[1] = start + span;
+                } else {
+                    const col = colEnds[0] <= colEnds[1] ? 0 : 1;
+                    const start = colEnds[col];
+                    card.style.gridColumn = String(col + 1);
+                    card.style.gridRow = `${start} / span ${span}`;
+                    colEnds[col] = start + span;
+                }
+            }
+        });
+    };
+
+    const scheduleMasonry = root => {
+        if (masonryRaf) cancelAnimationFrame(masonryRaf);
+        masonryRaf = requestAnimationFrame(() => {
+            masonryRaf = 0;
+            layoutMasonry(root || getRoot());
+        });
+    };
+
+    const observeMasonry = root => {
+        if (masonryObserver) {
+            masonryObserver.disconnect();
+            masonryObserver = null;
+        }
+        if (typeof ResizeObserver === "undefined" || !root) return;
+        masonryObserver = new ResizeObserver(() => scheduleMasonry(root));
+        root.querySelectorAll(".workspace-panels").forEach(group => {
+            masonryObserver.observe(group);
+            group.querySelectorAll(":scope > .workspace-panel").forEach(card => masonryObserver.observe(card));
+        });
     };
     const applyWorkspaceView = (section, prefsOverride) => {
         const root = getRoot();
@@ -185,13 +258,12 @@
             hiddenBadge.textContent = count > 0 ? `${count} ${suffix}` : "";
             hiddenBadge.hidden = count === 0;
         }
+        scheduleMasonry(root);
     };
 
     const getMatchingWidgets = (root, kind, tab, hasTabs, prefs, query, shownOnly) => {
-        const container = root.querySelector(`[data-widget-container="${kind}"]`);
-        if (!container) return [];
         const q = query.trim().toLowerCase();
-        return [...container.querySelectorAll(":scope > [data-widget-id]")].filter(w => {
+        return getKindWidgets(root, kind).filter(w => {
             if (hasTabs && tab !== "overview" && (w.dataset.workspaceSection || "overview") !== tab) return false;
             if (shownOnly && !isCardActiveForTab(w, tab, hasTabs, prefs)) return false;
             if (q) {
@@ -347,9 +419,8 @@
     };
 
     const reorderKind = (root, kind, updater) => {
-        const container = root.querySelector(`[data-widget-container="${kind}"]`);
-        if (!container) return;
-        const currentIds = [...container.querySelectorAll(":scope > [data-widget-id]")].map(el => el.dataset.widgetId);
+        const currentIds = getKindWidgets(root, kind).map(el => el.dataset.widgetId);
+        if (currentIds.length === 0) return;
         const nextIds = updater(currentIds);
         if (!nextIds) return;
         const prefs = loadPrefs(root);
@@ -781,9 +852,12 @@
         try { savedTab = sessionStorage.getItem(tabStorageKey()) || "overview"; } catch { }
         drawerTab = savedTab;
         applyWorkspaceView(savedTab, prefs);
+        observeMasonry(root);
         initCalendars(root);
         animateMetrics();
     };
+
+    masonryMedia.addEventListener("change", () => scheduleMasonry(getRoot()));
 
     document.addEventListener("click", event => {
         const root = getRoot();

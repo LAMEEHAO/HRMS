@@ -64,6 +64,15 @@
 .workspace-panels > .workspace-panel { margin-block-end: 0; }
 @media (min-width: 1024px) {
     .workspace-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .workspace-panels.is-masonry {
+        grid-auto-rows: 4px;
+        row-gap: 0;
+        column-gap: 16px;
+        margin-block-end: -16px;
+    }
+    .workspace-panels.is-masonry > .workspace-panel {
+        margin-block-end: 16px;
+    }
     .workspace-panels[data-visible-count="1"] { grid-template-columns: minmax(0, 1fr); }
     .workspace-panels > .workspace-panel[data-panel-span="wide"] { grid-column: 1 / -1; }
 }
