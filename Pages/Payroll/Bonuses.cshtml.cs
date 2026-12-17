@@ -753,11 +753,9 @@ public sealed class BonusesModel : PageModel
         });
 
         if (!saved)
-            TempData["Error"] = Loc.T("Set up an approval flow that matches this bonus before submitting it.");
+            TempData["Error"] = Loc.T("Bonus could not be assigned.");
         else
-            TempData["Success"] = setup.BonusRequireApproval
-                ? Loc.T("Bonus submitted for approval.")
-                : Loc.T("Bonus assigned. It will be included in the next payroll run.");
+            TempData["Success"] = Loc.T("Bonus assigned. It will be included in the next payroll run.");
         return RedirectToPage();
     }
 
