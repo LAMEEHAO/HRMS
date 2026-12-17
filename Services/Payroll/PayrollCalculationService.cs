@@ -98,10 +98,13 @@ public sealed class PayrollCalculationService
     private readonly PcbCalculator _pcb = new();
     private readonly WorkingCalendarService _workingCalendar;
     private readonly EpfScheduleService _epfSchedules;
+
     // Payroll runs calculate employees sequentially in one request. Each employee
     // should use the same verified statutory tables for the run's tax year.
-    private readonly Dictionary<int, (List<PcbTaxBracket> Brackets, List<PcbTaxRelief> Reliefs)> _pcbTables = new();
-
+    private readonly Dictionary<
+        int,
+        (List<PcbTaxBracket> Brackets, List<PcbTaxRelief> Reliefs)
+    > _pcbTables = new();
 
     public PayrollCalculationService(
         HrmsDbContext context,
@@ -118,24 +121,33 @@ public sealed class PayrollCalculationService
         ILookup<long, EmployeeAllowance> Allowances,
         ILookup<long, EmployeeDeduction> Deductions,
         IReadOnlyDictionary<long, decimal> Overtime,
-        IReadOnlyDictionary<long, decimal> Bonuses);
+        IReadOnlyDictionary<long, decimal> Bonuses
+    );
 
     internal async Task<RunInputs> LoadRunInputsAsync(
         long[] employeeIds,
         DateTime periodStart,
         DateTime periodEnd,
         int? payrollRunId,
-        CancellationToken ct)
+        CancellationToken ct
+    )
     {
         if (employeeIds.Length == 0)
-            return new(Array.Empty<EmployeeAllowance>().ToLookup(row => row.EmployeeID),
+            return new(
+                Array.Empty<EmployeeAllowance>().ToLookup(row => row.EmployeeID),
                 Array.Empty<EmployeeDeduction>().ToLookup(row => row.EmployeeID),
-                new Dictionary<long, decimal>(), new Dictionary<long, decimal>());
+                new Dictionary<long, decimal>(),
+                new Dictionary<long, decimal>()
+            );
 
-        var allowances = await ActiveAllowances(periodStart, periodEnd).AsNoTracking()
-            .Where(row => employeeIds.Contains(row.EmployeeID)).ToListAsync(ct);
-        var deductions = await ActiveDeductions(periodStart, periodEnd).AsNoTracking()
-            .Where(row => employeeIds.Contains(row.EmployeeID)).ToListAsync(ct);
+        var allowances = await ActiveAllowances(periodStart, periodEnd)
+            .AsNoTracking()
+            .Where(row => employeeIds.Contains(row.EmployeeID))
+            .ToListAsync(ct);
+        var deductions = await ActiveDeductions(periodStart, periodEnd)
+            .AsNoTracking()
+            .Where(row => employeeIds.Contains(row.EmployeeID))
+            .ToListAsync(ct);
         var overtime = await ApprovedOvertime(periodEnd, payrollRunId)
             .Where(row => employeeIds.Contains(row.EmployeeID))
             .GroupBy(row => row.EmployeeID)
@@ -146,8 +158,12 @@ public sealed class PayrollCalculationService
             .GroupBy(row => row.EmployeeId)
             .Select(group => new { EmployeeId = group.Key, Amount = group.Sum(row => row.Amount) })
             .ToDictionaryAsync(row => row.EmployeeId, row => row.Amount, ct);
-        return new(allowances.ToLookup(row => row.EmployeeID),
-            deductions.ToLookup(row => row.EmployeeID), overtime, bonuses);
+        return new(
+            allowances.ToLookup(row => row.EmployeeID),
+            deductions.ToLookup(row => row.EmployeeID),
+            overtime,
+            bonuses
+        );
     }
 
     /// <param name="payrollRunId">
@@ -161,7 +177,16 @@ public sealed class PayrollCalculationService
         PayrollSetup setup,
         CancellationToken cancellationToken = default,
         int? payrollRunId = null
-    ) => CalculateAsync(employeeId, periodStart, periodEnd, setup, cancellationToken, payrollRunId, null);
+    ) =>
+        CalculateAsync(
+            employeeId,
+            periodStart,
+            periodEnd,
+            setup,
+            cancellationToken,
+            payrollRunId,
+            null
+        );
 
     internal async Task<PayrollCalculationResult> CalculateAsync(
         long employeeId,
@@ -189,8 +214,14 @@ public sealed class PayrollCalculationService
             );
 
         // ---------------- allowances: taxable / non-taxable, regular / additional ----------------
-        var allowances = inputs?.Allowances[employeeId] ?? await LoadActiveAllowancesAsync(
-            employeeId, periodStart, periodEnd, cancellationToken);
+        var allowances =
+            inputs?.Allowances[employeeId]
+            ?? await LoadActiveAllowancesAsync(
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            );
 
         decimal allowanceTotal = 0m,
             regularTaxable = 0m,
@@ -230,8 +261,14 @@ public sealed class PayrollCalculationService
         var nonTaxableAllowance = regularNonTaxable + additionalNonTaxable;
 
         // ---------------- other deductions ----------------
-        var deductions = inputs?.Deductions[employeeId] ?? await LoadActiveDeductionsAsync(
-            employeeId, periodStart, periodEnd, cancellationToken);
+        var deductions =
+            inputs?.Deductions[employeeId]
+            ?? await LoadActiveDeductionsAsync(
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            );
         decimal otherDeductions = 0m,
             taxableDeductions = 0m;
         foreach (var deduction in deductions)
@@ -262,12 +299,17 @@ public sealed class PayrollCalculationService
         otherDeductions += tabungHaji.Amount;
 
         // ---------------- approved overtime (unchanged) ----------------
-        var overtimeTotal = inputs?.Overtime.GetValueOrDefault(employeeId)
+        var overtimeTotal =
+            inputs?.Overtime.GetValueOrDefault(employeeId)
             ?? await ApprovedOvertime(periodEnd, payrollRunId)
-                .Where(row => row.EmployeeID == employeeId).SumAsync(row => row.Amount, cancellationToken);
-        var bonusTotal = RoundMoney(inputs?.Bonuses.GetValueOrDefault(employeeId)
-            ?? await ApprovedBonuses(periodStart, payrollRunId)
-                .Where(row => row.EmployeeId == employeeId).SumAsync(row => row.Amount, cancellationToken));
+                .Where(row => row.EmployeeID == employeeId)
+                .SumAsync(row => row.Amount, cancellationToken);
+        var bonusTotal = RoundMoney(
+            inputs?.Bonuses.GetValueOrDefault(employeeId)
+                ?? await ApprovedBonuses(periodStart, payrollRunId)
+                    .Where(row => row.EmployeeId == employeeId)
+                    .SumAsync(row => row.Amount, cancellationToken)
+        );
 
         var unpaidLeave = await CalculateUnpaidLeaveAsync(
             employeeId,
@@ -327,13 +369,27 @@ public sealed class PayrollCalculationService
                     return new EpfAmounts(0m, 0m);
                 if (epfSchedule.TryGetAmounts(epfPart, wage, out var fromTable))
                 {
-                    if (epfSetting?.EmployeeRateOverride == null && epfSetting?.EmployerRateOverride == null)
+                    if (
+                        epfSetting?.EmployeeRateOverride == null
+                        && epfSetting?.EmployerRateOverride == null
+                    )
                         return fromTable;
-                    var formula = _epf.Calculate(wage, isMalaysianOrPr, age60Above, setup, epfSetting);
+                    var formula = _epf.Calculate(
+                        wage,
+                        isMalaysianOrPr,
+                        age60Above,
+                        setup,
+                        epfSetting
+                    );
                     epfUsedFormula = true;
                     return new EpfAmounts(
-                        epfSetting.EmployeeRateOverride.HasValue ? formula.Employee : fromTable.Employee,
-                        epfSetting.EmployerRateOverride.HasValue ? formula.Employer : fromTable.Employer);
+                        epfSetting.EmployeeRateOverride.HasValue
+                            ? formula.Employee
+                            : fromTable.Employee,
+                        epfSetting.EmployerRateOverride.HasValue
+                            ? formula.Employer
+                            : fromTable.Employer
+                    );
                 }
                 epfUsedFormula = true; // above the top band: formula applies
             }
@@ -465,9 +521,19 @@ public sealed class PayrollCalculationService
         var earlier = await _context
             .Set<EmployeePcbHistory>()
             .AsNoTracking()
-            .Where(h => h.EmployeeId == employeeId && h.TaxYear == year && h.TaxMonth < month
-                && (h.PayrollRunId == null || _context.PayrollItems.Any(item =>
-                    item.PayrollRunId == h.PayrollRunId && item.EmployeeId == employeeId && !item.IsExcluded)))
+            .Where(h =>
+                h.EmployeeId == employeeId
+                && h.TaxYear == year
+                && h.TaxMonth < month
+                && (
+                    h.PayrollRunId == null
+                    || _context.PayrollItems.Any(item =>
+                        item.PayrollRunId == h.PayrollRunId
+                        && item.EmployeeId == employeeId
+                        && !item.IsExcluded
+                    )
+                )
+            )
             .ToListAsync(ct);
 
         // Approved TP1 claims: each relief and group is capped across the year, month by month.
@@ -609,9 +675,10 @@ public sealed class PayrollCalculationService
         };
     }
 
-    /// <summary>Insert or replace this month's ledger row. The caller saves.</summary>
-    private async Task<(List<PcbTaxBracket> Brackets, List<PcbTaxRelief> Reliefs)> LoadPcbTablesAsync(
-        int year, CancellationToken ct)
+    private async Task<(
+        List<PcbTaxBracket> Brackets,
+        List<PcbTaxRelief> Reliefs
+    )> LoadPcbTablesAsync(int year, CancellationToken ct)
     {
         if (_pcbTables.TryGetValue(year, out var cached))
             return cached;
@@ -657,19 +724,31 @@ public sealed class PayrollCalculationService
     }
 
     public Task SavePcbHistoryAsync(
-        int payrollRunId, EmployeePcbHistory? snapshot, CancellationToken ct = default) =>
+        int payrollRunId,
+        EmployeePcbHistory? snapshot,
+        CancellationToken ct = default
+    ) =>
         snapshot is null ? Task.CompletedTask : SavePcbHistoriesAsync(payrollRunId, [snapshot], ct);
 
     internal async Task SavePcbHistoriesAsync(
-        int payrollRunId, IReadOnlyList<EmployeePcbHistory> snapshots, CancellationToken ct)
+        int payrollRunId,
+        IReadOnlyList<EmployeePcbHistory> snapshots,
+        CancellationToken ct
+    )
     {
         var histories = _context.Set<EmployeePcbHistory>();
         foreach (var period in snapshots.GroupBy(row => (row.TaxYear, row.TaxMonth)))
         {
             var employeeIds = period.Select(row => row.EmployeeId).Distinct().ToArray();
-            var existing = (await histories.Where(row => row.TaxYear == period.Key.TaxYear
-                    && row.TaxMonth == period.Key.TaxMonth && employeeIds.Contains(row.EmployeeId))
-                .ToListAsync(ct)).ToDictionary(row => row.EmployeeId);
+            var existing = (
+                await histories
+                    .Where(row =>
+                        row.TaxYear == period.Key.TaxYear
+                        && row.TaxMonth == period.Key.TaxMonth
+                        && employeeIds.Contains(row.EmployeeId)
+                    )
+                    .ToListAsync(ct)
+            ).ToDictionary(row => row.EmployeeId);
             foreach (var snapshot in period)
             {
                 snapshot.PayrollRunId = payrollRunId;
@@ -719,7 +798,8 @@ public sealed class PayrollCalculationService
             .EmployeeBonuses.Where(x =>
                 employeeIds.Contains(x.EmployeeId)
                 && x.PayrollRunID == null
-                && x.ApprovedAt != null && x.RejectedAt == null
+                && x.ApprovedAt != null
+                && x.RejectedAt == null
                 && string.Compare(x.PayPeriod, payPeriodKey) <= 0
             )
             .ToListAsync(cancellationToken);
@@ -727,34 +807,66 @@ public sealed class PayrollCalculationService
             bonus.PayrollRunID = payrollRunId;
     }
 
-    private IQueryable<EmployeeOvertimePay> ApprovedOvertime(DateTime periodEnd, int? payrollRunId) =>
-        _context.EmployeeOvertimePay.Where(row => row.Status == "Approved"
+    private IQueryable<EmployeeOvertimePay> ApprovedOvertime(
+        DateTime periodEnd,
+        int? payrollRunId
+    ) =>
+        _context.EmployeeOvertimePay.Where(row =>
+            row.Status == "Approved"
             && (row.PayrollRunID == null || row.PayrollRunID == payrollRunId)
-            && row.OvertimeDate <= periodEnd);
+            && row.OvertimeDate <= periodEnd
+        );
 
     private IQueryable<EmployeeBonus> ApprovedBonuses(DateTime periodStart, int? payrollRunId)
     {
         var period = periodStart.ToString("yyyy-MM");
-        return _context.EmployeeBonuses.Where(row => row.ApprovedAt != null && row.RejectedAt == null
+        return _context.EmployeeBonuses.Where(row =>
+            row.ApprovedAt != null
+            && row.RejectedAt == null
             && (row.PayrollRunID == null || row.PayrollRunID == payrollRunId)
-            && string.Compare(row.PayPeriod, period) <= 0);
+            && string.Compare(row.PayPeriod, period) <= 0
+        );
     }
 
-    private IQueryable<EmployeeAllowance> ActiveAllowances(DateTime periodStart, DateTime periodEnd) =>
-        _context.EmployeeAllowance.Where(row => row.IsActive && row.EffectiveFrom <= periodEnd
-            && (row.EffectiveTo == null || row.EffectiveTo >= periodStart));
+    private IQueryable<EmployeeAllowance> ActiveAllowances(
+        DateTime periodStart,
+        DateTime periodEnd
+    ) =>
+        _context.EmployeeAllowance.Where(row =>
+            row.IsActive
+            && row.EffectiveFrom <= periodEnd
+            && (row.EffectiveTo == null || row.EffectiveTo >= periodStart)
+        );
 
     private Task<List<EmployeeAllowance>> LoadActiveAllowancesAsync(
-        long employeeId, DateTime periodStart, DateTime periodEnd, CancellationToken ct) =>
-        ActiveAllowances(periodStart, periodEnd).Where(row => row.EmployeeID == employeeId).ToListAsync(ct);
+        long employeeId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken ct
+    ) =>
+        ActiveAllowances(periodStart, periodEnd)
+            .Where(row => row.EmployeeID == employeeId)
+            .ToListAsync(ct);
 
-    private IQueryable<EmployeeDeduction> ActiveDeductions(DateTime periodStart, DateTime periodEnd) =>
-        _context.EmployeeDeduction.Where(row => row.IsActive && row.EffectiveFrom <= periodEnd
-            && (row.EffectiveTo == null || row.EffectiveTo >= periodStart));
+    private IQueryable<EmployeeDeduction> ActiveDeductions(
+        DateTime periodStart,
+        DateTime periodEnd
+    ) =>
+        _context.EmployeeDeduction.Where(row =>
+            row.IsActive
+            && row.EffectiveFrom <= periodEnd
+            && (row.EffectiveTo == null || row.EffectiveTo >= periodStart)
+        );
 
     private Task<List<EmployeeDeduction>> LoadActiveDeductionsAsync(
-        long employeeId, DateTime periodStart, DateTime periodEnd, CancellationToken ct) =>
-        ActiveDeductions(periodStart, periodEnd).Where(row => row.EmployeeID == employeeId).ToListAsync(ct);
+        long employeeId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken ct
+    ) =>
+        ActiveDeductions(periodStart, periodEnd)
+            .Where(row => row.EmployeeID == employeeId)
+            .ToListAsync(ct);
 
     /// <summary>
     /// Read-only explanation of the allowance, other-deduction and unpaid-leave figures for a
@@ -1019,7 +1131,9 @@ public sealed class PayrollCalculationService
             var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
                 employeeId,
                 allowance.EffectiveFrom.Date > start.Date ? allowance.EffectiveFrom : start,
-                allowance.EffectiveTo is { } allowanceEnd && allowanceEnd.Date < end.Date ? allowanceEnd : end,
+                allowance.EffectiveTo is { } allowanceEnd && allowanceEnd.Date < end.Date
+                    ? allowanceEnd
+                    : end,
                 cancellationToken
             );
 
@@ -1060,7 +1174,9 @@ public sealed class PayrollCalculationService
             var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
                 employeeId,
                 effectiveFrom.Date > start.Date ? effectiveFrom : start,
-                effectiveTo is { } deductionEnd && deductionEnd.Date < end.Date ? deductionEnd : end,
+                effectiveTo is { } deductionEnd && deductionEnd.Date < end.Date
+                    ? deductionEnd
+                    : end,
                 cancellationToken
             );
 
@@ -1124,15 +1240,31 @@ public sealed class PayrollCalculationService
         return basicSalary / days / hours;
     }
 
-    private static decimal GetOtMultiplier(string? overtimeType, PayrollSetup setup)
+    public const decimal DefaultOtNormal = 1.50m;
+    public const decimal DefaultOtRestDay = 2.00m;
+    public const decimal DefaultOtPublicHoliday = 3.00m;
+
+    public static bool TryGetOtMultiplier(
+        string? overtimeType,
+        PayrollSetup setup,
+        out decimal multiplier
+    )
     {
-        return overtimeType switch
+        switch (overtimeType)
         {
-            "Normal" => setup.OtRateNormalDay ?? 1.50m,
-            "Rest Day" => setup.OtRateRestDay ?? 2.00m,
-            "Public Holiday" => setup.OtRatePublicHoliday ?? 3.00m,
-            _ => setup.OtRateNormalDay ?? 1.50m,
-        };
+            case "Normal":
+                multiplier = setup.OtRateNormalDay ?? DefaultOtNormal;
+                return true;
+            case "Rest Day":
+                multiplier = setup.OtRateRestDay ?? DefaultOtRestDay;
+                return true;
+            case "Public Holiday":
+                multiplier = setup.OtRatePublicHoliday ?? DefaultOtPublicHoliday;
+                return true;
+            default:
+                multiplier = 0m;
+                return false;
+        }
     }
 
     private sealed record UnpaidLeaveResult(
@@ -1166,7 +1298,8 @@ public sealed class PayrollCalculationService
         if (employee == null)
             return new UnpaidLeaveResult(0m, 0m);
 
-        var userIds = _context.Users.Where(row => row.EmployeeId == employeeId)
+        var userIds = _context
+            .Users.Where(row => row.EmployeeId == employeeId)
             .Select(row => row.Id.ToString());
 
         var applications = await _context
@@ -1337,17 +1470,6 @@ public sealed class PayrollCalculationService
             cancellationToken
         );
 
-    private static int CountWeekdays(DateTime start, DateTime end)
-    {
-        var count = 0;
-        for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
-        {
-            if (date.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
-                count++;
-        }
-
-        return count;
-    }
 
     private static decimal RoundMoney(decimal value) =>
         Math.Round(value, 2, MidpointRounding.AwayFromZero);

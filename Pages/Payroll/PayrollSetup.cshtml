@@ -634,7 +634,7 @@
                         </label>
 
                         <div class="setting-control">
-                            <input asp-for="Input.EpfEmployerRateThreshold" type="number" step="100" min="0"
+                            <input asp-for="Input.EpfEmployerRateThreshold" type="number" step="any" min="0"
                                    class="module-setting-input" />
                         </div>
 
@@ -805,7 +805,7 @@
                         </label>
 
                         <div class="setting-control">
-                            <input asp-for="Input.SocsoWageCeiling" type="number" step="100" min="0"
+                            <input asp-for="Input.SocsoWageCeiling" type="number" step="any" min="0"
                                    class="module-setting-input" />
                         </div>
 
@@ -888,7 +888,7 @@
                         </div>
 
                         <div class="setting-control">
-                            <input asp-for="Input.PcbIndividualRelief" type="number" step="100" min="0"
+                            <input asp-for="Input.PcbIndividualRelief" type="number" step="any" min="0"
                                    class="module-setting-input" />
                         </div>
 
@@ -910,7 +910,7 @@
                         </label>
 
                         <div class="setting-control">
-                            <input asp-for="Input.PcbEpfReliefLimit" type="number" step="100" min="0"
+                            <input asp-for="Input.PcbEpfReliefLimit" type="number" step="any" min="0"
                                    class="module-setting-input" />
                         </div>
 
@@ -1117,7 +1117,7 @@
                         </label>
 
                         <div class="setting-control">
-                            <input asp-for="Input.EisWageCeiling" type="number" step="100" min="0"
+                            <input asp-for="Input.EisWageCeiling" type="number" step="any" min="0"
                                    class="module-setting-input" />
                         </div>
 
@@ -1319,9 +1319,7 @@
             const urlParams =
                 new URLSearchParams(window.location.search);
 
-            const requestedTab =
-                urlParams.get("tab");
-
+            const requestedTab = urlParams.get("tab") || @Json.Serialize(Model.ActiveTab);
             activateTab(
                 requestedTab || "generalPayrollTab"
             );
