@@ -23,6 +23,15 @@ public class PayrollSetupModel : PageModel
 
     // Divisor bases the payroll calculation understands (see PayrollCalculationService).
     private static readonly string[] DivisorBases = ["CalendarDays", "WorkingDays", "Fixed"];
+    private static readonly HashSet<string> Tabs =
+    [
+        "generalPayrollTab",
+        "epfTab",
+        "socsoTab",
+        "pcbTab",
+        "eisTab",
+        "tabungHajiTab",
+    ];
     public bool EpfScheduleStatusLoaded { get; private set; }
     public List<(string Part, DateTime EffectiveFrom)> VerifiedEpfSchedules { get; private set; } =
     [];
@@ -67,7 +76,7 @@ public class PayrollSetupModel : PageModel
         if (access == null || User.GetCompanyId() is not long companyId || companyId <= 0)
             return Forbid();
         CanEdit = access.CanEdit;
-        ActiveTab = string.IsNullOrWhiteSpace(tab) ? "generalPayrollTab" : tab;
+        ActiveTab = tab != null && Tabs.Contains(tab) ? tab : "generalPayrollTab";
 
         var setup = await PayrollSettings.LoadAsync(
             _context,
@@ -103,9 +112,10 @@ public class PayrollSetupModel : PageModel
 
             OtEpfApplicable = setup.OtEpfApplicable ?? true,
             OtPcbApplicable = setup.OtPcbApplicable ?? true,
-            OtRateNormalDay = setup.OtRateNormalDay,
-            OtRatePublicHoliday = setup.OtRatePublicHoliday,
-            OtRateRestDay = setup.OtRateRestDay,
+            OtRateNormalDay = setup.OtRateNormalDay ?? PayrollCalculationService.DefaultOtNormal,
+            OtRatePublicHoliday =
+                setup.OtRatePublicHoliday ?? PayrollCalculationService.DefaultOtPublicHoliday,
+            OtRateRestDay = setup.OtRateRestDay ?? PayrollCalculationService.DefaultOtRestDay,
 
             // "Statutory incomplete month" is calendar days in the calculation. It was a
             // separate dropdown entry for the same behaviour, so show it as Calendar Days.
@@ -237,7 +247,20 @@ public class PayrollSetupModel : PageModel
             {
                 return InvalidGeneral(Loc.T("Enter the unpaid leave fixed days (1 to 31)."));
             }
-
+            foreach (
+                var (name, v) in new[]
+                {
+                    ("Normal day", Input.OtRateNormalDay),
+                    ("Rest day", Input.OtRateRestDay),
+                    ("Public holiday", Input.OtRatePublicHoliday),
+                }
+            )
+            {
+                if (v is null or < 1m or > 5m)
+                    return InvalidGeneral(
+                        Loc.T("{0} overtime multiplier must be between 1 and 5.", name)
+                    );
+            }
             setup.OrdinaryRateBasis = Input.OrdinaryRateBasis;
             setup.OrdinaryRateFixedDays = Input.OrdinaryRateFixedDays;
             setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
@@ -526,49 +549,64 @@ public class PayrollSetupModel : PageModel
 
         public bool OtPcbApplicable { get; set; } = true;
 
-        public decimal? OtRateNormalDay { get; set; } = 1.50m;
+        public decimal? OtRateNormalDay { get; set; } = PayrollCalculationService.DefaultOtNormal;
 
-        public decimal? OtRatePublicHoliday { get; set; } = 3.00m;
+        public decimal? OtRatePublicHoliday { get; set; } =
+            PayrollCalculationService.DefaultOtPublicHoliday;
 
-        public decimal? OtRateRestDay { get; set; } = 2.00m;
+        public decimal? OtRateRestDay { get; set; } = PayrollCalculationService.DefaultOtRestDay;
 
         public string UnpaidLeaveBasis { get; set; } = "CalendarDays";
 
         public int? UnpaidLeaveFixedDays { get; set; } = 26;
 
         // EPF
+        [Range(typeof(decimal), "0", "1")]
         public decimal EpfEmployeeRate { get; set; } = 0.11m;
 
+        [Range(typeof(decimal), "0", "1")]
         public decimal EpfEmployerRateBelowThreshold { get; set; } = 0.13m;
 
+        [Range(typeof(decimal), "0", "1")]
         public decimal EpfEmployerRateAboveThreshold { get; set; } = 0.12m;
 
+        [Range(typeof(decimal), "0", "1000000")]
         public decimal EpfEmployerRateThreshold { get; set; } = 5000m;
         public decimal EpfEmployeeRateAge60Plus { get; set; } = 0m;
         public decimal EpfEmployerRateAge60Plus { get; set; } = 0.04m;
         public string EpfCalculationMode { get; set; } = "Formula";
 
         // SOCSO
+        [Range(typeof(decimal), "0", "1")]
         public decimal SocsoEmployeeRate { get; set; } = 0.005m;
 
+        [Range(typeof(decimal), "0", "1")]
         public decimal SocsoEmployerRate { get; set; } = 0.0175m;
 
+        [Range(typeof(decimal), "0", "1000000")]
         public decimal SocsoWageCeiling { get; set; } = 6000m;
 
         // EIS
+        [Range(typeof(decimal), "0", "1")]
         public decimal EisEmployeeRate { get; set; } = 0.002m;
 
+        [Range(typeof(decimal), "0", "1")]
         public decimal EisEmployerRate { get; set; } = 0.002m;
 
+        [Range(typeof(decimal), "0", "1000000")]
         public decimal EisWageCeiling { get; set; } = 6000m;
 
         // PCB
+        [Range(typeof(decimal), "0", "1000000")]
         public decimal PcbIndividualRelief { get; set; } = 9000m;
 
+        [Range(typeof(decimal), "0", "1000000")]
         public decimal PcbEpfReliefLimit { get; set; } = 4000m;
 
+        [Range(typeof(decimal), "0", "1000000")]
         public decimal PcbMinimumAmount { get; set; } = 10m;
 
+        [Range(typeof(decimal), "0.01", "100")]
         public decimal PcbRoundingUnit { get; set; } = 0.05m;
 
         public string PcbSpecificationVersion { get; set; } = "2026";

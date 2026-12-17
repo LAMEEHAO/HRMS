@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
+[Authorize]
 public class OvertimeClaimModel : PageModel
 {
     private readonly HrmsDbContext _context;
@@ -387,12 +388,6 @@ public class OvertimeClaimModel : PageModel
         // -----------------------------------------------------
         // Load current employee salary
         // -----------------------------------------------------
-
-        if (employeeId == null)
-        {
-            return Page();
-        }
-
         var salary = await EmployeeSalaryLookup.GetEffectiveAsync(
             _context,
             employeeId.Value,
@@ -431,27 +426,17 @@ public class OvertimeClaimModel : PageModel
         // Determine OT multiplier
         // -----------------------------------------------------
 
-        decimal multiplier;
-        switch (Input.OvertimeType)
+        if (
+            !PayrollCalculationService.TryGetOtMultiplier(
+                Input.OvertimeType,
+                settings,
+                out var multiplier
+            )
+        )
         {
-            case "Normal":
-                multiplier = settings.OtRateNormalDay ?? 1.50m;
-                break;
-
-            case "Rest Day":
-                multiplier = settings.OtRateRestDay ?? 2.00m;
-                break;
-
-            case "Public Holiday":
-                multiplier = settings.OtRatePublicHoliday ?? 3.00m;
-                break;
-
-            default:
-                ModelState.AddModelError("Input.OvertimeType", Loc.T("Invalid overtime type."));
-
-                await LoadPageDataAsync(employeeId.Value);
-
-                return Page();
+            ModelState.AddModelError("Input.OvertimeType", Loc.T("Invalid overtime type."));
+            await LoadPageDataAsync(employeeId.Value);
+            return Page();
         }
         // -----------------------------------------------------
         // Calculate hourly rate
@@ -462,13 +447,17 @@ public class OvertimeClaimModel : PageModel
         var otMonthStart = new DateTime(Input.OvertimeDate.Year, Input.OvertimeDate.Month, 1);
         var otMonthEnd = otMonthStart.AddMonths(1).AddDays(-1);
 
-        decimal hourlyRate = await _payrollCalculation.CalculateHourlyRateAsync(
-            employeeId.Value,
-            salary.BasicSalary,
-            settings,
-            otMonthStart,
-            otMonthEnd,
-            HttpContext.RequestAborted
+        var hourlyRate = Math.Round(
+            await _payrollCalculation.CalculateHourlyRateAsync(
+                employeeId.Value,
+                salary.BasicSalary,
+                settings,
+                otMonthStart,
+                otMonthEnd,
+                HttpContext.RequestAborted
+            ),
+            2,
+            MidpointRounding.AwayFromZero
         );
 
         // -----------------------------------------------------
@@ -495,7 +484,7 @@ public class OvertimeClaimModel : PageModel
 
             Hours = hours,
 
-            HourlyRate = Math.Round(hourlyRate, 2, MidpointRounding.AwayFromZero),
+            HourlyRate = hourlyRate,
 
             RateMultiplier = multiplier,
 
@@ -830,9 +819,10 @@ public class OvertimeClaimModel : PageModel
 
         if (settings != null)
         {
-            NormalOtRate = settings.OtRateNormalDay ?? 1.50m;
-            RestDayOtRate = settings.OtRateRestDay ?? 2.00m;
-            PublicHolidayOtRate = settings.OtRatePublicHoliday ?? 3.00m;
+            NormalOtRate = settings.OtRateNormalDay ?? PayrollCalculationService.DefaultOtNormal;
+            RestDayOtRate = settings.OtRateRestDay ?? PayrollCalculationService.DefaultOtRestDay;
+            PublicHolidayOtRate =
+                settings.OtRatePublicHoliday ?? PayrollCalculationService.DefaultOtPublicHoliday;
         }
     }
 
