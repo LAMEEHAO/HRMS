@@ -119,7 +119,7 @@
                                     <span>@(row.Attainment.HasValue ? CorporateKpiDisplay.Number(row.Attainment.Value) + "%" : L["No actual"].Value)</span>
                                 </div>
                             </div>
-                            <a href="@Model.Link("objective", row.Id)" aria-label="@L["Open KPI {0}", row.Title]">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")</a>
+                            <a href="@Model.CorporatePopupLink(row.Id)" aria-label="@L["Open KPI {0}", row.Title]">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")</a>
                         </li>
                     }
                 </ul>
@@ -152,7 +152,7 @@
                         <tbody>
                             @foreach (var row in summary.Rows)
                             {
-                                <tr data-corporate-breakdown-row="@(!row.Attainment.HasValue ? "missing" : row.Attainment == 100 ? "met" : "behind")"><td><a href="@Model.Link("objective", row.Id)">@row.Title</a></td>
+                                <tr data-corporate-breakdown-row="@(!row.Attainment.HasValue ? "missing" : row.Attainment == 100 ? "met" : "behind")"><td><a href="@Model.CorporatePopupLink(row.Id)">@row.Title</a></td>
                                     <td>@CorporateKpiDisplay.Number(row.Weight)%</td>
                                     <td>@(row.Attainment.HasValue ? CorporateKpiDisplay.Number(row.Attainment.Value) + "%" : row.Required ? L["Required actual missing"] : L["Optional actual missing"])</td>
                                     <td>@if (score.HasValue && row.Contribution is decimal part)

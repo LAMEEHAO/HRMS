@@ -134,7 +134,7 @@ public sealed partial class CompanyScopedAuthorizationTests
             var combined = await client.GetStringAsync(rootPath + "my-appraisal");
             Assert.Contains("My reviews", combined); Assert.Contains("Self assessment", combined);
             var combinedTeam = await client.GetStringAsync(rootPath + "team-appraisals");
-            Assert.Contains("All appraisals", combinedTeam); Assert.Contains("Review tasks", combinedTeam);
+            Assert.Contains("My assignments", combinedTeam); Assert.Contains("Review tasks", combinedTeam);
             var allCycles = await client.GetStringAsync(strategyPath + "?CycleFilter=0");
             Assert.Contains("id=\"corporate-kpi-cycle\"", allCycles);
             Assert.DoesNotContain("Choose review cycle", allCycles);
@@ -147,9 +147,13 @@ public sealed partial class CompanyScopedAuthorizationTests
             Assert.Contains("Company score", cycleStrategy);
             Assert.Contains("No KPIs match your filters", cycleStrategy);
             Assert.Contains("Fictional corporate turnaround", await client.GetStringAsync(strategyPath + "?Mode=table"));
-            var objective = await client.GetStringAsync(strategyPath + $"?Mode=objective&Id={corporateId}&CycleFilter=0");
+            var oldObjective = await client.GetAsync(strategyPath + $"?Mode=objective&Id={corporateId}&CycleFilter=0");
+            Assert.Equal(HttpStatusCode.Redirect, oldObjective.StatusCode);
+            Assert.Contains("edit=1",oldObjective.Headers.Location!.ToString());
+            var objective = await client.GetStringAsync(oldObjective.Headers.Location);
             Assert.Contains("Fictional corporate turnaround", objective);
-            Assert.Contains("Recorded progress", objective);
+            Assert.Contains("data-kpi-editor", objective);
+            Assert.Contains("Measurement &amp; scoring", objective);
             await using (var grants = fixture.NewScopedContext(s.Company))
             {
                 var siteModule = await grants.Modules.SingleAsync(module => module.RouteSlug == "site-operational-kpi");

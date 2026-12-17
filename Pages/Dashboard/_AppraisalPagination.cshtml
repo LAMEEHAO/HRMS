@@ -1,6 +1,24 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 <nav class="appraisal-pagination appraisal-register-footer" aria-label="@L["Register pages"]">
-    <span class="appraisal-result-count"><strong>@Model.Total</strong> @(Model.Total == 1 ? L["matching record"] : L["matching records"])</span>
+    @if(Model.Section=="corporate-kpi")
+    {
+        var first=Model.Total==0?0:(Model.PageNumber-1)*25+1;
+        <span class="appraisal-result-count">@L["Showing {0}-{1} of {2}",first,first==0?0:first+Model.Objectives.Count-1,Model.Total]</span>
+    }
+    else { <span class="appraisal-result-count"><strong>@Model.Total</strong> @(Model.Total == 1 ? L["matching record"] : L["matching records"])</span> }
+    @if(Model.Section=="corporate-kpi")
+    {
+        <div class="appraisal-page-controls corporate-kpi-page-controls">
+            <label class="corporate-kpi-page-size"><span>@L["Rows per page"]</span><select aria-label="@L["Rows per page"]"><option value="25">25</option></select></label>
+            @if(Model.PageNumber>1){<a href="@Model.Link(Model.Mode,page:Model.PageNumber-1)" rel="prev" aria-label="@L["Previous page"]">@await Html.PartialAsync("_CorporateKpiIcon","arrow-left")</a>}
+            else{<button type="button" disabled aria-label="@L["Previous page"]">@await Html.PartialAsync("_CorporateKpiIcon","arrow-left")</button>}
+            <span aria-current="page">@Model.PageNumber / @Model.Pages</span>
+            @if(Model.PageNumber<Model.Pages){<a href="@Model.Link(Model.Mode,page:Model.PageNumber+1)" rel="next" aria-label="@L["Next page"]">@await Html.PartialAsync("_CorporateKpiIcon","arrow-right")</a>}
+            else{<button type="button" disabled aria-label="@L["Next page"]">@await Html.PartialAsync("_CorporateKpiIcon","arrow-right")</button>}
+        </div>
+    }
+    else
+    {
     <div class="appraisal-page-controls">
         @if (Model.PageNumber > 1)
         {
@@ -15,4 +33,5 @@
             <a href="@Model.Link(Model.Mode, page: Model.PageNumber + 1)" rel="next">@L["Next ›"]</a>
         }
     </div>
+    }
 </nav>

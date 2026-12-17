@@ -59,7 +59,7 @@ public sealed partial class AppraisalService
             var before = goal.ProgressActual;
             goal.ProgressActual = actual;
             RecordMeasurement(actor, published.Id, actual, i.Numerator, i.Denominator);
-            Audit("AppraisalGoal", goal.Id, "Objective progress", actor, new { actual = before }, new { actual, i.Numerator, i.Denominator });
+            Audit("AppraisalGoal", goal.Id, "Objective progress", actor, new { actual = before }, new { actual, i.Numerator, i.Denominator, note = i.Comments });
             if (kind == "SITE" && published.ParentVersionId is long parentId)
             {
                 await db.SaveChangesAsync(ct);

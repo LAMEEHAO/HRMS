@@ -1,0 +1,132 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@using System.Globalization
+@{
+    var overdue = Model.Rows.Count(r => r.Due < Model.Today);
+    var released = Model.Rows.Count(r => r.State is "RELEASED" or "ACKNOWLEDGED");
+    var active = Model.Search?.Length > 0 || Model.CycleFilter.HasValue || Model.State?.Length > 0;
+    var first = Model.Total == 0 ? 0 : (Model.PageNumber - 1) * Model.RegisterPageSize + 1;
+    var last = first == 0 ? 0 : first + Model.Rows.Count - 1;
+    string Link(string? search, long? cycle, string? stage) => Model.AssignedListLink(search, cycle, stage, Model.ReviewSort, Model.ReviewDescending);
+    var stages = new[] { "GOAL_DRAFT", "GOALS_PENDING", "SELF_ASSESSMENT", "MANAGER_REVIEW", "HR_REVIEW", "FINALIZED", "RELEASED", "ACKNOWLEDGED", "CANCELLED" };
+    var steps = new[] { "Goal setting", "Self-assessment", "Manager review", "HR review", "Completed" };
+    (string, string, string, int, string, string)[] stats = [
+        ("all", "Matching reviews", "list", Model.Total, "Across matching pages", "indigo"),
+        ("released", "Released results", "met", released, "On this page", "green"),
+        ("overdue", "Overdue", "alert-triangle", overdue, overdue == 0 ? "None overdue" : "On this page", overdue == 0 ? "green" : "red")
+    ];
+}
+@if (!Model.Actor.Access.CanViewSensitive)
+{
+    <div class="company-alert"><p>@L["A company sensitive-content permission is required to view employee reviews."]</p></div>
+}
+@await Html.PartialAsync("_AssignedStats", stats)
+<form class="assigned-toolbar" method="get" data-assigned-form>
+    <label class="assigned-search">
+        @await Html.PartialAsync("_CorporateKpiIcon", "search")
+        <input type="search" name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Search employee or cycle"]" aria-label="@L["Search employee or cycle"]" />
+    </label>
+    <select name="CycleFilter" aria-label="@L["Cycle"]" data-assigned-apply>
+        <option value="">@L["All cycles"]</option>
+        @foreach (var c in Model.Cycles) { <option value="@c.Cycle.Id" selected="@(Model.CycleFilter == c.Cycle.Id)">@c.Cycle.CycleName</option> }
+    </select>
+    <select name="State" aria-label="@L["Stage"]" data-assigned-apply>
+        <option value="">@L["All stages"]</option>
+        @foreach (var stage in stages) { <option value="@stage" selected="@(Model.State == stage)">@AppraisalsModel.Label(stage)</option> }
+    </select>
+    <input type="hidden" name="ReviewPageSize" value="@Model.AssignedPageSize" />
+    <input type="hidden" name="ReviewSort" value="@Model.ReviewSort" />
+    <input type="hidden" name="ReviewDescending" value="@Model.ReviewDescending.ToString().ToLowerInvariant()" />
+    <button type="submit" class="assigned-button assigned-apply">@L["Apply"]</button>
+    @if (active) { <a class="assigned-button assigned-ghost" href="@Link(null, null, null)">@L["Clear"]</a> }
+    @if (Model.Can("export"))
+    {
+        <a class="assigned-button assigned-export" asp-page-handler="Export" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" asp-route-CycleFilter="@Model.CycleFilter" asp-route-State="@Model.State" asp-route-Search="@Model.Search" asp-route-ReviewSort="@Model.ReviewSort" asp-route-ReviewDescending="@Model.ReviewDescending" data-smooth-navigation="off">@await Html.PartialAsync("_CorporateKpiIcon", "download") @L["Export register"]</a>
+    }
+</form>
+@if (active)
+{
+    <div class="assigned-chips" aria-label="@L["Active filters"]">
+        @if (!string.IsNullOrWhiteSpace(Model.Search)) { <a href="@Link(null, Model.CycleFilter, Model.State)" aria-label="@L["Remove search filter"]">@Model.Search @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+        @if (Model.CycleFilter.HasValue) { <a href="@Link(Model.Search, null, Model.State)" aria-label="@L["Remove cycle filter"]">@(Model.Cycles.FirstOrDefault(c => c.Cycle.Id == Model.CycleFilter)?.Cycle.CycleName ?? L["Cycle"].Value) @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+        @if (!string.IsNullOrWhiteSpace(Model.State)) { <a href="@Link(Model.Search, Model.CycleFilter, null)" aria-label="@L["Remove stage filter"]">@AppraisalsModel.Label(Model.State) @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+    </div>
+}
+<div class="assigned-results" data-assigned-results>
+    @if (Model.Rows.Count > 0)
+    {
+        <div class="assigned-table-wrap">
+            <table class="assigned-table" aria-label="@L["Assigned appraisals"]">
+                <thead><tr>
+                    @foreach (var (key, label) in new[] { ("employee", "Employee"), ("cycle", "Cycle"), ("stage", "Stage"), ("deadline", "Due date"), ("", "Status"), ("", "Action") })
+                    {
+                        <th scope="col" aria-sort="@(key.Length > 0 && key == Model.ReviewSort ? Model.ReviewDescending ? "descending" : "ascending" : null)">
+                            @if (key.Length == 0) { @L[label] }
+                            else { <a href="@Model.AssignedListLink(Model.Search, Model.CycleFilter, Model.State, key, Model.ReviewSort == key && !Model.ReviewDescending)">@L[label] @await Html.PartialAsync("_CorporateKpiIcon", "chevrons-up-down")</a> }
+                        </th>
+                    }
+                </tr></thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    var step = row.State switch { "GOAL_DRAFT" or "GOALS_PENDING" => 0, "SELF_ASSESSMENT" => 1, "MANAGER_REVIEW" => 2, "HR_REVIEW" => 3, "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "HISTORICAL" => 4, _ => -1 };
+                    var days = row.Due?.DayNumber - Model.Today.DayNumber;
+                    var isReleased = row.State is "RELEASED" or "ACKNOWLEDGED";
+                    var actionable = row.CycleState == "OPEN" && row.ReviewerEmployeeId == Model.Actor.EmployeeId &&
+                        row.OwnerEmployeeId != Model.Actor.EmployeeId && (row.State == "GOALS_PENDING" &&
+                        (Model.Can("approve", "goals.agree") || Model.Can("approve", "goals.return")) ||
+                        row.State == "MANAGER_REVIEW" && Model.Can("edit") && Model.Can("approve", "manager.submit"));
+                    var name = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(row.Employee == row.Employee.ToUpper(CultureInfo.CurrentCulture) ? row.Employee.ToLower(CultureInfo.CurrentCulture) : row.Employee);
+                    <tr data-assigned-item data-released="@isReleased.ToString().ToLowerInvariant()" data-overdue="@((days < 0).ToString().ToLowerInvariant())">
+                        <td><div class="assigned-person"><span class="assigned-avatar" aria-hidden="true">@FeedbackModel.Initials(name)</span><div><strong>@name</strong><small>@row.EmployeeNo</small></div></div></td>
+                        <td data-label="@L["Cycle"]"><span>@row.Cycle</span><small>@L["Reviewer: {0}", row.Reviewer]</small></td>
+                        <td data-label="@L["Stage"]">
+                            @if (step >= 0)
+                            {
+                                <ol class="assigned-stepper" aria-label="@L["Review stages"]">
+                                    @for (var i = 0; i < steps.Length; i++)
+                                    {
+                                        <li class="@(i < step ? "is-done" : null)" aria-current="@(i == step ? "step" : null)" title="@L[steps[i]]"><span class="assigned-sr">@L[steps[i]]</span></li>
+                                    }
+                                </ol>
+                                <small>@L[steps[step]]</small>
+                            }
+                            else { <small>@AppraisalsModel.Label(row.State)</small> }
+                        </td>
+                        <td data-label="@L["Due date"]">@(row.Due?.ToString("d MMM yyyy") ?? "—")
+                            @if (days < 0) { <span class="assigned-pill" data-tone="red">@L["Overdue"]</span> }
+                            else if (days == 0) { <span class="assigned-pill" data-tone="amber">@L["Due today"]</span> }
+                            else if (days is > 0 and <= 7) { <span class="assigned-pill" data-tone="amber">@(days == 1 ? L["1 day left"] : L["{0} days left", days])</span> }
+                        </td>
+                        <td data-label="@L["Status"]"><span class="assigned-pill" data-tone="@(isReleased ? "green" : actionable ? "indigo" : "neutral")">@AppraisalsModel.Label(row.State)</span>
+                            @if (Model.Section == "team-scorecards") { <small>@L["{0} goals · {1}% weight", row.GoalCount, row.GoalWeight.ToString("0.##")]</small> }
+                            else if (row.ReleasedScore.HasValue) { <small>@L["Score {0}", row.ReleasedScore.Value.ToString("0.00")]</small> }
+                        </td>
+                        <td><a class="assigned-button @(actionable ? "assigned-action" : null)" href="@Model.Link("view", row.Id)">@(actionable ? L["Review"] : L["View"]) @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <nav class="assigned-pagination" aria-label="@L["Review pages"]">
+            <label for="assigned-page-size">@L["Rows per page"]</label>
+            <select id="assigned-page-size" name="ReviewPageSize" data-assigned-page-size data-url="@Link(Model.Search, Model.CycleFilter, Model.State)">
+                @foreach (var size in new[] { 10, 25, 50, 100 }) { <option value="@size" selected="@(size == Model.AssignedPageSize)">@size</option> }
+            </select>
+            <small>@L["Showing {0}–{1} of {2}", first, last, Model.Total]</small>
+            <div>
+                @if (Model.PageNumber > 1) { <a class="assigned-button" aria-label="@L["Previous page"]" href="@Model.Link(page: Model.PageNumber - 1)">‹</a> } else { <button type="button" class="assigned-button" aria-label="@L["Previous page"]" disabled>‹</button> }
+                @if (Model.PageNumber < Model.Pages) { <a class="assigned-button" aria-label="@L["Next page"]" href="@Model.Link(page: Model.PageNumber + 1)">›</a> } else { <button type="button" class="assigned-button" aria-label="@L["Next page"]" disabled>›</button> }
+            </div>
+        </nav>
+    }
+    <section class="assigned-empty" data-assigned-empty hidden="@(Model.Rows.Count > 0)">
+        <span class="assigned-icon">@await Html.PartialAsync("_CorporateKpiIcon", "search-x")</span>
+        <h2 data-assigned-empty-default hidden="@active">@L["No reviews assigned yet"]</h2>
+        <h2 data-assigned-empty-filtered hidden="@(!active)">@L["No reviews match your filters"]</h2>
+        <p>@(active ? L["Try another cycle or clear the filters."] : L["They will appear here after HR assigns you to a cycle."])</p>
+        @if (active) { <a class="assigned-button" href="@Link(null, null, null)">@L["Clear filters"]</a> }
+        else { <button type="button" class="assigned-button" popovertarget="assigned-guidance">@L["Read guidance"]</button> }
+    </section>
+    <div class="assigned-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+</div>

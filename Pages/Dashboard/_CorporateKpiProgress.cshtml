@@ -10,13 +10,13 @@
     <div class="corporate-kpi-progress-labels">
         @if (actual is decimal value)
         {
-            <strong>@CorporateKpiDisplay.Value(value, definition.Unit)</strong>
+            <strong title="@CorporateKpiDisplay.Value(value, definition.Unit)">@CorporateKpiDisplay.Value(value, definition.Unit)</strong>
         }
         else
         {
             <span class="corporate-kpi-no-actual">@L["No actual"]</span>
         }
-        <span>@targetLabel</span>
+        <span title="@targetLabel">@targetLabel</span>
     </div>
     <div class="corporate-kpi-track @(attainment.HasValue ? null : "corporate-kpi-progress-empty")">
         @if (attainment is decimal score)

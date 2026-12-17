@@ -15,7 +15,7 @@
 }else{
 <article class="site-objective" data-site-record data-site-key="@key" data-status="@status.Code" data-search="@search" data-kpi-status="@status.Code" data-site-attainment="@(status.Code == "archived" ? "" : CorporateKpiDisplay.Input(score))">
     <div class="site-objective-name"><h3><a href="@vm.Link("objective",row.Goal.Id)" data-kpi-drawer="@drawer">@row.Version.Title</a></h3><div class="site-owner"><span class="site-avatar" aria-hidden="true">@(row.Owner.Length>0?row.Owner[..1]:"?")</span><span>@row.Owner</span><span class="@dueClass">· @L["Due {0}", d.DueDate.ToString("dd MMM yyyy")]</span></div>
-    @if(parentTitle!=null){<a class="site-parent-chip" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=vm.Definition.Slug,section="corporate-kpi",Mode="objective",Id=parentId})" title="@L["Open linked corporate KPI"]">@L["Contributes to: {0}", parentTitle] @await Html.PartialAsync("_CorporateKpiIcon","arrow-up-right")</a>}
+    @if(parentTitle!=null){<a class="site-parent-chip" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=vm.Definition.Slug,section="corporate-kpi",kpi=parentId})" title="@L["Open linked corporate KPI"]">@L["Contributes to: {0}", parentTitle] @await Html.PartialAsync("_CorporateKpiIcon","arrow-up-right")</a>}
     else{<small class="site-no-parent">@L["No corporate KPI linked"]</small>}</div>
     <div class="site-objective-progress">@await Html.PartialAsync("_CorporateKpiProgress",row)</div>
     <div class="site-objective-state">@await Html.PartialAsync("_CorporateKpiStatus",status)<span class="site-version">v@(d.VersionNo)</span>@await Html.PartialAsync("_CorporateKpiIcon","arrow-right")</div>

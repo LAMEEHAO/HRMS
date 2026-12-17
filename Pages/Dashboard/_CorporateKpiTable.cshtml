@@ -3,21 +3,22 @@
 <section class="content-card corporate-kpi-table" aria-label="@L["Corporate KPI table"]">
     <div class="company-table-wrap" tabindex="0" role="region" aria-label="@L["Scrollable Corporate KPI results"]">
         <table class="company-table">
-            <thead><tr><th scope="col">KPI</th><th scope="col">@L["Owner"]</th><th scope="col">@L["Target"]</th><th scope="col">@L["Actual"]</th><th scope="col">@L["Weight"]</th><th scope="col">@L["Due"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Details"]</th></tr></thead>
+            <colgroup><col class="kpi-col-name"/><col class="kpi-col-owner"/><col class="kpi-col-target"/><col class="kpi-col-actual"/><col class="kpi-col-weight"/><col class="kpi-col-due"/><col class="kpi-col-status"/><col class="kpi-col-action"/></colgroup>
+            <thead><tr><th scope="col">KPI</th><th scope="col">@L["Owner"]</th><th scope="col">@L["Target"]</th><th scope="col">@L["Actual"]</th><th scope="col">@L["Weight"]</th><th scope="col">@L["Due"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Actions"]</th></tr></thead>
             <tbody>
             @foreach (var row in Model.Objectives)
             {
                 var definition = row.PublishedDefinition ?? row.Version;
                 var status = CorporateKpiDisplay.Status(row, Model.Today);
                 <tr data-kpi-record="@status.Code">
-                    <td><strong>@row.Version.Title</strong><small>v@(definition.VersionNo)</small></td>
-                    <td>@row.Owner</td>
-                    <td>@CorporateKpiDisplay.Value(definition.Target, definition.Unit)</td>
-                    <td>@(row.Goal.ProgressActual is decimal actual ? CorporateKpiDisplay.Value(actual, definition.Unit) : L["Not recorded"].Value)</td>
-                    <td>@CorporateKpiDisplay.Number(definition.Weight)%</td>
-                    <td>@definition.DueDate.ToString("dd MMM yyyy")</td>
-                    <td>@await Html.PartialAsync("_CorporateKpiStatus", status)</td>
-                    <td><a class="dashboard-button company-cancel-button" aria-label="@L["Open details for {0}", row.Version.Title]" href="@Model.Link("objective", row.Goal.Id)" data-kpi-drawer="corporate-kpi-@row.Goal.Id">@L["Details"]</a></td>
+                    <td><strong title="@row.Version.Title">@row.Version.Title</strong><small>v@(definition.VersionNo)</small></td>
+                    <td data-label="@L["Owner"]"><span title="@row.Owner">@System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(row.Owner.ToLowerInvariant())</span></td>
+                    <td data-label="@L["Target"]"><span title="@CorporateKpiDisplay.Value(definition.Target, definition.Unit)">@CorporateKpiDisplay.Value(definition.Target, definition.Unit)</span></td>
+                    <td data-label="@L["Actual"]">@if(row.Goal.ProgressActual is decimal actual){<span title="@CorporateKpiDisplay.Value(actual, definition.Unit)">@CorporateKpiDisplay.Value(actual, definition.Unit)</span>}else{<span class="kpi-table-missing" title="@L["Not recorded"]">—</span>}</td>
+                    <td data-label="@L["Weight"]">@CorporateKpiDisplay.Number(definition.Weight)%</td>
+                    <td data-label="@L["Due"]">@definition.DueDate.ToString("dd MMM yyyy")</td>
+                    <td data-label="@L["Status"]">@await Html.PartialAsync("_CorporateKpiStatus", status)</td>
+                    <td><a class="dashboard-button company-cancel-button kpi-table-view" aria-label="@L["Open details for {0}", row.Version.Title]" href="@Model.CorporatePopupLink(row.Goal.Id)" data-kpi-drawer="corporate-kpi-@row.Goal.Id">@L["View"] @await Html.PartialAsync("_CorporateKpiIcon","arrow-right")</a></td>
                 </tr>
             }
             @if (Model.Objectives.Count == 0)

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
-public sealed record CorporateKpiReading(long GoalId, long VersionId, int Version, decimal Target, decimal? Actual, DateTimeOffset RecordedAt);
+public sealed record CorporateKpiReading(long GoalId, long VersionId, int Version, decimal Target, decimal? Actual, DateTimeOffset RecordedAt, string? RecordedBy = null);
 
 public sealed record CorporateKpiScoreRow(long Id, string Title, decimal Weight, decimal? Attainment, bool Required, bool Overdue)
 {
@@ -61,7 +61,11 @@ public sealed partial class AppraisalService
                                   orderby measurement.Id descending
                                   select new { measurement, version }).Take(30)
                               select new CorporateKpiReading(goal.Id, reading.version.Id, reading.version.VersionNo, reading.version.Target,
-                                  reading.measurement.Actual, reading.measurement.RecordedAt)).ToListAsync(ct);
+                                  reading.measurement.Actual, reading.measurement.RecordedAt,
+                                  (from account in db.Users.AsNoTracking()
+                                   join employee in db.Employees.AsNoTracking() on account.EmployeeId equals employee.Id
+                                   where account.Id == reading.measurement.RecordedBy && employee.CompanyId == actor.CompanyId
+                                   select employee.FullName).FirstOrDefault())).ToListAsync(ct);
         return readings.ToLookup(row => row.GoalId);
     }
 

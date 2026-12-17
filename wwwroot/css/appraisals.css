@@ -120,7 +120,7 @@
 .kpi-appraisal-page label>span {
   font-size:.9rem
 }
-.kpi-appraisal-page input:not([type=checkbox]):not([type=hidden]),
+.kpi-appraisal-page input:not([type=checkbox], [type=hidden], [type=radio]),
 .kpi-appraisal-page select,
 .kpi-appraisal-page textarea {
   width:100%;
@@ -2345,7 +2345,6 @@ body:has(.appraisal-cycle-modal[open]) { overflow: hidden; }
 .corporate-kpi-page .corporate-kpi-views { display:inline-flex; align-items:center; gap:0; padding:4px; height:44px; box-sizing:border-box; border:1px solid var(--ap-line); border-radius:12px; background:light-dark(white, var(--appearance-dark-surface, #1b2230)); }
 .corporate-kpi-page .corporate-kpi-views a { display:inline-flex; align-items:center; justify-content:center; height:34px; min-height:0; padding:7px 10px; box-sizing:border-box; border:0; border-radius:8px; background:transparent; color:var(--dash-text,#18232f); font-size:13px; font-weight:600; text-decoration:none; transition:background-color 200ms ease-out,color 200ms ease-out; }
 .corporate-kpi-page .corporate-kpi-views a[aria-current=page] { background:var(--dash-blue-soft); color:var(--ap-accent); box-shadow:none; }
-.corporate-kpi-page .corporate-kpi-views a:hover { background:var(--dash-blue-soft); }
 .corporate-kpi-page .corporate-kpi-status-chips { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; min-width:0; scrollbar-width:thin; }
 .corporate-kpi-page .corporate-kpi-status-chips button { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; height:32px; min-height:32px; padding:0 12px; border:1px solid var(--ap-line); border-radius:999px; font-size:13px; font-weight:600; line-height:1; white-space:nowrap; background:light-dark(white, var(--appearance-dark-surface, #1b2230)); color:var(--ap-muted); transition:background-color 150ms ease-out,color 150ms ease-out; }
 .corporate-kpi-page .corporate-kpi-status-chips button[aria-pressed=true] { background:var(--dash-blue-soft); color:var(--ap-accent); border-color:currentColor; }

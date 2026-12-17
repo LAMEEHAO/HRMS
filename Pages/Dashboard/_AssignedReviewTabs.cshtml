@@ -18,19 +18,22 @@
     }
     var pendingFeedback = feedbackRoute == null ? 0 : await Feedback.Pending(ct);
 }
-<nav class="appraisal-workspace-tabs" aria-label="@L["Assigned to Me"]">
+<nav class="assigned-primary-tabs" data-sliding-tabs="assigned-workspace" role="tablist" aria-label="@L["Assigned to Me"]">
+    <span class="sliding-tab-indicator" aria-hidden="true"></span>
     @if (appraisalRoute != null)
     {
         <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Role" asp-route-section="@appraisalRoute"
-           aria-current="@(Model.AppraisalsActive ? "page" : null)">@L["Appraisals"]
-            <span class="my-tab-count" aria-label="@L["{0} pending", pendingAppraisals]">@pendingAppraisals</span>
+           id="assigned-appraisals-tab" role="tab" aria-controls="assigned-workspace"
+           aria-selected="@(Model.AppraisalsActive ? "true" : "false")" tabindex="@(Model.AppraisalsActive ? 0 : -1)">@L["Appraisals"]
+            <span class="my-tab-count" data-tab-count aria-label="@L["{0} pending", pendingAppraisals]">@pendingAppraisals</span>
         </a>
     }
     @if (feedbackRoute != null)
     {
         <a asp-page="/Dashboard/Feedback" asp-route-roleDashboard="@Model.Role" asp-route-section="@feedbackRoute"
-           aria-current="@(!Model.AppraisalsActive ? "page" : null)">@L["360° Feedback"]
-            <span class="my-tab-count" aria-label="@L["{0} pending", pendingFeedback]">@pendingFeedback</span>
+           id="assigned-feedback-tab" role="tab" aria-controls="assigned-workspace"
+           aria-selected="@(!Model.AppraisalsActive ? "true" : "false")" tabindex="@(!Model.AppraisalsActive ? 0 : -1)">@L["360° Feedback"]
+            <span class="my-tab-count" data-tab-count aria-label="@L["{0} pending", pendingFeedback]">@pendingFeedback</span>
         </a>
     }
 </nav>

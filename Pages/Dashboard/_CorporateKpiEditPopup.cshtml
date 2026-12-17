@@ -1,0 +1,65 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var row = Model.FocusedCorporateKpi;
+    var canEdit = row == null ? Model.Can("create") : Model.Can("edit") && row.Goal.ArchivedAt == null &&
+        Model.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED");
+    var canArchive = row != null && row.Goal.ArchivedAt == null && Model.Can("approve","objective.publish") &&
+        Model.Cycles.Any(c=>c.Cycle.Id==row.Goal.CycleId && c.Cycle.WorkflowVersion==2 && c.Cycle.WorkflowState!="CLOSED");
+    var published = row?.PublishedDefinition;
+    var tabs = new List<(string Key,string Label)>{("definition","Definition"),("measurement","Measurement & scoring"),("source","Actual source")};
+    if(canArchive) tabs.Add(("archive","Archive"));
+    var cycleWeight = System.Text.Json.JsonSerializer.Serialize(Model.KpiCycleWeights);
+}
+<dialog class="kpi-edit-popup" aria-labelledby="kpi-edit-title" data-kpi-editor data-kpi-cycle-weights="@cycleWeight"
+        data-kpi-published-direction="@published?.Direction" data-kpi-published-unit="@published?.Unit" data-kpi-published-source="@published?.RollupMode"
+        data-kpi-has-actual="@(row?.Goal.ProgressActual.HasValue==true?"true":"false")" data-kpi-original-owner="@row?.Goal.OwnerEmployeeId">
+    <header class="kpi-popup-header"><div><span class="corporate-kpi-modal-label">@L["Corporate KPI"]</span><h2 id="kpi-edit-title" tabindex="-1">@(row==null?L["Add KPI"]:canEdit?L["Edit KPI"]:L["View definition"])</h2>
+        @if(row!=null){<small>@row.Version.Title · v@(row.Version.VersionNo)</small>}</div><button type="button" class="corporate-kpi-close" data-kpi-edit-close aria-label="@L["Close"]">@await Html.PartialAsync("_CorporateKpiIcon","clear")</button></header>
+    <nav class="kpi-sliding-track kpi-popup-tabs" data-sliding-tabs="kpi-editor" data-local-tabs role="tablist" aria-label="@L["KPI edit sections"]">
+        <span class="sliding-tab-indicator" aria-hidden="true"></span>
+        @foreach(var (key,label) in tabs){<button type="button" id="kpi-edit-@(key)-tab" role="tab" aria-controls="kpi-edit-@key" aria-selected="@(key=="definition"?"true":"false")" tabindex="@(key=="definition"?0:-1)">@L[label]</button>}
+    </nav>
+    <form method="post" action="@Model.CorporatePopupLink(row?.Goal.Id,true)" data-kpi-edit-form>
+        @Html.AntiForgeryToken()
+        <input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Version" type="hidden"/>
+        <div class="kpi-popup-body">
+            <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+            @if(row?.Version.IsPublished==true && canEdit){<p class="kpi-warning">@await Html.PartialAsync("_CorporateKpiIcon","alert-triangle") @L["Saving creates a new draft version; employee goals keep their agreed parent version."]</p>}
+            <fieldset disabled="@(!canEdit)">
+                <section id="kpi-edit-definition" aria-labelledby="kpi-edit-definition-tab" role="tabpanel" class="kpi-edit-grid">
+                    <label><span>@L["Cycle"]</span><select asp-for="Input.CycleId" required><option value="">@L["Select cycle"]</option>@foreach(var c in Model.Cycles.Where(x=>x.Cycle.Id==Model.Input.CycleId||x.Cycle.WorkflowVersion==2&&x.Cycle.WorkflowState!="CLOSED")){<option value="@c.Cycle.Id">@c.Cycle.CycleName</option>}</select><span asp-validation-for="Input.CycleId"></span></label>
+                    <label><span>@L["Owner"]</span><select asp-for="Input.EmployeeId" required><option value="">@L["Select employee"]</option>
+                        @if(row!=null && !Model.People.Any(p=>p.Eligible&&p.Id==row.Goal.OwnerEmployeeId)){<option value="@row.Goal.OwnerEmployeeId">@row.Owner (current owner)</option>}
+                        @foreach(var p in Model.People.Where(p=>p.Eligible)){<option value="@p.Id">@p.Number · @p.Name</option>}</select><span asp-validation-for="Input.EmployeeId"></span></label>
+                    <label><span>@L["Title"]</span><input asp-for="Input.Name" required maxlength="200"/><span asp-validation-for="Input.Name"></span></label>
+                    <label><span>@L["Due date"]</span><input asp-for="Input.DueDate" type="date" required/><span asp-validation-for="Input.DueDate"></span></label>
+                    <label class="kpi-full"><span>@L["Description / success criteria"]</span><textarea asp-for="Input.Description" rows="5" maxlength="2000"></textarea><span asp-validation-for="Input.Description"></span></label>
+                    <p class="kpi-warning kpi-full" data-kpi-owner-warning hidden>@await Html.PartialAsync("_CorporateKpiIcon","alert-triangle") @L["Changing the owner takes effect when you save the draft."]</p>
+                </section>
+                <section id="kpi-edit-measurement" aria-labelledby="kpi-edit-measurement-tab" role="tabpanel" class="kpi-edit-grid" hidden>
+                    <label><span>@L["Measurement direction"]</span><select asp-for="Input.Direction"><option value="HIGHER">@L["Higher is better"]</option><option value="LOWER">@L["Lower is better"]</option><option value="MILESTONE">@L["Milestone (0 / 1)"]</option></select><span asp-validation-for="Input.Direction"></span></label>
+                    <label><span>@L["Target"]</span><div class="kpi-input-suffix"><input asp-for="Input.Target" asp-format="{0:0.######}" type="number" min="0.000001" max="1000000000" step="0.000001" required/><span data-kpi-unit-suffix>@Model.Input.Unit</span></div><span asp-validation-for="Input.Target"></span></label>
+                    <label><span>@L["Unit"]</span><input asp-for="Input.Unit" maxlength="50" placeholder="@L["e.g. days, completed jobs"]"/><span asp-validation-for="Input.Unit"></span></label>
+                    <label><span>@L["Company score weight (%)"]</span><input asp-for="Input.Weight" type="number" asp-format="{0:0.######}" min="0.000001" max="100" step="0.000001" required/><span asp-validation-for="Input.Weight"></span></label>
+                    <div class="kpi-full kpi-weight-total"><small data-kpi-weight-label>@L["Cycle weights total"]</small><progress max="100" value="0" data-kpi-weight-bar></progress></div>
+                    <label class="kpi-full kpi-required-switch">
+                        <span class="kpi-required-copy"><span id="kpi-required-label">@L["Require an actual for the company score"]</span><small id="kpi-required-description">@L["The company score stays incomplete until this KPI has a result."]</small></span>
+                        <input asp-for="Input.IsRequired" role="switch" aria-labelledby="kpi-required-label" aria-describedby="kpi-required-description" />
+                    </label>
+                    <p class="kpi-warning kpi-full" data-kpi-measure-warning hidden>@await Html.PartialAsync("_CorporateKpiIcon","alert-triangle") @L["Publishing clears the recorded actual."]</p>
+                </section>
+                <section id="kpi-edit-source" aria-labelledby="kpi-edit-source-tab" role="tabpanel" class="kpi-source-cards" hidden>
+                    @foreach(var option in new[]{("MANUAL","Manual entry","Enter the result yourself","Example: enter 94 for an actual result of 94%."),("SUM","Sum linked site results","Add linked site results","90 jobs + 40 jobs = 130 jobs. Use matching units."),("RATE","Rate from linked site counts","Calculate the combined percentage","130 completed ÷ 150 total × 100 = 86.67%. Use % as the unit.")})
+                    {
+                        <label class="kpi-source-choice"><input type="radio" asp-for="Input.RollupMode" id="kpi-source-@option.Item1" value="@option.Item1"/><span><strong>@L[option.Item2]</strong><span class="kpi-source-explanation"><b>@L[option.Item3]</b> · @L[option.Item4]</span></span></label>
+                    }
+                    <p class="kpi-warning" data-kpi-measure-warning hidden>@await Html.PartialAsync("_CorporateKpiIcon","alert-triangle") @L["Publishing clears the recorded actual."]</p>
+                </section>
+            </fieldset>
+            @if(canArchive && row!=null){<section id="kpi-edit-archive" aria-labelledby="kpi-edit-archive-tab" role="tabpanel" hidden><div class="kpi-information"><h3>@L["Archive KPI"]</h3><p>@L["Archived KPIs are excluded from active company scoring. Their definition and progress history are retained."]</p><button type="button" class="dashboard-button kpi-danger" data-kpi-archive-open="corporate-kpi-@(row.Goal.Id)-archive">@L["Archive KPI"]</button></div></section>}
+        </div>
+        <footer class="kpi-edit-footer"><span data-kpi-dirty hidden>● @L["Unsaved changes"]</span><div><button type="button" class="dashboard-button company-cancel-button" data-kpi-edit-close>@L["Cancel"]</button>
+            @if(canEdit){<button type="submit" class="dashboard-button company-primary-button" name="operation" value="save-objective" data-kpi-save>@L["Save draft"]</button>}</div></footer>
+    </form>
+</dialog>

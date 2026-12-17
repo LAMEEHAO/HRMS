@@ -154,12 +154,8 @@
         const target = link.dataset.corporateViewSelect;
         const current = page.querySelector('[data-corporate-view]:not([hidden])');
         if(current?.dataset.corporateView === target) return;
-        viewLinks.forEach(item => { if(item === link) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current'); });
-        page.querySelectorAll('[data-corporate-view]').forEach(panel => {
-            panel.hidden = panel.dataset.corporateView !== target;
-            if(!panel.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-                panel.animate([{opacity:.65},{opacity:1}], {duration:150, easing:'ease-out'});
-        });
+        if (window.hrmsSlidingTabs && link.closest('[data-sliding-tabs]')) window.hrmsSlidingTabs.activate(link.closest('[data-sliding-tabs]'), link);
+        else page.querySelectorAll('[data-corporate-view]').forEach(panel => { panel.hidden = panel.dataset.corporateView !== target; });
         const url = new URL(location.href);
         if(target === 'table') url.searchParams.set('Mode','table'); else url.searchParams.delete('Mode');
         history.replaceState(history.state,'',url);
@@ -195,7 +191,7 @@
     }
 
     const stickyBar = page.querySelector('.corporate-kpi-status-bar');
-    if (stickyBar) {
+    if (stickyBar && !page.matches(".corporate-kpi-page:not(.site-kpi-page)")) {
         const scroller = page.closest('.dashboard-main');
         const navbar = document.querySelector('.dashboard-topbar');
         const sentinel = stickyBar.previousElementSibling;
@@ -325,9 +321,15 @@
         savedKpi.showModal();
         savedKpi.querySelector('h2')?.focus({ preventScroll: true });
         savedKpi.addEventListener('close', () => {
+            if (!savedKpi.isConnected) return;
             const url = new URL(window.location.href);
             if (url.searchParams.has('FocusKpiId')) {
                 url.searchParams.delete('FocusKpiId');
+                window.history.replaceState(window.history.state, '', url);
+            }
+            if (url.searchParams.has('kpi') && !url.searchParams.has('edit')) {
+                url.searchParams.delete('kpi');
+                url.searchParams.delete('KpiTab');
                 window.history.replaceState(window.history.state, '', url);
             }
             const opener = [...page.querySelectorAll('[data-kpi-drawer]')]

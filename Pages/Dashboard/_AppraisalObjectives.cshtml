@@ -48,4 +48,4 @@
 {
     @await Html.PartialAsync("_SiteKpiWorkspace", Model)
 }
-@if(Model.Mode!="objective"){@await Html.PartialAsync("_AppraisalPagination",Model)}
+@if(!corporate && Model.Mode!="objective"){@await Html.PartialAsync("_AppraisalPagination",Model)}

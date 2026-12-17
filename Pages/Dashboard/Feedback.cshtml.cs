@@ -28,6 +28,10 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     [BindProperty(SupportsGet = true)] public long? Review { get; set; }
     [BindProperty(SupportsGet = true)] public string? Tab { get; set; }
     [BindProperty(SupportsGet = true)] public string? Kind { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Search { get; set; }
+    [BindProperty(SupportsGet = true)] public bool DueSoon { get; set; }
+    public string AssignedLink(string? tab, string? kind, string? search, long? cycle, bool dueSoon = false) =>
+        Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = Section, Tab = tab, Kind = kind, Search = search, CycleFilter = cycle, DueSoon = dueSoon ? true : (bool?)null })!;
     [BindProperty] public FeedbackEdit Input { get; set; } = new();
     [TempData] public string? Message { get; set; }
     public List<FeedbackRound> Rounds { get; private set; } = [];
@@ -106,7 +110,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
             await Initialize(ct);
             if (IsHr && Tab == "calculation-guide")
                 return RedirectToPage("/Dashboard/CalculationGuide", new { roleDashboard = Definition.Slug });
-            if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Id, Review, Tab, Kind, CycleFilter, Create });
+            if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Id, Review, Tab, Kind, Search, DueSoon, CycleFilter, Create });
             await Load(true, ct); return Page();
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }

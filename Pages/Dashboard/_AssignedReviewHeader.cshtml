@@ -1,0 +1,51 @@
+@model (string Role, bool Appraisals, bool Ready)
+@using HrmsLogin.Services
+@inject AppraisalService Appraisal
+@inject FeedbackService Feedback
+@{
+    string? manage = null;
+    if (Model.Ready)
+    {
+        try
+        {
+            if (Model.Appraisals)
+            {
+                var actor = await Appraisal.AccessAsync("staff-scorecard", Context.RequestAborted);
+                if (actor.Access.CanViewSensitive && actor.Access.DataScope == "COMPANY")
+                    manage = Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Role, section = "staff-scorecard" });
+            }
+            else
+            {
+                await Feedback.Hr("view", Context.RequestAborted);
+                manage = Url.Page("/Dashboard/Feedback", new { roleDashboard = Model.Role, section = "appraisal-360" });
+            }
+        }
+        catch (UnauthorizedAccessException) { }
+    }
+}
+<header class="assigned-heading">
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Role">@L["Dashboard"]</a>
+        <span aria-hidden="true">›</span><span>@L["KPI & Appraisal"]</span>
+        <span aria-hidden="true">›</span><strong aria-current="page">@L["Assigned to Me"]</strong>
+    </nav>
+    <div class="assigned-heading-row">
+        <div>
+            <span class="page-kicker">@L["Performance & Development"]</span>
+            <h1>@L["Assigned to Me"]</h1>
+            <p>@L["Review your assignments, track deadlines, and share feedback."]</p>
+        </div>
+        <div class="assigned-heading-actions">
+            <button type="button" class="assigned-button" popovertarget="assigned-guidance">@await Html.PartialAsync("_CorporateKpiIcon", "book-open") @L["Read guidance"]</button>
+            @if (manage != null)
+            {
+                <a class="assigned-button" href="@manage">@await Html.PartialAsync("_CorporateKpiIcon", "wrench") @L["Manage"]</a>
+            }
+        </div>
+    </div>
+    <div id="assigned-guidance" popover class="my-review-popover">
+        <h2>@L["Assigned review guidance"]</h2>
+        <p>@(Model.Appraisals ? L["Open a pending review to agree on goals or submit the manager assessment. Other stages are available for tracking."] : L["Open an assigned review to answer its questions. Save a draft to return later or submit when all questions are answered."])</p>
+        <button type="button" class="assigned-button" popovertarget="assigned-guidance" popovertargetaction="hide">@L["Close"]</button>
+    </div>
+</header>

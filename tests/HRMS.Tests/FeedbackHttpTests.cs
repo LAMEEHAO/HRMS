@@ -74,7 +74,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var opened=await Post(path+$"appraisal-360?Id={round}","hr",new(){{"operation","open"},{"Input.Version",await FeedbackVersion(db,round)}});Assert.Equal(HttpStatusCode.Redirect,opened.StatusCode);
         var task=(await hr.Assignments(round,default)).Single(t=>t.Assignment.ReviewerId==s.Manager);
         var url=path+$"assigned-peer-reviews?Review={task.Assignment.Id}";
-        var inbox=await Get(path+"assigned-peer-reviews","manager");Assert.Contains("Fictional KPI employee",inbox);Assert.Contains("aria-label=\"1 pending\"",inbox);
+        var inbox=await Get(path+"assigned-peer-reviews","manager");Assert.Contains("Fictional KPI Employee",inbox);Assert.Contains("aria-label=\"1 pending\"",inbox);
         var form=await Get(url,"manager");Assert.Contains("data-feedback-review",form);Assert.Contains("Consistently",form);Assert.DoesNotContain("<dialog class=\"feedback-dialog feedback-create",form);
         var draft=await Post(url,"manager",new(){{"operation","save"},{"Input.Version",Convert.ToBase64String(task.Assignment.RowVersion)},{"Input.Answers[0].Rating","4"},{"Input.Answers[0].Comment","PRIVATE synthetic draft"},{"Input.Answers[1].Comment",""}});
         Assert.True(draft.StatusCode==HttpStatusCode.Redirect,await draft.Content.ReadAsStringAsync());

@@ -15,8 +15,11 @@
 <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" />
 @if (Model.IsHr) { <link rel="stylesheet" href="~/css/feedback-register.css" asp-append-version="true" /> }
 <link rel="stylesheet" href="~/css/appraisal-buttons.css" asp-append-version="true" />
-<div class="company-page setup-page kpi-appraisal-page feedback-page @(Model.IsHr ? "feedback-register" : null)">
-    @if (Model.Round == null)
+@{ var assigned = !Model.IsHr && Model.Current == null; }
+@if (assigned) { <link rel="stylesheet" href="~/css/assigned-reviews.css" asp-append-version="true" /> }
+<div class="company-page setup-page kpi-appraisal-page feedback-page @(assigned ? "assigned-reviews" : null) @(Model.IsHr ? "feedback-register" : null)">
+    @if (assigned) { @await Html.PartialAsync("_AssignedReviewHeader", (Model.Definition.Slug, false, Model.Ready)) }
+    else if (Model.Round == null)
     {
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span aria-hidden="true">/</span><span>@L["Feedback"]</span><strong>@Model.Title</strong></nav>
     <header class="feedback-heading"><div><span class="page-kicker">@L["Feedback & development"]</span><h1>@Model.Title</h1><p>@(Model.IsHr ? L["Gather different perspectives. Share a considered, confidential summary."] : L["Share helpful feedback with colleagues. Save a draft and finish when ready."])</p></div>
@@ -33,11 +36,15 @@
         </div>
     }
     <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
-    @if (!Model.IsHr && Model.Current == null)
+    @if (assigned)
     {
         @await Html.PartialAsync("_AssignedReviewTabs", (Model.Definition.Slug, false))
+        <div class="assigned-tab-content" id="assigned-workspace" role="tabpanel" aria-labelledby="assigned-feedback-tab">
+            @if (Model.Ready) { @await Html.PartialAsync("_AssignedFeedbackRegister", Model) }
+            else { <section class="feedback-empty"><h2>@L["Feedback setup required"]</h2><p>@L["The feedback database migration must be installed before rounds can be created. Existing appraisals are unchanged."]</p></section> }
+        </div>
     }
-    @if (!Model.Ready)
+    else if (!Model.Ready)
     { <section class="feedback-empty"><h2>@L["Feedback setup required"]</h2><p>@L["The feedback database migration must be installed before rounds can be created. Existing appraisals are unchanged."]</p></section> }
     else if (Model.Current != null) { @await Html.PartialAsync("_FeedbackReview", Model) }
     else if (Model.Round != null)
@@ -51,23 +58,11 @@
         @await Html.PartialAsync("_FeedbackRounds", Model)
         @if (Model.Can("create")) { @await Html.PartialAsync("_FeedbackCreate", Model) }
     }
-    else
-    {
-        var submitted = Model.Tab == "submitted";
-        var filtered = Model.Tasks.Where(t => (t.Assignment.SubmittedAt != null) == submitted && (Model.Kind is not ("PEER" or "360") || t.Round.Kind == Model.Kind)).ToList();
-        <div class="feedback-inbox-toolbar"><nav class="feedback-tabs" aria-label="@L["Review lists"]"><a class="@(!submitted ? "is-active" : null)" href="@Model.Link(kind: Model.Kind)">@L["To complete"] <span>@Model.Tasks.Count(t => t.Assignment.SubmittedAt == null)</span></a><a class="@(submitted ? "is-active" : null)" href="@Model.Link(tab: "submitted", kind: Model.Kind)">@L["Submitted"] <span>@Model.Tasks.Count(t => t.Assignment.SubmittedAt != null)</span></a></nav>
-            <form method="get" class="feedback-type-filter"><input type="hidden" name="Tab" value="@Model.Tab" /><label for="review-kind">@L["Review type"]</label><select id="review-kind" name="Kind" data-feedback-filter><option value="">@L["All"]</option><option value="PEER" selected="@(Model.Kind == "PEER")">@L["Peer"]</option><option value="360" selected="@(Model.Kind == "360")">360°</option></select><button type="submit" class="button-secondary feedback-no-js">@L["Apply"]</button></form>
-        </div>
-        <div class="feedback-assignment-grid">
-        @foreach (var task in filtered)
-        {
-            var state = FeedbackModel.State(task, Model.Today);
-            <article class="feedback-card feedback-assignment"><div class="feedback-person"><span class="feedback-avatar" aria-hidden="true">@FeedbackModel.Initials(task.Employee)</span><div><span class="feedback-type">@(task.Round.Kind == "PEER" ? L["Peer feedback"] : L["360° feedback"])</span><h2>@task.Employee</h2></div><span class="feedback-pill" data-state="@state.Replace(" ", "-").ToLowerInvariant()">@L[state]</span></div>
-                <p>@task.Round.Name</p><div class="feedback-assignment-footer"><span class="feedback-due">@L["Due {0}", task.Round.DueDate.ToString("dd MMM yyyy")]</span><a class="button-secondary" href="@Model.Link(review: task.Assignment.Id)">@(submitted || task.Round.State != "OPEN" || !Model.EditableKinds.Contains(task.Round.Kind) ? L["View"] : task.Assignment.SavedAt != null ? L["Continue"] : L["Start"])</a></div></article>
-        }
-        </div>
-        @if (filtered.Count == 0) { <section class="feedback-empty"><h2>@(submitted ? L["No submitted reviews yet"] : L["You're up to date"])</h2><p>@(submitted ? L["Completed feedback will stay here for your reference."] : L["New review assignments will appear here. Check the review-type filter if needed."])</p></section> }
-    }
 </div>
 @section Scripts {
+ @if (assigned)
+ {
+     <script src="~/js/sliding-tabs.js" asp-append-version="true" defer></script>
+     <script src="~/js/assigned-reviews.js" asp-append-version="true" defer></script>
+ }
  <script src="~/js/feedback.js" asp-append-version="true" defer></script> <script src="~/js/feedback-rounds.js" asp-append-version="true" defer></script> <script src="~/js/feedback-round-detail.js" asp-append-version="true" defer></script> }

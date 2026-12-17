@@ -1,11 +1,19 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
-<nav class="appraisal-workspace-tabs" aria-label="@L["{0} sections", Model.Title]">
+<nav class="@(Model.IsTeam ? "assigned-segments" : "appraisal-workspace-tabs")"
+     data-sliding-tabs="@(Model.IsTeam ? "assigned-list" : null)" role="@(Model.IsTeam ? "tablist" : null)"
+     aria-label="@L["{0} sections", Model.Title]">
+    @if (Model.IsTeam) { <span class="sliding-tab-indicator" aria-hidden="true"></span> }
     @foreach (var tab in Model.WorkspaceTabs)
     {
         <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
            asp-route-section="@tab.Slug" asp-route-Mode="@(Model.Id.HasValue ? "view" : null)"
            asp-route-Id="@Model.Id" asp-route-CycleFilter="@Model.CycleFilter"
-           aria-current="@(tab.Slug == Model.Section ? "page" : null)">@tab.Label
+           id="@(Model.IsTeam ? $"assigned-{tab.Slug}-tab" : null)" role="@(Model.IsTeam ? "tab" : null)"
+           aria-controls="@(Model.IsTeam ? "assigned-list" : null)"
+           aria-selected="@(Model.IsTeam ? (tab.Slug == Model.Section ? "true" : "false") : null)"
+           tabindex="@(Model.IsTeam ? (tab.Slug == Model.Section ? "0" : "-1") : null)"
+           aria-current="@(!Model.IsTeam && tab.Slug == Model.Section ? "page" : null)">@tab.Label
+@if(Model.IsTeam && Model.AssignedTabCounts.TryGetValue(tab.Slug, out var total)){<span class="assigned-count" data-tab-count>@total</span>}
 @if(Model.Section=="my-appraisal"){
 var count=tab.Slug=="my-appraisal"?Model.Total:Model.SelfAssessmentTaskCount;
 var needed=tab.Slug=="my-appraisal"?Model.Rows.Any(r=>r.CycleState=="OPEN"&&r.State is "GOAL_DRAFT" or "SELF_ASSESSMENT" or "RELEASED"):Model.SelfAssessmentTaskCount>0;

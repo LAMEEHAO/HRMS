@@ -6,14 +6,16 @@
 }
 @if (canArchive)
 {
-    <details class="corporate-kpi-archive">
-        <summary>@L["Archive KPI"]</summary>
-        <form method="post" class="appraisal-inline-form corporate-kpi-action" data-confirm="@L["Archive this KPI and exclude it from the company score?"]">
+    <dialog class="kpi-archive-popup" id="corporate-kpi-@(row.Goal.Id)-archive" aria-labelledby="corporate-kpi-@(row.Goal.Id)-archive-title">
+        <form method="post" action="@Model.PageModel.CorporatePopupLink(row.Goal.Id)" class="kpi-archive-form">
+            @Html.AntiForgeryToken()
+            <h2 id="corporate-kpi-@(row.Goal.Id)-archive-title">@L["Archive KPI"]</h2>
+            <p>@L["Archive this KPI and exclude it from the company score?"]</p>
             <input name="Input.Id" value="@row.Goal.Id" type="hidden"/>
             <input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/>
             <input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/>
-            <label><span>@L["Archive reason"]</span><input name="Input.Reason" maxlength="1000" required /></label>
-            <button name="operation" value="archive-objective" class="dashboard-button company-cancel-button">@L["Archive KPI"]</button>
+            <label><span>@L["Archive reason"]</span><textarea name="Input.Reason" maxlength="1000" required rows="4"></textarea></label>
+            <footer><button type="button" class="dashboard-button company-cancel-button" data-kpi-archive-close>@L["Cancel"]</button><button name="operation" value="archive-objective" class="dashboard-button kpi-danger">@L["Archive KPI"]</button></footer>
         </form>
-    </details>
+    </dialog>
 }

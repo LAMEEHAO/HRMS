@@ -222,6 +222,7 @@ public sealed partial class AppraisalService
             .Select(x => new
             {
                 x.a.Id, x.e.FullName, x.e.EmployeeNo, Reviewer = x.r.FullName,
+                x.a.EmployeeId, x.a.SupervisorId,
                 CycleId = x.c.Id, x.c.CycleName, CycleState = x.c.WorkflowState, x.Stage,
                 x.a.WorkflowState, x.a.ReviewRevision, x.a.WorkflowVersion, x.VisibleScore,
                 x.c.GoalsDue, x.c.SelfDue, x.c.ManagerDue, x.c.FinalizationDue, x.a.RowVersion,
@@ -259,6 +260,7 @@ public sealed partial class AppraisalService
             x.VisibleScore,
             x.WorkflowState switch { "GOAL_DRAFT" or "GOALS_PENDING" => x.GoalsDue, "SELF_ASSESSMENT" => x.SelfDue, "MANAGER_REVIEW" => x.ManagerDue, "HR_REVIEW" => x.FinalizationDue, _ => null }, Convert.ToBase64String(x.RowVersion), x.AssignedHrId, x.HrFinalizer) {
                 CycleId = x.CycleId, CycleState = x.CycleState, NeedsSelfAssessment = x.NeedsSelfAssessment,
+                OwnerEmployeeId = x.EmployeeId, ReviewerEmployeeId = x.SupervisorId,
                 HasSelfDraft = drafts.ContainsKey((x.Id, x.ReviewRevision)),
                 SelfDraftSavedAt = drafts.GetValueOrDefault((x.Id, x.ReviewRevision)),
                 GoalCount = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Count ?? 0,

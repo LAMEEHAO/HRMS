@@ -1,0 +1,17 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalObjectiveRow Row)
+@{
+    var row = Model.Row;
+    var resets = row.Goal.ProgressActual.HasValue && row.PublishedDefinition is { } published &&
+        (published.Direction != row.Version.Direction || published.RollupMode != row.Version.RollupMode ||
+        !string.Equals(published.Unit.Trim(),row.Version.Unit.Trim(),StringComparison.OrdinalIgnoreCase));
+}
+<form method="post" action="@Model.Page.CorporatePopupLink(row.Goal.Id)" class="kpi-publish-form"
+      data-confirm="@(resets ? L["Publish this definition and clear the recorded actual? Enter a new actual using the updated measurement."] : L["Publish this objective definition? Employee goals will still need explicit assignment."])">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Input.Id" value="@row.Goal.Id"/>
+    <input type="hidden" name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)"/>
+    <input type="hidden" name="Input.CycleId" value="@row.Goal.CycleId"/>
+    <input type="hidden" name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId"/>
+    <label><span>@L["Publication reason"]</span><input name="Input.Reason" required maxlength="1000"/></label>
+    <button name="operation" value="publish-objective" class="dashboard-button company-primary-button">@L["Publish"]</button>
+</form>

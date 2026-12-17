@@ -6,55 +6,105 @@
     var definition = row.PublishedDefinition ?? row.Version;
     var status = CorporateKpiDisplay.Status(row, page.Today);
     var drawerId = $"corporate-kpi-{row.Goal.Id}";
-    var focused = page.FocusedCorporateKpi?.Goal.Id == row.Goal.Id;
+    var focused = page.FocusedCorporateKpi?.Goal.Id == row.Goal.Id && page.KpiEdit != 1;
     var cycle = page.Cycles.FirstOrDefault(item => item.Cycle.Id == row.Goal.CycleId)?.Cycle;
-    var canEdit = row.Goal.ArchivedAt == null && page.Can("edit") && cycle is { WorkflowVersion: 2, WorkflowState: not "CLOSED" };
+    var canManage = row.Goal.ArchivedAt == null && cycle is { WorkflowVersion: 2, WorkflowState: not "CLOSED" };
+    var canEdit = canManage && page.Can("edit");
+    var canProgress = canEdit && row.PublishedDefinition?.RollupMode == "MANUAL";
+    var canArchive = canManage && page.Can("approve", "objective.publish");
+    var children = page.LinkedSiteKpis?.Where(k => k.CorporateGoalId == row.Goal.Id).ToList();
+    var versions = page.KpiVersions.GetValueOrDefault(row.Goal.Id) ?? [];
+    var readings = page.KpiReadings?[row.Goal.Id].Where(r=>r.VersionId == row.Goal.PublishedVersionId && r.Actual.HasValue).OrderByDescending(r=>r.RecordedAt).ToList() ?? [];
+    var chosen = focused && page.KpiTab is "progress" or "sites" or "versions" ? page.KpiTab : "overview";
+    var progressError = focused && chosen == "progress" && !ViewData.ModelState.IsValid && page.Input.Id == row.Goal.Id;
+    var owner = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(row.Owner.ToLowerInvariant());
+    var initials = string.Concat(row.Owner.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p=>p[0])).ToUpperInvariant();
+    var source = definition.RollupMode == "SUM" ? L["Sum linked site results"].Value : definition.RollupMode == "RATE" ? L["Rate from linked site counts"] : L["Manual entry"];
+    string Panel(string key) => drawerId + "-" + key;
+    var tabs = new[]{("overview","Overview"),("progress","Progress"),("sites","Linked site KPIs"),("versions","Versions")};
 }
-<dialog id="@drawerId" class="appraisal-cycle-drawer corporate-kpi-drawer corporate-kpi-modal" aria-labelledby="@(drawerId + "-title")" data-kpi-drawer-auto="@(focused ? "true" : null)">
-    <header>
-        <div>
+<dialog id="@drawerId" class="appraisal-cycle-drawer corporate-kpi-drawer corporate-kpi-modal kpi-detail-popup"
+        aria-labelledby="@(drawerId + "-title")" data-kpi-drawer-auto="@(focused ? "true" : null)">
+    <header class="kpi-popup-header">
+        <div class="kpi-popup-title">
             <span class="corporate-kpi-modal-label">@L["Corporate KPI"]</span>
-            <h2 id="@(drawerId + "-title")" tabindex="-1">@row.Version.Title</h2>
-            @await Html.PartialAsync("_CorporateKpiStatus", status)
+            <div class="kpi-title-line"><h2 id="@(drawerId + "-title")" tabindex="-1">@row.Version.Title</h2>@await Html.PartialAsync("_CorporateKpiStatus",status)</div>
+            <div class="corporate-kpi-owner"><span aria-hidden="true">@initials</span><div>@owner <small>@L["Due {0}", definition.DueDate.ToString("dd MMM yyyy")]</small></div></div>
         </div>
-        <button type="button" class="corporate-kpi-close" data-close-cycle-drawer aria-label="@L["Close KPI details"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+        <div class="kpi-popup-actions">
+            @if(canProgress){<button class="dashboard-button company-primary-button" type="button" data-kpi-progress-open="@Panel("progress")">@L["Update progress"]</button>}
+            @if(canEdit){<a class="dashboard-button company-cancel-button" href="@(page.CorporatePopupLink(row.Goal.Id,true))" data-kpi-edit-open data-editor-title="@L["Edit KPI"]" data-editor-subtitle="@($"{row.Version.Title} · v{row.Version.VersionNo}")" aria-haspopup="dialog">@L["Edit"]</a>}
+            <button type="button" class="corporate-kpi-close" popovertarget="@Panel("menu")" aria-label="@L["More actions"]">@await Html.PartialAsync("_CorporateKpiIcon","ellipsis")</button>
+            <div id="@Panel("menu")" class="kpi-popup-menu" popover>
+                <button type="button" data-kpi-copy="@(page.CorporatePopupLink(row.Goal.Id))">@L["Copy link"]</button>
+                @if(canArchive){<button type="button" data-kpi-archive-open="@Panel("archive")">@L["Archive KPI"]</button>}
+            </div>
+            <button type="button" class="corporate-kpi-close" data-close-cycle-drawer aria-label="@L["Close KPI details"]">@await Html.PartialAsync("_CorporateKpiIcon","clear")</button>
+        </div>
     </header>
-    @if (focused)
-    {
-        @if (page.Message is { } message)
+    <nav class="kpi-sliding-track kpi-popup-tabs" data-sliding-tabs="@drawerId" data-local-tabs role="tablist" aria-label="@L["KPI detail sections"]">
+        <span class="sliding-tab-indicator" aria-hidden="true"></span>
+        @foreach(var (key,label) in tabs)
         {
-            <div class="company-alert success" role="status"><p>@message</p></div>
+            <button type="button" id="@(Panel(key)+"-tab")" role="tab" aria-controls="@Panel(key)" aria-selected="@(chosen==key?"true":"false")" tabindex="@(chosen==key?0:-1)">@L[label] @if(key=="sites" && children!=null){<span class="kpi-tab-count" data-tab-count>@children.Count</span>}</button>
         }
-        <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
-    }
-    <div class="corporate-kpi-detail-overview">
-    <section class="corporate-kpi-comparison" data-kpi-status="@status.Code" aria-label="@L["Target and actual"]">
-        <h3>@L["Performance"]</h3>
-        @await Html.PartialAsync("_CorporateKpiProgress", row)
-        <dl>
-            <div><dt>@L["Measurement"]</dt><dd>@(definition.Direction == "LOWER" ? L["Lower is better"].Value : definition.Direction == "MILESTONE" ? L["Milestone"] : L["Higher is better"])</dd></div>
-            <div><dt>@L["Definition"]</dt><dd>v@(definition.VersionNo) · @(definition.IsPublished ? L["Published"] : L["Draft"])</dd></div>
-        </dl>
-        @if (definition.Id != row.Version.Id)
+    </nav>
+    <div class="kpi-popup-body">
+        @if(focused)
         {
-            <p>@L["Progress uses published v{0}. Draft v{1} is awaiting publication.", definition.VersionNo, row.Version.VersionNo]</p>
+            @if(page.Message is { } message){<div class="company-alert success" role="status" data-toast="success"><p>@message</p></div>}
+            <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
         }
-    </section>
-    <section aria-label="@L["Ownership and delivery"]">
-        <h3>@L["Ownership and delivery"]</h3>
-        <dl>
-            <div><dt>@L["Owner"]</dt><dd>@row.Owner</dd></div>
-            <div><dt>@L["Due"]</dt><dd>@definition.DueDate.ToString("dd MMM yyyy")</dd></div>
-            <div><dt>@L["Cycle"]</dt><dd>@(cycle?.CycleName ?? L["Recorded cycle"].Value)</dd></div>
-        </dl>
-        @if (!string.IsNullOrWhiteSpace(definition.Description)) { <p class="appraisal-preserve">@definition.Description</p> }
-    </section>
+        <section id="@Panel("overview")" role="tabpanel" aria-labelledby="@(Panel("overview")+"-tab")" hidden="@(chosen!="overview")" class="kpi-tab-panel">
+            <div class="kpi-performance-card" data-kpi-status="@status.Code">
+                <h3>@L["Performance"]</h3>
+                @await Html.PartialAsync("_CorporateKpiProgress",row)
+                <div class="kpi-performance-meta"><span>@await Html.PartialAsync("_CorporateKpiIcon","target") @(definition.Direction=="LOWER"?L["Lower is better"].Value:definition.Direction=="MILESTONE"?L["Milestone"]:L["Higher is better"])</span>
+                    @if(readings.Count>1){var delta=readings[0].Actual!.Value-readings[1].Actual!.Value;<span class="kpi-trend">@(delta>=0?"+":"")@CorporateKpiDisplay.Value(delta,definition.Unit) · @L["vs previous"]</span>}</div>
+                @if(definition.Id!=row.Version.Id){<p>@L["Progress uses published v{0}. Draft v{1} is awaiting publication.",definition.VersionNo,row.Version.VersionNo]</p>}
+            </div>
+            <dl class="kpi-key-values"><div><dt>@L["Owner"]</dt><dd>@owner</dd></div><div><dt>@L["Due"]</dt><dd>@definition.DueDate.ToString("dd MMM yyyy")</dd></div><div><dt>@L["Cycle"]</dt><dd>@(cycle?.CycleName ?? L["Recorded cycle"].Value)</dd></div><div><dt>@L["Weight"]</dt><dd>@CorporateKpiDisplay.Number(definition.Weight)%</dd></div><div><dt>@L["Actual source"]</dt><dd>@source</dd></div><div><dt>@L["Definition version"]</dt><dd>v@(definition.VersionNo) · @(definition.IsPublished?L["Published"]:L["Draft"])</dd></div></dl>
+            @if(!string.IsNullOrWhiteSpace(definition.Description)){<div class="kpi-description"><h3>@L["Description / success criteria"]</h3><p class="appraisal-preserve">@definition.Description</p></div>}
+            @if(canArchive && !row.Version.IsPublished)
+            {
+                @await Html.PartialAsync("_CorporateKpiPublish", (page,row))
+            }
+        </section>
+        <section id="@Panel("progress")" role="tabpanel" aria-labelledby="@(Panel("progress")+"-tab")" hidden="@(chosen!="progress")" class="kpi-tab-panel">
+            @if(canProgress)
+            {
+                <form method="post" action="@(page.CorporatePopupLink(row.Goal.Id,tab:"progress"))" class="kpi-progress-form" data-smooth-submit>
+                    <input type="hidden" name="Input.Id" value="@row.Goal.Id"/><input type="hidden" name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)"/>
+                    <input type="hidden" name="Input.CycleId" value="@row.Goal.CycleId"/><input type="hidden" name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId"/>
+                    @Html.AntiForgeryToken()
+                    <label><span>@L["Actual result"]</span><div class="kpi-input-suffix"><input name="Input.Actual" type="number" min="0" max="1000000000" step="0.000001" value="@CorporateKpiDisplay.Input(progressError ? page.Input.Actual : row.Goal.ProgressActual)"/><span>@definition.Unit</span></div></label>
+                    <label><span>@L["Note (optional)"]</span><input name="Input.Comments" maxlength="8000" value="@(progressError ? page.Input.Comments : null)"/></label>
+                    <button class="dashboard-button company-primary-button" name="operation" value="objective-progress">@L["Save"]</button>
+                </form>
+            } else { <p class="kpi-information">@source</p> }
+            @await Html.PartialAsync("_CorporateKpiHistory",(page,row))
+        </section>
+        <section id="@Panel("sites")" role="tabpanel" aria-labelledby="@(Panel("sites")+"-tab")" hidden="@(chosen!="sites")" class="kpi-tab-panel">
+            @if(children==null){<p>@L["Site KPI access is required to view individual contributions."]</p>}
+            else if(children.Count==0){<p class="kpi-information">@L["No linked site KPIs yet."]</p>}
+            else foreach(var child in children)
+            {
+                var site=child.Objective;
+                var siteRow=site with {PublishedDefinition=site.Version.IsPublished?site.Version:null};
+                var siteStatus=CorporateKpiDisplay.Status(siteRow,page.Today);
+                <article class="kpi-linked-card"><div><strong>@site.Version.Title</strong><small>@site.Branch · v@(site.Version.VersionNo) · @L["Corporate v{0}", child.ParentVersion]</small></div>@await Html.PartialAsync("_CorporateKpiStatus",siteStatus)
+                    @await Html.PartialAsync("_CorporateKpiProgress",siteRow)
+                    @if(definition.RollupMode=="RATE" && child.Measurement?.Denominator is decimal denominator){<small>@L["{0} successful out of {1} measured",CorporateKpiDisplay.Number(child.Measurement.Numerator!.Value),CorporateKpiDisplay.Number(denominator)]</small>}
+                    <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@(page.Definition.Slug)" asp-route-section="site-operational-kpi" asp-route-Mode="objective" asp-route-Id="@site.Goal.Id" asp-route-CycleFilter="@site.Goal.CycleId">@L["Open site KPI"] ↗</a>
+                </article>
+            }
+            @if(definition.RollupMode!="MANUAL" && row.Goal.ProgressActual==null){<p>@L["Rollup pending. Each linked, published site must supply a compatible result, with one KPI per site."]</p>}
+        </section>
+        <section id="@Panel("versions")" role="tabpanel" aria-labelledby="@(Panel("versions")+"-tab")" hidden="@(chosen!="versions")" class="kpi-tab-panel">
+            <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Version"]</th><th>@L["Definition"]</th><th>@L["Target"]</th><th>@L["Status"]</th></tr></thead><tbody>
+                @foreach(var v in versions){<tr><td>v@(v.VersionNo)</td><td><strong>@v.Title</strong><small>@v.Description</small></td><td>@CorporateKpiDisplay.Value(v.Target,v.Unit)</td><td>@(v.IsPublished?L["Published definition"]:L["Draft"])</td></tr>}
+            </tbody></table></div>
+        </section>
     </div>
-    @await Html.PartialAsync("_CorporateKpiHistory", (page, row))
-    @await Html.PartialAsync("_CorporateKpiContributions", (page, row))
-    <footer class="corporate-kpi-drawer-actions">
-        @await Html.PartialAsync("_AppraisalObjectiveActions", (page, row))
-        <a class="dashboard-button company-cancel-button" href="@(page.Link("objective", row.Goal.Id))">@(canEdit ? L["Edit KPI"] : L["View definition"])</a>
-        @await Html.PartialAsync("_CorporateKpiArchive", (page, row))
-    </footer>
 </dialog>
+@if(canArchive){@await Html.PartialAsync("_CorporateKpiArchive",(page,row))}

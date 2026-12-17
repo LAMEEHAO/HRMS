@@ -30,6 +30,7 @@ public sealed class FeedbackTask
     public FeedbackRound Round { get; init; } = null!;
     public string Employee { get; init; } = "";
     public string Reviewer { get; init; } = "";
+    public string? CycleName { get; init; }
 }
 public sealed class FeedbackService(
     HrmsDbContext db,
@@ -157,7 +158,9 @@ public sealed class FeedbackService(
         join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
         join employee in db.Employees on assignment.EmployeeId equals employee.Id
         join reviewer in db.Employees on assignment.ReviewerId equals reviewer.Id
-        select new FeedbackTask { Assignment = assignment, Round = round, Employee = employee.FullName ?? Loc.T("Employee"), Reviewer = reviewer.FullName ?? Loc.T("Employee") };
+        select new FeedbackTask { Assignment = assignment, Round = round, Employee = employee.FullName ?? Loc.T("Employee"), Reviewer = reviewer.FullName ?? Loc.T("Employee"), CycleName = db.Set<AppraisalCycle>()
+            .Where(c => c.Id == round.CycleId && c.CompanyId == round.CompanyId && c.DeletedAt == null)
+            .Select(c => c.CycleName).FirstOrDefault() };
     public async Task<List<FeedbackTask>> Inbox(string slug, CancellationToken ct)
     {
         var actor = await Access(slug, ct);

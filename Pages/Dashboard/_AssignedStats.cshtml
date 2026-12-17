@@ -1,0 +1,10 @@
+@model IReadOnlyList<(string Key, string Label, string Icon, int Count, string Helper, string Tone)>
+<div class="assigned-stats" aria-label="@L["Review summary"]">
+    @foreach (var card in Model)
+    {
+        <button type="button" class="assigned-stat" data-assigned-filter="@card.Key" aria-pressed="@(card.Key == "all" ? "true" : "false")">
+            <span class="assigned-icon" data-tone="@card.Tone">@await Html.PartialAsync("_CorporateKpiIcon", card.Icon)</span>
+            <span class="assigned-stat-copy"><small>@L[card.Label]</small><strong>@card.Count</strong><small>@L[card.Helper]</small></span>
+        </button>
+    }
+</div>

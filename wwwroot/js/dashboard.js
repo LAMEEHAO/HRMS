@@ -566,7 +566,7 @@
         const samePath = requestedUrl.pathname === window.location.pathname;
         const currentScroll = captureScrollState();
         const destinationScroll = options.restoreScroll
-            || (samePath ? currentScroll : { x: 0, y: 0, elements: {} });
+            || (samePath || options.slidingTab ? currentScroll : { x: 0, y: 0, elements: {} });
         const sequence = ++navigationSequence;
 
         navigationController?.abort();
@@ -578,6 +578,7 @@
         pageContent.setAttribute("aria-busy", "true");
 
         let contentUpdated = false;
+        const pendingTab = window.hrmsSlidingTabs?.begin(options.slidingTab, controller.signal);
         const segment = options.cycleSegment;
         const indicator = segment?.isConnected ? currentCycleIndicator() : null;
         if (indicator && !reduceMotion.matches)
@@ -634,6 +635,10 @@
             if (!nextContent) throw new Error("The destination is not a dashboard page");
             const scripts = collectPageScripts(nextDocument);
             nextContent.querySelectorAll("script").forEach((script) => script.remove());
+            const tabTransition = options.slidingTab || options.historyMode === "pop"
+                ? await window.hrmsSlidingTabs?.prepare(pageContent, nextContent, controller.signal, pendingTab)
+                : null;
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
 
             const applyUpdate = () => {
                 if (sequence !== navigationSequence || controller.signal.aborted) return false;
@@ -651,6 +656,7 @@
                     .map((node) => document.importNode(node, true)));
                 const nextIndicator = previousBounds && currentCycleIndicator();
                 if (nextIndicator) slideCycleIndicator(nextIndicator, previousBounds);
+                if (tabTransition) window.hrmsSlidingTabs.finish(pageContent, tabTransition);
                 window.hrmsToast?.process(pageContent);
                 document.title = nextDocument.title || document.title;
 
@@ -679,7 +685,7 @@
             };
 
             let updateApplied = false;
-            if (options.useViewTransition !== false && document.startViewTransition && !reduceMotion.matches) {
+            if (!tabTransition && options.useViewTransition !== false && document.startViewTransition && !reduceMotion.matches) {
                 let updateError = null;
                 const applyTransitionUpdate = () => {
                     try {
@@ -706,7 +712,7 @@
             contentUpdated = true;
             await runPageScripts(scripts);
             if (sequence !== navigationSequence || controller.signal.aborted) return;
-            focusUpdatedContent(samePath);
+            if (!tabTransition) focusUpdatedContent(samePath);
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
             restoreScrollState(destinationScroll);
 
@@ -721,6 +727,7 @@
                 t('The HRMS server did not respond. Your current page is still open, so no information was lost.'),
                 () => navigateDashboard(requestedUrl.href, options));
         } finally {
+            pendingTab?.reset();
             if (sequence === navigationSequence) {
                 const currentIndicator = !contentUpdated && currentCycleIndicator();
                 if (currentIndicator && cycleIndicatorAnimations.has(currentIndicator))
@@ -917,9 +924,14 @@
 
         event.preventDefault();
         setMobileOpen(false);
-        if (url.href === window.location.href) return;
+        const slidingTab = link.matches('[data-sliding-tabs] [role="tab"]') ? link : null;
+        if (url.href === window.location.href) {
+            if (slidingTab) navigationController?.abort();
+            return;
+        }
         navigateDashboard(url.href, {
             useViewTransition: !link.closest('.sidebar-navigation, [data-page-transition="off"]'),
+            slidingTab,
             cycleSegment: link.hasAttribute("data-cycle-segment") ? link : null
         });
     });

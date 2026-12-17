@@ -24,7 +24,7 @@
                 var date = TimeZoneInfo.ConvertTime(point.RecordedAt, Model.Page.CompanyZone).ToString("dd MMM yyyy HH:mm");
                 var actualText = CorporateKpiDisplay.Value(point.Actual!.Value, unit);
                 var targetText = CorporateKpiDisplay.Value(point.Target, unit);
-                <circle cx="@Number(X(point.RecordedAt))" cy="@Number(Y(point.Actual!.Value))" r="5" tabindex="0" data-kpi-reading="@L["{0} · Actual {1} · Target {2}", date, actualText, targetText]"
+                    <circle cx="@Number(X(point.RecordedAt))" cy="@Number(Y(point.Actual!.Value))" r="@(Model.Page.Section == "corporate-kpi" && point == points[^1] ? 7 : 5)" class="@(point == points[^1] ? "kpi-latest-point" : null)" tabindex="0" data-kpi-reading="@L["{0} · Actual {1} · Target {2}", date, actualText, targetText]"
                         aria-label="@L["{0}, actual {1}, target {2}", date, actualText, targetText]">
                     <title>@L["{0} · Actual {1} · Target {2}", date, actualText, targetText]</title>
                 </circle>
@@ -44,17 +44,27 @@
     }
     @if (readings.Count > 0)
     {
-        <details class="corporate-kpi-readings">
-            <summary>@L["Recent readings across versions"]</summary>
-            <ul>
+        @if(Model.Page.Section=="corporate-kpi")
+        {
+        <div class="corporate-kpi-readings">
+            <button type="button" class="kpi-readings-toggle" data-kpi-readings-toggle aria-expanded="true" aria-controls="kpi-readings-@Model.Row.Goal.Id">@L["Recent readings across versions"] @await Html.PartialAsync("_CorporateKpiIcon","chevron-down")</button>
+            <div class="company-table-wrap" id="kpi-readings-@Model.Row.Goal.Id"><table class="company-table"><thead><tr><th>@L["Date"]</th><th>@L["Version"]</th><th>@L["Value"]</th><th>@L["Recorded by"]</th></tr></thead><tbody>
                 @foreach (var reading in readings)
                 {
-                    <li>
-                        <span><time datetime="@reading.RecordedAt.ToString("O")">@Model.Page.Local(reading.RecordedAt)</time><small>@L["Version {0}", reading.Version]</small></span>
-                        <strong>@(reading.Actual is decimal value ? (reading.VersionId == Model.Row.Goal.PublishedVersionId ? CorporateKpiDisplay.Value(value, unit) : CorporateKpiDisplay.Number(value)) : L["Actual cleared"].Value)</strong>
-                    </li>
+                    <tr><td><time datetime="@reading.RecordedAt.ToString("O")">@Model.Page.Local(reading.RecordedAt)</time></td><td>v@(reading.Version)</td>
+                        <td><strong>@(reading.Actual is decimal value ? (reading.VersionId == Model.Row.Goal.PublishedVersionId ? CorporateKpiDisplay.Value(value, unit) : CorporateKpiDisplay.Number(value)) : L["Actual cleared"].Value)</strong></td><td>@(reading.RecordedBy ?? "—")</td></tr>
                 }
-            </ul>
-        </details>
+            </tbody></table></div>
+        </div>
+        }
+        else
+        {
+            <details class="corporate-kpi-readings"><summary>@L["Recent readings across versions"]</summary><ul>
+                @foreach(var reading in readings)
+                {
+                    <li><span><time datetime="@reading.RecordedAt.ToString("O")">@Model.Page.Local(reading.RecordedAt)</time><small>@L["Version {0}", reading.Version]</small></span><strong>@(reading.Actual is decimal value ? (reading.VersionId == Model.Row.Goal.PublishedVersionId ? CorporateKpiDisplay.Value(value, unit) : CorporateKpiDisplay.Number(value)) : L["Actual cleared"].Value)</strong></li>
+                }
+            </ul></details>
+        }
     }
 </section>

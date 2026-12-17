@@ -1,0 +1,126 @@
+@model HrmsLogin.Pages.Dashboard.FeedbackModel
+@using HrmsLogin.Services
+@using HrmsLogin.Pages.Dashboard
+@using System.Globalization
+@{
+    var submitted = Model.Tab == "submitted";
+    var dueSoon = Model.DueSoon && !submitted;
+    var search = Model.Search?.Trim();
+    var active = !string.IsNullOrWhiteSpace(search) || Model.CycleFilter.HasValue || Model.Kind is "PEER" or "360" || dueSoon;
+    var matching = Model.Tasks.Where(t => (!Model.CycleFilter.HasValue || t.Round.CycleId == Model.CycleFilter)
+        && (Model.Kind is not ("PEER" or "360") || t.Round.Kind == Model.Kind)
+        && (string.IsNullOrWhiteSpace(search) || t.Employee.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || t.Round.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || t.CycleName?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true)).ToList();
+    var upcoming = matching.Count(t => t.Assignment.SubmittedAt == null && t.Round.State == "OPEN" && t.Round.DueDate.DayNumber - Model.Today.DayNumber is >= 0 and <= 7);
+    var pending = matching.Count(t => t.Assignment.SubmittedAt == null);
+    var complete = matching.Count - pending;
+    var filtered = matching.Where(t => (t.Assignment.SubmittedAt.HasValue == submitted) &&
+        (!dueSoon || t.Round.State == "OPEN" && t.Round.DueDate.DayNumber - Model.Today.DayNumber is >= 0 and <= 7)).ToList();
+    var cycles = Model.Tasks.Where(t => t.CycleName != null).DistinctBy(t => t.Round.CycleId).OrderBy(t => t.CycleName);
+    var toComplete = Model.AssignedLink(null, Model.Kind, search, Model.CycleFilter);
+    var submittedLink = Model.AssignedLink("submitted", Model.Kind, search, Model.CycleFilter);
+    var clear = Model.AssignedLink(Model.Tab, null, null, null);
+}
+<nav class="assigned-segments" data-sliding-tabs="assigned-list" role="tablist" aria-label="@L["Review lists"]">
+    <span class="sliding-tab-indicator" aria-hidden="true"></span>
+    <a href="@toComplete" id="assigned-to-complete-tab" role="tab" aria-controls="assigned-list"
+       aria-selected="@(!submitted ? "true" : "false")" tabindex="@(!submitted ? 0 : -1)">@L["To complete"] <span class="assigned-count" data-tab-count>@pending</span></a>
+    <a href="@submittedLink" id="assigned-submitted-tab" role="tab" aria-controls="assigned-list"
+       aria-selected="@(submitted ? "true" : "false")" tabindex="@(submitted ? 0 : -1)">@L["Submitted"] <span class="assigned-count" data-tab-count>@complete</span></a>
+</nav>
+<div class="assigned-tab-content" id="assigned-list" role="tabpanel"
+     aria-labelledby="@(submitted ? "assigned-submitted-tab" : "assigned-to-complete-tab")" tabindex="0">
+<div class="assigned-stats" aria-label="@L["Review summary"]">
+    @foreach (var (label, count, icon, tone, helper, url, selected) in new[] {
+        ("To complete", pending, "list", "indigo", "Assigned feedback", toComplete, !submitted && !dueSoon),
+        ("Submitted", complete, "met", "green", "Completed feedback", submittedLink, submitted),
+        ("Due within 7 days", upcoming, "calendar", "amber", "Pending feedback", Model.AssignedLink(null, Model.Kind, search, Model.CycleFilter, true), dueSoon)
+    })
+    {
+        <a class="assigned-stat" href="@url" aria-current="@(selected ? "true" : null)">
+            <span class="assigned-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+            <span class="assigned-stat-copy"><small>@L[label]</small><strong>@count</strong><small>@L[helper]</small></span>
+        </a>
+    }
+</div>
+<form method="get" class="assigned-toolbar" data-assigned-form>
+    @if (submitted) { <input type="hidden" name="Tab" value="submitted" /> }
+    @if (dueSoon) { <input type="hidden" name="DueSoon" value="true" /> }
+    <label class="assigned-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")
+        <input type="search" name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Search employee or cycle"]" aria-label="@L["Search employee or cycle"]" />
+    </label>
+    <select name="CycleFilter" aria-label="@L["Cycle"]" data-assigned-apply>
+        <option value="">@L["All cycles"]</option>
+        @foreach (var cycle in cycles) { <option value="@cycle.Round.CycleId" selected="@(Model.CycleFilter == cycle.Round.CycleId)">@cycle.CycleName</option> }
+    </select>
+    <select name="Kind" aria-label="@L["Review type"]" data-assigned-apply>
+        <option value="">@L["All review types"]</option>
+        <option value="PEER" selected="@(Model.Kind == "PEER")">@L["Peer feedback"]</option>
+        <option value="360" selected="@(Model.Kind == "360")">@L["360° Feedback"]</option>
+    </select>
+    <button type="submit" class="assigned-button assigned-apply">@L["Apply"]</button>
+    @if (active) { <a href="@clear" class="assigned-button assigned-ghost">@L["Clear"]</a> }
+</form>
+@if (active)
+{
+    <div class="assigned-chips" aria-label="@L["Active filters"]">
+        @if (!string.IsNullOrWhiteSpace(search)) { <a href="@Model.AssignedLink(Model.Tab, Model.Kind, null, Model.CycleFilter, dueSoon)" aria-label="@L["Remove search filter"]">@search @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+        @if (Model.CycleFilter.HasValue) { <a href="@Model.AssignedLink(Model.Tab, Model.Kind, search, null, dueSoon)" aria-label="@L["Remove cycle filter"]">@(cycles.FirstOrDefault(t => t.Round.CycleId == Model.CycleFilter)?.CycleName ?? L["Cycle"].Value) @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+        @if (Model.Kind is "PEER" or "360") { <a href="@Model.AssignedLink(Model.Tab, null, search, Model.CycleFilter, dueSoon)" aria-label="@L["Remove review type filter"]">@(Model.Kind == "PEER" ? L["Peer feedback"] : L["360° Feedback"]) @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+        @if (dueSoon) { <a href="@toComplete" aria-label="@L["Remove due date filter"]">@L["Due within 7 days"] @await Html.PartialAsync("_CorporateKpiIcon", "clear")</a> }
+    </div>
+}
+<div class="assigned-results" data-assigned-results>
+    @if (filtered.Count > 0)
+    {
+        <div class="assigned-feedback-grid">
+            @foreach (var task in filtered)
+            {
+                var name = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(task.Employee == task.Employee.ToUpper(CultureInfo.CurrentCulture) ? task.Employee.ToLower(CultureInfo.CurrentCulture) : task.Employee);
+                var state = FeedbackModel.State(task, Model.Today);
+                var editable = !submitted && task.Round.State == "OPEN" && Model.EditableKinds.Contains(task.Round.Kind);
+                var total = FeedbackService.Read<string[]>(task.Round.QuestionsJson).Length;
+                var answered = FeedbackService.Read<List<FeedbackAnswer>>(task.Assignment.AnswersJson).Count(a => a.Rating.HasValue);
+                var days = task.Round.DueDate.DayNumber - Model.Today.DayNumber;
+                var description = task.Round.Name.Trim();
+                <article class="assigned-feedback-card">
+                    <div class="assigned-feedback-heading">
+                        <div class="assigned-person"><span class="assigned-avatar" aria-hidden="true">@FeedbackModel.Initials(name)</span><div>
+                            <small>@(task.Round.Kind == "PEER" ? L["Peer feedback"] : L["360° feedback"])</small><h2>@name</h2>
+                        </div></div>
+                        @if (submitted || task.Round.State == "CANCELLED") { <span class="assigned-pill" data-tone="@(submitted ? "green" : "neutral")">@L[state]</span> }
+                    </div>
+                    @if (description.Length > 0 && description.ToLowerInvariant() is not ("n/a" or "untitled" or "—" or "-")) { <p title="@description">@description</p> }
+                    <div class="assigned-progress">
+                        <label for="assigned-progress-@task.Assignment.Id">@(answered == 0 ? L["Not started"] : L["{0} of {1} questions answered", answered, total])</label>
+                        <progress id="assigned-progress-@task.Assignment.Id" value="@Math.Min(answered, total)" max="@Math.Max(1, total)"></progress>
+                    </div>
+                    <footer>
+                        <div><small>@L["Due {0}", task.Round.DueDate.ToString("d MMM yyyy")]</small>
+                            @if (!submitted && task.Round.State == "OPEN")
+                            {
+                                if (days < 0) { <span class="assigned-pill" data-tone="red">@L["Overdue"]</span> }
+                                else if (days == 0) { <span class="assigned-pill" data-tone="amber">@L["Due today"]</span> }
+                                else if (days <= 7) { <span class="assigned-pill" data-tone="amber">@(days == 1 ? L["1 day left"] : L["{0} days left", days])</span> }
+                            }
+                        </div>
+                        <a class="assigned-button @(editable ? "assigned-action" : null)" href="@Model.Link(review: task.Assignment.Id)">@(editable ? task.Assignment.SavedAt.HasValue ? L["Continue"] : L["Start"] : L["View"]) @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+                    </footer>
+                </article>
+            }
+        </div>
+    }
+    else
+    {
+        <section class="assigned-empty">
+            <span class="assigned-icon">@await Html.PartialAsync("_CorporateKpiIcon", "messages")</span>
+            <h2>@(active ? L["No reviews match your filters"] : submitted ? L["No submitted reviews yet"] : L["No reviews assigned yet"])</h2>
+            <p>@(active ? L["Try another cycle or clear the filters."] : submitted ? L["Completed feedback will stay here for your reference."] : L["New feedback assignments will appear here when HR opens a round."])</p>
+            @if (active) { <a href="@clear" class="assigned-button">@L["Clear filters"]</a> }
+            else { <button type="button" class="assigned-button" popovertarget="assigned-guidance">@L["Read guidance"]</button> }
+        </section>
+    }
+    <div class="assigned-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+</div>
+</div>
