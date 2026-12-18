@@ -23,6 +23,7 @@ namespace HrmsLogin.Pages.Payroll
         private readonly PayrollCarryOverService _carry;
         private readonly ICurrentCompanyContext _companyContext;
         private readonly INavigationPermissionService? _navigation;
+        private readonly IHrmsAuditWriter _audit;
         private IQueryable<PayrollRun> CompanyPayrollRuns =>
             _context.PayrollRuns.Where(run => run.CompanyId == _companyContext.RequireCompanyId());
 
@@ -77,6 +78,7 @@ namespace HrmsLogin.Pages.Payroll
             PayrollReviewService review,
             PayrollCarryOverService carry,
             ICurrentCompanyContext companyContext,
+            IHrmsAuditWriter audit,
             INavigationPermissionService? navigation = null
         )
         {
@@ -86,6 +88,7 @@ namespace HrmsLogin.Pages.Payroll
             _carry = carry;
             _companyContext = companyContext;
             _navigation = navigation;
+            _audit = audit;
         }
 
         public override async Task OnPageHandlerExecutionAsync(
@@ -107,7 +110,7 @@ namespace HrmsLogin.Pages.Payroll
                 }
                 _canManage = access.IsSystemAccount || access.CanEdit;
                 CanApprovePayroll = access.IsSystemAccount || access.CanApprove;
-                CanExportBankFile = access.IsSystemAccount || access.CanExport;
+                CanExportBankFile = access.IsSystemAccount || access.CanExport || access.CanApprove;
             }
             else
             {
@@ -1125,7 +1128,7 @@ namespace HrmsLogin.Pages.Payroll
                     _navigation,
                     User,
                     "payroll-run",
-                    a => a.CanExport,
+                    a => a.CanExport || a.CanApprove,
                     HttpContext.RequestAborted,
                     "HR_MANAGER",
                     "SUPER_ADMIN"
@@ -1198,6 +1201,102 @@ namespace HrmsLogin.Pages.Payroll
                 );
             }
 
+            return RedirectToPage();
+        }
+
+        // The stage each status goes back to. "Paid" is deliberately missing.
+        private static readonly Dictionary<string, string> PreviousStatus = new()
+        {
+            ["Validated"] = "Calculated",
+            ["Approved"] = "Calculated",
+            ["Bank File Generated"] = "Approved",
+            ["Bank File Sent"] = "Bank File Generated",
+        };
+
+        public bool CanRevertCurrentRun =>
+            CanApprovePayroll
+            && CurrentBatch != null
+            && PreviousStatus.ContainsKey(CurrentBatch.Status ?? "");
+
+        public string? RevertTargetStatus =>
+            CurrentBatch != null && PreviousStatus.TryGetValue(CurrentBatch.Status ?? "", out var t)
+                ? t
+                : null;
+
+        public async Task<IActionResult> OnPostRevertStatusAsync(
+            int batchId,
+            string? fromStatus,
+            string? reason
+        )
+        {
+            if (!CanApprovePayroll)
+            {
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
+                return RedirectToPage();
+            }
+
+            var batch = await CompanyPayrollRuns.FirstOrDefaultAsync(x =>
+                x.PayrollRunID == batchId
+            );
+            if (batch == null)
+                return NotFound();
+
+            if (batch.Status == "Paid")
+            {
+                TempData["Toast"] = Loc.T(
+                    "A paid payroll run cannot be reverted. Use Recalculate paid payroll to carry differences into the next run."
+                );
+                return RedirectToPage();
+            }
+
+            // Stops a double click or a stale page from stepping back twice.
+            if (!string.Equals(batch.Status, fromStatus, StringComparison.Ordinal))
+            {
+                TempData["Toast"] = Loc.T(
+                    "The payroll run status changed. Refresh the page and try again."
+                );
+                return RedirectToPage();
+            }
+
+            if (!PreviousStatus.TryGetValue(batch.Status ?? "", out var target))
+            {
+                TempData["Toast"] = Loc.T(
+                    "This payroll run cannot be reverted from its current status."
+                );
+                return RedirectToPage();
+            }
+
+            var from = batch.Status!;
+            batch.Status = target;
+
+            // Going back to Calculated means it has to be approved again.
+            if (target == "Calculated")
+            {
+                batch.ApprovedBy = null;
+                batch.ApprovedAt = null;
+            }
+
+            var note = string.IsNullOrWhiteSpace(reason) ? "" : $" Reason: {reason.Trim()}";
+
+            _audit.RecordChanges(
+                "PayrollRun",
+                AuditAction.Update,
+                batch.PayrollRunID,
+                $"Reverted payroll run {batch.PayPeriod} from {from} to {target}.{note}",
+                "Payroll Run",
+                new List<AuditChange>
+                {
+                    new()
+                    {
+                        Field = "Status",
+                        OldValue = from,
+                        NewValue = target,
+                    },
+                }
+            );
+            await _context.SaveChangesAsync();
+
+            TempData["Toast"] = Loc.T("Payroll run reverted from {0} to {1}.", from, target);
             return RedirectToPage();
         }
 
@@ -1694,361 +1793,361 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         //PDF GENERATION
-        public async Task<IActionResult> OnGetDownloadBankPdfAsync(int batchId)
-        {
-            if (
-                !await PayrollPageAccess.HasAsync(
-                    _navigation,
-                    User,
-                    "payroll-run",
-                    a => a.CanExport,
-                    HttpContext.RequestAborted,
-                    "HR_MANAGER",
-                    "SUPER_ADMIN"
-                )
-            )
-                return Forbid();
-            var batch = await CompanyPayrollRuns
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
-            if (batch == null)
-                return NotFound();
-
-            if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
-                return BadRequest(
-                    Loc.T("The bank file has not been generated for this payroll run yet.")
-                );
-
-            var companyId = _companyContext.RequireCompanyId();
-
-            var companyName =
-                await _context
-                    .Companies.AsNoTracking()
-                    .Where(c => c.Id == companyId)
-                    .Select(c => c.CompanyName)
-                    .FirstOrDefaultAsync()
-                ?? "";
-            var items = await (
-                from item in CompanyPayrollItems.AsNoTracking()
-                join emp in _context.Employees.AsNoTracking() on item.EmployeeId equals emp.Id
-                where item.PayrollRunId == batchId && !item.IsExcluded && emp.CompanyId == companyId
-                orderby item.EmployeeName
-                select new
-                {
-                    item.EmployeeId,
-                    item.EmployeeNumber,
-                    item.EmployeeName,
-                    item.NetSalary,
-                }
-            ).ToListAsync();
-
-            if (items.Count == 0)
-                return NotFound(Loc.T("No payroll items were found for this payroll run."));
-
-            var employeeIds = items.Select(i => i.EmployeeId).Distinct().ToList();
-            var today = DateOnly.FromDateTime(DateTime.Today);
-
-            // Current, non-deleted account per employee: the primary one wins, then the latest start date.
-            var accounts = await _context
-                .Set<EmployeeBankAccount>()
-                .AsNoTracking()
-                .Where(a =>
-                    employeeIds.Contains(a.EmployeeId)
-                    && a.DeletedAt == null
-                    && (a.ValidFrom == null || a.ValidFrom <= today)
-                    && (a.ValidUntil == null || a.ValidUntil >= today)
-                )
-                .ToListAsync();
-
-            var accountByEmployee = accounts
-                .GroupBy(a => a.EmployeeId)
-                .ToDictionary(
-                    g => g.Key,
-                    g =>
-                        g.OrderByDescending(a => a.IsPrimary)
-                            .ThenByDescending(a => a.ValidFrom)
-                            .First()
-                );
-
-            var bankIds = accounts
-                .Where(a => a.BankNameId.HasValue)
-                .Select(a => a.BankNameId!.Value)
-                .Distinct()
-                .ToList();
-
-            var bankNames = await _context
-                .Set<ReferenceValue>()
-                .AsNoTracking()
-                .Where(r => bankIds.Contains(r.Id))
-                .ToDictionaryAsync(r => r.Id, r => r.ValueName);
-            var rows = items
-                .Select(i =>
-                {
-                    accountByEmployee.TryGetValue(i.EmployeeId, out var acct);
-                    return new
-                    {
-                        i.EmployeeNumber,
-                        i.EmployeeName,
-                        i.NetSalary,
-                        BankName = acct?.BankNameId is long id
-                        && bankNames.TryGetValue(id, out var n)
-                            ? n
-                            : "",
-                        BankAccountNo = string.IsNullOrWhiteSpace(acct?.AccountNumberLast4)
-                            ? ""
-                            : "****" + acct!.AccountNumberLast4,
-                    };
-                })
-                .ToList();
-
-            if (rows.Count == 0)
-                return NotFound(Loc.T("No payroll items were found for this payroll run."));
-
-            var total = rows.Sum(r => r.NetSalary);
-            var printedBy = await CurrentUserNameAsync();
-            var preparedByName = await ResolveDisplayNameAsync(batch.CreatedBy);
-            var approvedByName = await ResolveDisplayNameAsync(batch.ApprovedBy);
-
-            QuestPDF.Settings.License = LicenseType.Community; // remove if the project already sets this at startup
-
-            var pdf = Document
-                .Create(document =>
-                {
-                    document.Page(page =>
-                    {
-                        page.Size(PageSizes.A4);
-                        page.Margin(30);
-                        page.DefaultTextStyle(x =>
-                            x.FontSize(9).FontFamily(HrmsLogin.Services.PdfFonts.Families)
-                        );
-
-                        page.Header()
-                            .Column(col =>
-                            {
-                                col.Item().Text(companyName).Bold().FontSize(14);
-                                col.Item()
-                                    .Text(Loc.T("Salary Bank Payment List"))
-                                    .FontSize(11)
-                                    .FontColor(Colors.Grey.Darken2);
-                                col.Item()
-                                    .PaddingTop(8)
-                                    .Border(0.5f)
-                                    .Padding(6)
-                                    .Row(row =>
-                                    {
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .Text(Loc.T("PAY PERIOD"))
-                                                    .FontSize(7)
-                                                    .FontColor(Colors.Grey.Darken1);
-                                                c.Item().Text(batch.PayPeriod).Bold();
-                                            });
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .Text(Loc.T("RUN REFERENCE"))
-                                                    .FontSize(7)
-                                                    .FontColor(Colors.Grey.Darken1);
-                                                c.Item().Text($"PR-{batch.PayrollRunID}").Bold();
-                                            });
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .Text(Loc.T("NO. OF PAYMENTS"))
-                                                    .FontSize(7)
-                                                    .FontColor(Colors.Grey.Darken1);
-                                                c.Item().Text(rows.Count.ToString()).Bold();
-                                            });
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .Text(Loc.T("TOTAL (RM)"))
-                                                    .FontSize(7)
-                                                    .FontColor(Colors.Grey.Darken1);
-                                                c.Item().Text(total.ToString("N2")).Bold();
-                                            });
-                                    });
-                                col.Item().Height(8);
-                            });
-
-                        page.Content()
-                            .Column(col =>
-                            {
-                                col.Item()
-                                    .Table(table =>
-                                    {
-                                        table.ColumnsDefinition(c =>
-                                        {
-                                            c.ConstantColumn(28); // No.
-                                            c.ConstantColumn(60); // Emp No.
-                                            c.RelativeColumn(3); // Name
-                                            c.RelativeColumn(2); // Bank
-                                            c.RelativeColumn(2); // Account
-                                            c.ConstantColumn(75); // Net pay
-                                        });
-
-                                        table.Header(h =>
-                                        {
-                                            h.Cell().Element(HeaderCell).Text(Loc.T("No.")).Bold();
-                                            h.Cell()
-                                                .Element(HeaderCell)
-                                                .Text(Loc.T("Emp No."))
-                                                .Bold();
-                                            h.Cell()
-                                                .Element(HeaderCell)
-                                                .Text(Loc.T("Employee name"))
-                                                .Bold();
-                                            h.Cell().Element(HeaderCell).Text(Loc.T("Bank")).Bold();
-                                            h.Cell()
-                                                .Element(HeaderCell)
-                                                .Text(Loc.T("Account no."))
-                                                .Bold();
-                                            h.Cell()
-                                                .Element(HeaderCell)
-                                                .AlignRight()
-                                                .Text(Loc.T("Net pay (RM)"))
-                                                .Bold();
-                                        });
-
-                                        var n = 0;
-                                        foreach (var r in rows)
-                                        {
-                                            n++;
-                                            var missing = string.IsNullOrWhiteSpace(
-                                                r.BankAccountNo
-                                            );
-
-                                            table.Cell().Element(BodyCell).Text(n.ToString());
-                                            table
-                                                .Cell()
-                                                .Element(BodyCell)
-                                                .Text(r.EmployeeNumber ?? "");
-                                            table
-                                                .Cell()
-                                                .Element(BodyCell)
-                                                .Text(r.EmployeeName ?? "");
-                                            table
-                                                .Cell()
-                                                .Element(BodyCell)
-                                                .Text(
-                                                    string.IsNullOrWhiteSpace(r.BankName)
-                                                        ? "-"
-                                                        : r.BankName
-                                                );
-                                            if (missing)
-                                                table
-                                                    .Cell()
-                                                    .Element(BodyCell)
-                                                    .Text(Loc.T("MISSING"))
-                                                    .Bold()
-                                                    .FontColor(Colors.Red.Darken2);
-                                            else
-                                                table
-                                                    .Cell()
-                                                    .Element(BodyCell)
-                                                    .Text(r.BankAccountNo);
-                                            table
-                                                .Cell()
-                                                .Element(BodyCell)
-                                                .AlignRight()
-                                                .Text(r.NetSalary.ToString("N2"));
-                                        }
-
-                                        table
-                                            .Cell()
-                                            .ColumnSpan(5)
-                                            .Element(TotalCell)
-                                            .AlignRight()
-                                            .Text(Loc.T("TOTAL ({0} payments)", rows.Count))
-                                            .Bold();
-                                        table
-                                            .Cell()
-                                            .Element(TotalCell)
-                                            .AlignRight()
-                                            .Text(total.ToString("N2"))
-                                            .Bold();
-                                    });
-
-                                col.Item()
-                                    .PaddingTop(45)
-                                    .ShowEntire()
-                                    .Row(row =>
-                                    {
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .BorderTop(0.5f)
-                                                    .PaddingTop(3)
-                                                    .AlignCenter()
-                                                    .Text(Loc.T("Prepared by"));
-                                                c.Item().AlignCenter().Text(preparedByName);
-                                            });
-                                        row.ConstantItem(24);
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .BorderTop(0.5f)
-                                                    .PaddingTop(3)
-                                                    .AlignCenter()
-                                                    .Text(Loc.T("Approved by"));
-                                                c.Item().AlignCenter().Text(approvedByName);
-                                                c.Item()
-                                                    .AlignCenter()
-                                                    .Text(
-                                                        batch.ApprovedAt?.ToString("dd MMM yyyy")
-                                                            ?? ""
-                                                    );
-                                            });
-                                        row.ConstantItem(24);
-                                        row.RelativeItem()
-                                            .Column(c =>
-                                            {
-                                                c.Item()
-                                                    .BorderTop(0.5f)
-                                                    .PaddingTop(3)
-                                                    .AlignCenter()
-                                                    .Text(Loc.T("Bank authorised signatory"));
-                                            });
-                                    });
-                            });
-
-                        page.Footer()
-                            .Row(row =>
-                            {
-                                row.RelativeItem()
-                                    .Text(
-                                        Loc.T(
-                                            "Printed {0} by {1}. Confidential: contains bank account details.",
-                                            DateTime.Now.ToString("dd MMM yyyy HH:mm"),
-                                            printedBy
-                                        )
-                                    )
-                                    .FontSize(7)
-                                    .FontColor(Colors.Grey.Darken1);
-                                row.AutoItem()
-                                    .Text(t =>
-                                    {
-                                        t.DefaultTextStyle(x => x.FontSize(8));
-                                        t.Span(Loc.T("Page") + " ");
-                                        t.CurrentPageNumber();
-                                        t.Span(" " + Loc.T("of") + " ");
-                                        t.TotalPages();
-                                    });
-                            });
-                    });
-                })
-                .GeneratePdf();
-
-            return File(pdf, "application/pdf", $"PAYROLL_BANK_LIST_{batch.PayPeriod}.pdf");
-        }
-
+        /*      public async Task<IActionResult> OnGetDownloadBankPdfAsync(int batchId)
+              {
+                  if (
+                      !await PayrollPageAccess.HasAsync(
+                          _navigation,
+                          User,
+                          "payroll-run",
+                          a => a.CanExport || a.CanApprove,
+                          HttpContext.RequestAborted,
+                          "HR_MANAGER",
+                          "SUPER_ADMIN"
+                      )
+                  )
+                      return Forbid();
+                  var batch = await CompanyPayrollRuns
+                      .AsNoTracking()
+                      .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
+                  if (batch == null)
+                      return NotFound();
+      
+                  if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
+                      return BadRequest(
+                          Loc.T("The bank file has not been generated for this payroll run yet.")
+                      );
+      
+                  var companyId = _companyContext.RequireCompanyId();
+      
+                  var companyName =
+                      await _context
+                          .Companies.AsNoTracking()
+                          .Where(c => c.Id == companyId)
+                          .Select(c => c.CompanyName)
+                          .FirstOrDefaultAsync()
+                      ?? "";
+                  var items = await (
+                      from item in CompanyPayrollItems.AsNoTracking()
+                      join emp in _context.Employees.AsNoTracking() on item.EmployeeId equals emp.Id
+                      where item.PayrollRunId == batchId && !item.IsExcluded && emp.CompanyId == companyId
+                      orderby item.EmployeeName
+                      select new
+                      {
+                          item.EmployeeId,
+                          item.EmployeeNumber,
+                          item.EmployeeName,
+                          item.NetSalary,
+                      }
+                  ).ToListAsync();
+      
+                  if (items.Count == 0)
+                      return NotFound(Loc.T("No payroll items were found for this payroll run."));
+      
+                  var employeeIds = items.Select(i => i.EmployeeId).Distinct().ToList();
+                  var today = DateOnly.FromDateTime(DateTime.Today);
+      
+                  // Current, non-deleted account per employee: the primary one wins, then the latest start date.
+                  var accounts = await _context
+                      .Set<EmployeeBankAccount>()
+                      .AsNoTracking()
+                      .Where(a =>
+                          employeeIds.Contains(a.EmployeeId)
+                          && a.DeletedAt == null
+                          && (a.ValidFrom == null || a.ValidFrom <= today)
+                          && (a.ValidUntil == null || a.ValidUntil >= today)
+                      )
+                      .ToListAsync();
+      
+                  var accountByEmployee = accounts
+                      .GroupBy(a => a.EmployeeId)
+                      .ToDictionary(
+                          g => g.Key,
+                          g =>
+                              g.OrderByDescending(a => a.IsPrimary)
+                                  .ThenByDescending(a => a.ValidFrom)
+                                  .First()
+                      );
+      
+                  var bankIds = accounts
+                      .Where(a => a.BankNameId.HasValue)
+                      .Select(a => a.BankNameId!.Value)
+                      .Distinct()
+                      .ToList();
+      
+                  var bankNames = await _context
+                      .Set<ReferenceValue>()
+                      .AsNoTracking()
+                      .Where(r => bankIds.Contains(r.Id))
+                      .ToDictionaryAsync(r => r.Id, r => r.ValueName);
+                  var rows = items
+                      .Select(i =>
+                      {
+                          accountByEmployee.TryGetValue(i.EmployeeId, out var acct);
+                          return new
+                          {
+                              i.EmployeeNumber,
+                              i.EmployeeName,
+                              i.NetSalary,
+                              BankName = acct?.BankNameId is long id
+                              && bankNames.TryGetValue(id, out var n)
+                                  ? n
+                                  : "",
+                              BankAccountNo = string.IsNullOrWhiteSpace(acct?.AccountNumberLast4)
+                                  ? ""
+                                  : "****" + acct!.AccountNumberLast4,
+                          };
+                      })
+                      .ToList();
+      
+                  if (rows.Count == 0)
+                      return NotFound(Loc.T("No payroll items were found for this payroll run."));
+      
+                  var total = rows.Sum(r => r.NetSalary);
+                  var printedBy = await CurrentUserNameAsync();
+                  var preparedByName = await ResolveDisplayNameAsync(batch.CreatedBy);
+                  var approvedByName = await ResolveDisplayNameAsync(batch.ApprovedBy);
+      
+                  QuestPDF.Settings.License = LicenseType.Community; // remove if the project already sets this at startup
+      
+                  var pdf = Document
+                      .Create(document =>
+                      {
+                          document.Page(page =>
+                          {
+                              page.Size(PageSizes.A4);
+                              page.Margin(30);
+                              page.DefaultTextStyle(x =>
+                                  x.FontSize(9).FontFamily(HrmsLogin.Services.PdfFonts.Families)
+                              );
+      
+                              page.Header()
+                                  .Column(col =>
+                                  {
+                                      col.Item().Text(companyName).Bold().FontSize(14);
+                                      col.Item()
+                                          .Text(Loc.T("Salary Bank Payment List"))
+                                          .FontSize(11)
+                                          .FontColor(Colors.Grey.Darken2);
+                                      col.Item()
+                                          .PaddingTop(8)
+                                          .Border(0.5f)
+                                          .Padding(6)
+                                          .Row(row =>
+                                          {
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .Text(Loc.T("PAY PERIOD"))
+                                                          .FontSize(7)
+                                                          .FontColor(Colors.Grey.Darken1);
+                                                      c.Item().Text(batch.PayPeriod).Bold();
+                                                  });
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .Text(Loc.T("RUN REFERENCE"))
+                                                          .FontSize(7)
+                                                          .FontColor(Colors.Grey.Darken1);
+                                                      c.Item().Text($"PR-{batch.PayrollRunID}").Bold();
+                                                  });
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .Text(Loc.T("NO. OF PAYMENTS"))
+                                                          .FontSize(7)
+                                                          .FontColor(Colors.Grey.Darken1);
+                                                      c.Item().Text(rows.Count.ToString()).Bold();
+                                                  });
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .Text(Loc.T("TOTAL (RM)"))
+                                                          .FontSize(7)
+                                                          .FontColor(Colors.Grey.Darken1);
+                                                      c.Item().Text(total.ToString("N2")).Bold();
+                                                  });
+                                          });
+                                      col.Item().Height(8);
+                                  });
+      
+                              page.Content()
+                                  .Column(col =>
+                                  {
+                                      col.Item()
+                                          .Table(table =>
+                                          {
+                                              table.ColumnsDefinition(c =>
+                                              {
+                                                  c.ConstantColumn(28); // No.
+                                                  c.ConstantColumn(60); // Emp No.
+                                                  c.RelativeColumn(3); // Name
+                                                  c.RelativeColumn(2); // Bank
+                                                  c.RelativeColumn(2); // Account
+                                                  c.ConstantColumn(75); // Net pay
+                                              });
+      
+                                              table.Header(h =>
+                                              {
+                                                  h.Cell().Element(HeaderCell).Text(Loc.T("No.")).Bold();
+                                                  h.Cell()
+                                                      .Element(HeaderCell)
+                                                      .Text(Loc.T("Emp No."))
+                                                      .Bold();
+                                                  h.Cell()
+                                                      .Element(HeaderCell)
+                                                      .Text(Loc.T("Employee name"))
+                                                      .Bold();
+                                                  h.Cell().Element(HeaderCell).Text(Loc.T("Bank")).Bold();
+                                                  h.Cell()
+                                                      .Element(HeaderCell)
+                                                      .Text(Loc.T("Account no."))
+                                                      .Bold();
+                                                  h.Cell()
+                                                      .Element(HeaderCell)
+                                                      .AlignRight()
+                                                      .Text(Loc.T("Net pay (RM)"))
+                                                      .Bold();
+                                              });
+      
+                                              var n = 0;
+                                              foreach (var r in rows)
+                                              {
+                                                  n++;
+                                                  var missing = string.IsNullOrWhiteSpace(
+                                                      r.BankAccountNo
+                                                  );
+      
+                                                  table.Cell().Element(BodyCell).Text(n.ToString());
+                                                  table
+                                                      .Cell()
+                                                      .Element(BodyCell)
+                                                      .Text(r.EmployeeNumber ?? "");
+                                                  table
+                                                      .Cell()
+                                                      .Element(BodyCell)
+                                                      .Text(r.EmployeeName ?? "");
+                                                  table
+                                                      .Cell()
+                                                      .Element(BodyCell)
+                                                      .Text(
+                                                          string.IsNullOrWhiteSpace(r.BankName)
+                                                              ? "-"
+                                                              : r.BankName
+                                                      );
+                                                  if (missing)
+                                                      table
+                                                          .Cell()
+                                                          .Element(BodyCell)
+                                                          .Text(Loc.T("MISSING"))
+                                                          .Bold()
+                                                          .FontColor(Colors.Red.Darken2);
+                                                  else
+                                                      table
+                                                          .Cell()
+                                                          .Element(BodyCell)
+                                                          .Text(r.BankAccountNo);
+                                                  table
+                                                      .Cell()
+                                                      .Element(BodyCell)
+                                                      .AlignRight()
+                                                      .Text(r.NetSalary.ToString("N2"));
+                                              }
+      
+                                              table
+                                                  .Cell()
+                                                  .ColumnSpan(5)
+                                                  .Element(TotalCell)
+                                                  .AlignRight()
+                                                  .Text(Loc.T("TOTAL ({0} payments)", rows.Count))
+                                                  .Bold();
+                                              table
+                                                  .Cell()
+                                                  .Element(TotalCell)
+                                                  .AlignRight()
+                                                  .Text(total.ToString("N2"))
+                                                  .Bold();
+                                          });
+      
+                                      col.Item()
+                                          .PaddingTop(45)
+                                          .ShowEntire()
+                                          .Row(row =>
+                                          {
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .BorderTop(0.5f)
+                                                          .PaddingTop(3)
+                                                          .AlignCenter()
+                                                          .Text(Loc.T("Prepared by"));
+                                                      c.Item().AlignCenter().Text(preparedByName);
+                                                  });
+                                              row.ConstantItem(24);
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .BorderTop(0.5f)
+                                                          .PaddingTop(3)
+                                                          .AlignCenter()
+                                                          .Text(Loc.T("Approved by"));
+                                                      c.Item().AlignCenter().Text(approvedByName);
+                                                      c.Item()
+                                                          .AlignCenter()
+                                                          .Text(
+                                                              batch.ApprovedAt?.ToString("dd MMM yyyy")
+                                                                  ?? ""
+                                                          );
+                                                  });
+                                              row.ConstantItem(24);
+                                              row.RelativeItem()
+                                                  .Column(c =>
+                                                  {
+                                                      c.Item()
+                                                          .BorderTop(0.5f)
+                                                          .PaddingTop(3)
+                                                          .AlignCenter()
+                                                          .Text(Loc.T("Bank authorised signatory"));
+                                                  });
+                                          });
+                                  });
+      
+                              page.Footer()
+                                  .Row(row =>
+                                  {
+                                      row.RelativeItem()
+                                          .Text(
+                                              Loc.T(
+                                                  "Printed {0} by {1}. Confidential: contains bank account details.",
+                                                  DateTime.Now.ToString("dd MMM yyyy HH:mm"),
+                                                  printedBy
+                                              )
+                                          )
+                                          .FontSize(7)
+                                          .FontColor(Colors.Grey.Darken1);
+                                      row.AutoItem()
+                                          .Text(t =>
+                                          {
+                                              t.DefaultTextStyle(x => x.FontSize(8));
+                                              t.Span(Loc.T("Page") + " ");
+                                              t.CurrentPageNumber();
+                                              t.Span(" " + Loc.T("of") + " ");
+                                              t.TotalPages();
+                                          });
+                                  });
+                          });
+                      })
+                      .GeneratePdf();
+      
+                  return File(pdf, "application/pdf", $"PAYROLL_BANK_LIST_{batch.PayPeriod}.pdf");
+              }
+      */
         private const string RecalcMarker = "Recalculation of paid payroll";
 
         public async Task<IActionResult> OnPostRecalculatePaidAsync(int batchId, string? reason)

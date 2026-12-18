@@ -37,7 +37,7 @@
                         }
                     </select>
                     <label class="sr-only" for="runYear">Year</label>
-                    <input id="runYear" name="year" type="number" min="2000" max="2100" value="@Model.DefaultYear"/>
+                    <input id="runYear" name="year" type="number" min="2000" max="2100" value="@Model.DefaultYear" />
                     <button type="submit" class="dashboard-button company-primary-button">
                         <span aria-hidden="true">＋</span> @L["Start New Payroll Run"]
                     </button>
@@ -180,7 +180,8 @@
                 {
                     <form method="post" asp-page-handler="ApproveBatch">
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                        <button type="submit" class="dashboard-button company-primary-button">@L["Validate & Approve Payroll"] →</button>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Validate & Approve Payroll"]
+                            →</button>
                         </form>
                     }
 
@@ -188,154 +189,170 @@
                     {
                         <form method="post" asp-page-handler="GenerateBankFile">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">@L["Generate Bank File"] →</button>
-                        </form>
-                    }
+                            <button type="submit" class="dashboard-button company-primary-button">@L["Generate Bank File"]
+                                →</button>
+                            </form>
+                        }
 
-                    @if (Model.CanExportBankFile && currentStatus is "Bank File Generated" or "Bank File Sent" or "Paid")
-                    {
-                        <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
-                           class="dashboard-button company-cancel-button">@L["Download bank file"]</a>
-                        <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
-                           class="dashboard-button company-cancel-button">@L["Download bank PDF"]</a>
-                    }
-                    @if (currentStatus == "Bank File Generated" && Model.CanManagePayroll)
-                    {
-                        <form method="post" asp-page-handler="MarkBankFileSent">
-                            <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">@L["Mark Bank File Sent"] →</button>
-                        </form>
-                    }
+                        @if (Model.CanExportBankFile && currentStatus is "Bank File Generated" or "Bank File Sent" or "Paid")
+                        {
+                            <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
+                               class="dashboard-button company-cancel-button">@L["Download bank file"]</a>
+                        }
+                        @if (currentStatus == "Bank File Generated" && Model.CanManagePayroll)
+                        {
+                            <form method="post" asp-page-handler="MarkBankFileSent">
+                                <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
+                                <button type="submit" class="dashboard-button company-primary-button">@L["Mark Bank File Sent"]
+                                    →</button>
+                                </form>
+                            }
 
-                    @if (currentStatus == "Bank File Sent" && Model.CanManagePayroll)
-                    {
-                        <form method="post" asp-page-handler="MarkPaid">
-                            <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">@L["Mark as Paid"] ✓</button>
-                        </form>
-                    }
-                </div>
-            </div>
+                            @if (currentStatus == "Bank File Sent" && Model.CanManagePayroll)
+                            {
+                                <form method="post" asp-page-handler="MarkPaid">
+                                    <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
+                                    <button type="submit" class="dashboard-button company-primary-button">@L["Mark as Paid"] ✓</button>
+                                </form>
+                            }
+                            @if (Model.CanRevertCurrentRun)
+                            {
+                                var revertWarn = currentStatus == "Bank File Sent"
+                                    ? L["The bank file may already be uploaded. Make sure the bank does not pay it, or it could be paid twice. Revert anyway?"].Value
+                                    : L["Revert this payroll run to {0}?", Model.RevertTargetStatus!].Value;
 
-            <!-- =========================================================
+                                <form method="post" asp-page-handler="RevertStatus" class="module-actions"
+                                      onsubmit="return confirm('@Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(revertWarn))');">
+                                    <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
+                                    <input type="hidden" name="fromStatus" value="@currentStatus" />
+
+                                    <button type="submit" class="dashboard-button company-cancel-button">
+                                        ↩ @L["Revert to {0}", Model.RevertTargetStatus!]
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- =========================================================
              VALIDATION ERRORS
              ========================================================= -->
-            @if (Model.ValidationErrors.Any())
-            {
-                <div class="company-alert error" role="alert">
-                    <span>!</span>
-                    <div>
-                        <strong>@L["Validation Warnings & Errors"]</strong>
-                        <ul class="module-alert-list">
-                            @foreach (var err in Model.ValidationErrors)
-                            {
-                                <li>@err</li>
-                            }
-                        </ul>
-                    </div>
-                </div>
-            }
+                    @if (Model.ValidationErrors.Any())
+                    {
+                        <div class="company-alert error" role="alert">
+                            <span>!</span>
+                            <div>
+                                <strong>@L["Validation Warnings & Errors"]</strong>
+                                <ul class="module-alert-list">
+                                    @foreach (var err in Model.ValidationErrors)
+                                    {
+                                        <li>@err</li>
+                                    }
+                                </ul>
+                            </div>
+                        </div>
+                    }
 
-            <div class="company-workspace panel-wide @(editing ? "editor-open" : "")">
-                <div class="module-main">
-                    <!-- =========================================================
+                    <div class="company-workspace panel-wide @(editing ? "editor-open" : "")">
+                        <div class="module-main">
+                            <!-- =========================================================
                      PAYROLL REGISTER
                      ========================================================= -->
-                    <section class="content-cards company-list-card">
-                        <header class="company-card-header">
-                            <div><span>@L["Payroll register"]</span>
-                                <h2>@L["Employee payroll"]</h2>
-                            </div>
-                            <small>@L["{0} record(s)", Model.Records.Count()]</small>
-                        </header>
+                            <section class="content-cards company-list-card">
+                                <header class="company-card-header">
+                                    <div><span>@L["Payroll register"]</span>
+                                        <h2>@L["Employee payroll"]</h2>
+                                    </div>
+                                    <small>@L["{0} record(s)", Model.Records.Count()]</small>
+                                </header>
 
-                        <!--Search Bar-->
-                        <form method="get" asp-page="./PayrollRun"
-                              class="company-filter-bar module-filter-bar employee-search-form">
-                            <label class="company-search-field span-2">
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <circle cx="11" cy="11" r="7" />
-                                    <path d="m20 20-4-4" />
-                                </svg>
-                                <span class="sr-only">@L["Search employee"]</span>
-                                <input id="Search" name="Search" type="search" value="@Model.Search"
-                                       placeholder="@L["Name or employee number"]" />
-                            </label>
-                            <label>
-                                <span class="sr-only">@L["Branch"]</span>
-                                <select id="BranchId" name="BranchId">
-                                    <option value="">@L["All branches"]</option>
-                                    @foreach (var branch in Model.Branches)
-                                    {
-                                        <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">
-                                            @branch.SiteName
-                                        </option>
-                                    }
-                                </select>
-                            </label>
-                            <label>
-                                <span class="sr-only">@L["Department"]</span>
-                                <select id="DepartmentId" name="DepartmentId">
-                                    <option value="">@L["All departments"]</option>
-                                    @foreach (var department in Model.Departments)
-                                    {
-                                        <option value="@department.Id" selected="@(Model.DepartmentId == department.Id)">
-                                            @department.DepartmentName
-                                        </option>
-                                    }
-                                </select>
-                            </label>
-                            <input type="hidden" name="PageNumber" value="1" />
-                            <div class="company-filter-actions" style="flex-direction: row; justify-content: right;">
-                                <button type="submit" class="company-filter-button">@L["Search"]</button>
-                                <a asp-page="./PayrollRun" class="company-clear-filter">@L["Clear"]</a>
-                            </div>
-                        </form>
-
-                        <!--Register-->
-                        <div class="company-table-wrap">
-                            <table class="company-table payroll-register-table">
-                                <thead>
-                                    <tr>
-                                        <th>@L["Employee"]</th>
-                                        <th>@L["Employee No."]</th>
-                                        <th>@L["Department"]</th>
-                                        <th class="num">@L["Basic (RM)"]</th>
-                                        <th class="num">@L["Allowance"]</th>
-                                        <th class="num">@L["Overtime"]</th>
-                                        <th class="num">@L["Bonus"]</th>
-                                        <th class="num">@L["Gross (RM)"]</th>
-                                        <th class="num">@L["Deductions"]</th>
-                                        <th class="num">@L["Net Pay (RM)"]</th>
-                                        <th>@L["Action"]</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @if (!Model.Records.Any())
-                                    {
-                                        <tr>
-                                            <td colspan="11">
-                                                <div class="company-empty"><span>▤</span><strong>@L["No payroll records"]</strong><small>@L["No payroll employee records have been generated yet."]</small></div>
-                                                </td>
-                                            </tr>
-                                        }
-                                else
-                                        {
-                                            @foreach (var record in Model.DisplayedRecords)
+                                <!--Search Bar-->
+                                <form method="get" asp-page="./PayrollRun"
+                                      class="company-filter-bar module-filter-bar employee-search-form">
+                                    <label class="company-search-field span-2">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                                            <circle cx="11" cy="11" r="7" />
+                                            <path d="m20 20-4-4" />
+                                        </svg>
+                                        <span class="sr-only">@L["Search employee"]</span>
+                                        <input id="Search" name="Search" type="search" value="@Model.Search"
+                                               placeholder="@L["Name or employee number"]" />
+                                    </label>
+                                    <label>
+                                        <span class="sr-only">@L["Branch"]</span>
+                                        <select id="BranchId" name="BranchId">
+                                            <option value="">@L["All branches"]</option>
+                                            @foreach (var branch in Model.Branches)
                                             {
-                                                var anyFlag = Model.FlaggedByItem.ContainsKey(record.Id);
-                                                var rowReport = Model.ReportRows.FirstOrDefault(x => x.ItemId == record.Id &&
-                                    x.Report.Status ==
-                                                "Pending");
-                                                var deductionFlag = Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB",
-                      "OTHER_DED");
+                                                <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">
+                                                    @branch.SiteName
+                                                </option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <label>
+                                        <span class="sr-only">@L["Department"]</span>
+                                        <select id="DepartmentId" name="DepartmentId">
+                                            <option value="">@L["All departments"]</option>
+                                            @foreach (var department in Model.Departments)
+                                            {
+                                                <option value="@department.Id" selected="@(Model.DepartmentId == department.Id)">
+                                                    @department.DepartmentName
+                                                </option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <input type="hidden" name="PageNumber" value="1" />
+                                    <div class="company-filter-actions" style="flex-direction: row; justify-content: right;">
+                                        <button type="submit" class="company-filter-button">@L["Search"]</button>
+                                        <a asp-page="./PayrollRun" class="company-clear-filter">@L["Clear"]</a>
+                                    </div>
+                                </form>
 
-                                                <tr class="@(anyFlag ? "is-flagged" : "")">
-                                                    <td>
-                                                        <strong class="company-cell-primary">@record.EmployeeName</strong>
-                                                        @if (anyFlag)
-                                                        {
-                                                            <a href="#payroll-reports" class="module-flag-pill">⚑ @L["Employee reported a problem"]</a>
+                                <!--Register-->
+                                <div class="company-table-wrap">
+                                    <table class="company-table payroll-register-table">
+                                        <thead>
+                                            <tr>
+                                                <th>@L["Employee"]</th>
+                                                <th>@L["Employee No."]</th>
+                                                <th>@L["Department"]</th>
+                                                <th class="num">@L["Basic (RM)"]</th>
+                                                <th class="num">@L["Allowance"]</th>
+                                                <th class="num">@L["Overtime"]</th>
+                                                <th class="num">@L["Bonus"]</th>
+                                                <th class="num">@L["Gross (RM)"]</th>
+                                                <th class="num">@L["Deductions"]</th>
+                                                <th class="num">@L["Net Pay (RM)"]</th>
+                                                <th>@L["Action"]</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @if (!Model.Records.Any())
+                                            {
+                                                <tr>
+                                                    <td colspan="11">
+                                                        <div class="company-empty"><span>▤</span><strong>@L["No payroll records"]</strong><small>@L["No payroll employee records have been generated yet."]</small></div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var record in Model.DisplayedRecords)
+                                                {
+                                                    var anyFlag = Model.FlaggedByItem.ContainsKey(record.Id);
+                                                    var rowReport = Model.ReportRows.FirstOrDefault(x => x.ItemId == record.Id &&
+                                        x.Report.Status ==
+                                                    "Pending");
+                                                    var deductionFlag = Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB",
+                          "OTHER_DED");
+
+                                                    <tr class="@(anyFlag ? "is-flagged" : "")">
+                                                        <td>
+                                                            <strong class="company-cell-primary">@record.EmployeeName</strong>
+                                                            @if (anyFlag)
+                                                            {
+                                                                <a href="#payroll-reports" class="module-flag-pill">⚑ @L["Employee reported a problem"]</a>
                                                             }
                                                             @if (Model.CarryOverIncluded.TryGetValue(record.EmployeeId, out var carried) &&
                                                 carried != 0)
@@ -468,7 +485,8 @@
                                         <div class="module-reported-box">
                                             <strong>@L["Reported by the employee:"]</strong>
                                             @string.Join(", ", rep.Sections.Split(',',
-                                                     StringSplitOptions.RemoveEmptyEntries).Select(c => L[HrmsLogin.Services.PayrollReview.LabelFor(c)].Value))
+                                                     StringSplitOptions.RemoveEmptyEntries).Select(c =>
+                    L[HrmsLogin.Services.PayrollReview.LabelFor(c)].Value))
                                             <div class="module-prewrap">@rep.Description</div>
                                         </div>
                                     }
@@ -501,7 +519,8 @@
 
                                         <div class="module-field span-two">
                                             <label>@L["Note to the employee (optional)"]</label>
-                                            <input type="text" name="EditForm.Remarks" maxlength="500" placeholder="@L["What was corrected"]" />
+                                            <input type="text" name="EditForm.Remarks" maxlength="500"
+                                                   placeholder="@L["What was corrected"]" />
                                         </div>
                                     </div>
 
