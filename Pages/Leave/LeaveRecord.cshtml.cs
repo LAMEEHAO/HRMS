@@ -1,11 +1,11 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Leave;
 
@@ -19,30 +19,25 @@ public class LeaveRecordModel : PageModel
     public LeaveRecordModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
-        INavigationPermissionService? navigation = null)
+        INavigationPermissionService? navigation = null
+    )
     {
         _context = context;
         _companyContext = companyContext;
         _navigation = navigation;
     }
 
-    // =====================================================
-    // PAGE DATA
-    // =====================================================
+    public sealed record EmployeeOption(long Id, string Label);
 
     public List<LeaveApplication> LeaveApplications { get; set; } = new();
-
     public int TotalRecords => LeaveApplications.Count;
 
-    public decimal TotalLeaveDays => LeaveApplications
-        .Where(x => string.Equals(x.Status, "Approved", StringComparison.OrdinalIgnoreCase))
-        .Sum(x => x.Days);
+    public decimal TotalLeaveDays =>
+        LeaveApplications
+            .Where(x => string.Equals(x.Status, "Approved", StringComparison.OrdinalIgnoreCase))
+            .Sum(x => x.Days);
 
     public string CurrentCompanyName { get; set; } = "";
-
-    // =====================================================
-    // FILTERS
-    // =====================================================
 
     [BindProperty(SupportsGet = true)]
     public int SelectedYear { get; set; } = DateTime.Today.Year;
@@ -51,13 +46,56 @@ public class LeaveRecordModel : PageModel
     [BindProperty(SupportsGet = true)]
     public int SelectedMonth { get; set; } = 0;
 
-    public List<int> AvailableYears { get; set; } = new();
+    // null = all employees
+    [BindProperty(SupportsGet = true)]
+    public long? SelectedEmployeeId { get; set; }
 
-    // =====================================================
-    // GET
-    // =====================================================
+    public List<int> AvailableYears { get; set; } = new();
+    public List<EmployeeOption> Employees { get; set; } = new();
 
     public async Task<IActionResult> OnGetAsync()
+    {
+        var failure = await LoadAsync();
+        return failure ?? Page();
+    }
+
+    public async Task<IActionResult> OnGetPdfAsync()
+    {
+        var failure = await LoadAsync();
+        if (failure != null)
+            return failure;
+
+        var period =
+            SelectedMonth == 0
+                ? SelectedYear.ToString()
+                : new DateTime(SelectedYear, SelectedMonth, 1).ToString(
+                    "MMMM yyyy",
+                    System.Globalization.CultureInfo.CurrentUICulture
+                );
+
+        var employeeLabel = SelectedEmployeeId is long id
+            ? Employees.FirstOrDefault(e => e.Id == id)?.Label ?? "-"
+            : "All employees";
+
+        var bytes = LeaveRecordPdf.Render(
+            CurrentCompanyName,
+            period,
+            employeeLabel,
+            LeaveApplications,
+            TotalLeaveDays
+        );
+
+        var name = $"LeaveRecords-{SelectedYear}";
+        if (SelectedMonth > 0)
+            name += $"-{SelectedMonth:00}";
+        if (SelectedEmployeeId is long empId)
+            name += $"-emp{empId}";
+
+        return File(bytes, "application/pdf", name + ".pdf");
+    }
+
+    /// <summary>Shared by the page and the PDF. Returns a failure result, or null when loaded.</summary>
+    private async Task<IActionResult?> LoadAsync()
     {
         var allowed = await PayrollPageAccess.HasAsync(
             _navigation,
@@ -67,37 +105,23 @@ public class LeaveRecordModel : PageModel
             HttpContext.RequestAborted,
             "HR_MANAGER",
             "SUPER_ADMIN",
-            "SYSTEM_DEVELOPER");
+            "SYSTEM_DEVELOPER"
+        );
         if (!allowed)
-        {
             return Forbid();
-        }
 
         var companyId = _companyContext.RequireCompanyId();
-
-        // -------------------------------------------------
-        // LOAD CURRENT COMPANY
-        // -------------------------------------------------
 
         var company = await _context
             .Companies.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == companyId);
-
         if (company == null)
-        {
             return NotFound(Loc.T("The current company could not be found."));
-        }
 
         CurrentCompanyName = company.CompanyName;
 
-        // -------------------------------------------------
-        // AVAILABLE YEARS
-        //
-        // Get years directly from existing leave records.
-        // No additional table is required.
-        // -------------------------------------------------
-
-        AvailableYears = await (
+        // Base query: approved / rejected records of this company.
+        var baseQuery =
             from leave in _context.LeaveApplications.AsNoTracking()
             join user in _context.Users.AsNoTracking() on leave.UserId equals user.Id.ToString()
             join employee in _context.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
@@ -105,92 +129,75 @@ public class LeaveRecordModel : PageModel
                 employee.CompanyId == companyId
                 && (leave.CompanyId == null || leave.CompanyId == companyId)
                 && (leave.Status == "Approved" || leave.Status == "Rejected")
-            select leave.FromDate.Year
-        )
+            select new
+            {
+                leave,
+                EmployeeId = employee.Id,
+                employee.FullName,
+                employee.EmployeeNo,
+            };
+
+        // Available years
+        AvailableYears = await baseQuery
+            .Select(x => x.leave.FromDate.Year)
             .Distinct()
             .OrderByDescending(x => x)
             .ToListAsync();
-
-        // Always make sure the current year is available.
         if (!AvailableYears.Contains(DateTime.Today.Year))
-        {
             AvailableYears.Insert(0, DateTime.Today.Year);
-        }
 
-        // If an invalid year was supplied, use current year.
+        // Employees who have records
+        var people = await baseQuery
+            .Select(x => new
+            {
+                x.EmployeeId,
+                x.FullName,
+                x.EmployeeNo,
+            })
+            .Distinct()
+            .ToListAsync();
+        Employees = people
+            .Select(p => new EmployeeOption(
+                p.EmployeeId,
+                string.IsNullOrWhiteSpace(p.EmployeeNo)
+                    ? (p.FullName ?? "")
+                    : $"{p.FullName} ({p.EmployeeNo})"
+            ))
+            .OrderBy(e => e.Label)
+            .ToList();
+
         if (SelectedYear < 1)
-        {
             SelectedYear = DateTime.Today.Year;
-        }
-
-        // Validate month.
         if (SelectedMonth < 0 || SelectedMonth > 12)
-        {
             SelectedMonth = 0;
-        }
+        // Ignore an employee id that isn't in this company's records.
+        if (SelectedEmployeeId is long sel && !Employees.Any(e => e.Id == sel))
+            SelectedEmployeeId = null;
 
-        // -------------------------------------------------
-        // GET LEAVE APPLICATIONS
-        //
-        // IMPORTANT:
-        // This uses the SAME LeaveApplication records
-        // already used by MyLeave.
-        //
-        // No new LeaveRecord table is used.
-        // -------------------------------------------------
+        var year = SelectedYear;
+        var month = SelectedMonth;
+        var employeeId = SelectedEmployeeId;
 
-        var query =
-            from leave in _context.LeaveApplications.AsNoTracking()
-
-            join user in _context.Users.AsNoTracking() on leave.UserId equals user.Id.ToString()
-
-            join employee in _context.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
-
-            where
-                employee.CompanyId == companyId && (leave.CompanyId == null || leave.CompanyId == companyId)
-                && (leave.Status == "Approved" || leave.Status == "Rejected")
-
-            select leave;
-        // -------------------------------------------------
-        // YEAR FILTER
-        //
-        // Same basic logic as MyLeave:
-        // FromDate determines the displayed year.
-        // -------------------------------------------------
-
-        query = query.Where(x => x.FromDate.Year == SelectedYear);
-
-        // -------------------------------------------------
-        // MONTH FILTER
-        //
-        // 0 = All Months
-        // 1 = January
-        // 2 = February
-        // etc.
-        // -------------------------------------------------
-
-        if (SelectedMonth > 0)
-        {
-            query = query.Where(x => x.FromDate.Month == SelectedMonth);
-        }
-
-        // -------------------------------------------------
-        // LOAD RESULTS
-        // -------------------------------------------------
+        var query = baseQuery.Where(x => x.leave.FromDate.Year == year);
+        if (month > 0)
+            query = query.Where(x => x.leave.FromDate.Month == month);
+        if (employeeId != null)
+            query = query.Where(x => x.EmployeeId == employeeId);
 
         LeaveApplications = await query
-            .OrderByDescending(x => x.FromDate)
-            .ThenByDescending(x => x.SubmittedAt)
+            .OrderByDescending(x => x.leave.FromDate)
+            .ThenByDescending(x => x.leave.SubmittedAt)
+            .Select(x => x.leave)
             .ToListAsync();
 
         await FillMissingPositionsAsync(LeaveApplications, companyId);
-
-        return Page();
+        return null;
     }
 
-    // Applications submitted before the position was stored have an empty EmployeePosition.
-    // Fill it in from the employee's current position so the page never shows a blank.
-    private async Task FillMissingPositionsAsync(IEnumerable<LeaveApplication> applications, long companyId)
+    private async Task FillMissingPositionsAsync(
+        IEnumerable<LeaveApplication> applications,
+        long companyId
+    )
     {
         var missingUserIds = applications
             .Where(x => string.IsNullOrWhiteSpace(x.EmployeePosition))

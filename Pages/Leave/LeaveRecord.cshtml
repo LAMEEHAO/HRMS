@@ -9,7 +9,8 @@
 
     var periodLabel = Model.SelectedMonth == 0
         ? Model.SelectedYear.ToString()
-        : new DateTime(Model.SelectedYear, Model.SelectedMonth, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentUICulture);
+        : new DateTime(Model.SelectedYear, Model.SelectedMonth, 1).ToString("MMMM yyyy",
+System.Globalization.CultureInfo.CurrentUICulture);
 }
 
 <div class="dashboard-enter company-page setup-page module-page leave-record-page">
@@ -23,19 +24,35 @@
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">@periodLabel</span>
+            @if (Model.TotalRecords > 0)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Leave/LeaveRecord" asp-page-handler="Pdf"
+                   asp-route-SelectedYear="@Model.SelectedYear" asp-route-SelectedMonth="@Model.SelectedMonth"
+                   asp-route-SelectedEmployeeId="@Model.SelectedEmployeeId">
+                    @L["Download PDF"]
+                </a>
+            }
         </div>
     </header>
 
     <section class="company-metric-grid" aria-label="@L["Leave record summary"]">
-        <article><span class="company-metric-icon total">LR</span><div><strong>@Model.TotalRecords</strong><small>@L["Records"]</small></div></article>
-        <article><span class="company-metric-icon active">D</span><div><strong>@Model.TotalLeaveDays.ToString("0.##")</strong><small>@L["Total leave days"]</small></div></article>
-        <article><span class="company-metric-icon info">▤</span><div><strong>@periodLabel</strong><small>@L["Period"]</small></div></article>
+        <article><span class="company-metric-icon total">LR</span>
+            <div><strong>@Model.TotalRecords</strong><small>@L["Records"]</small></div>
+        </article>
+        <article><span class="company-metric-icon active">D</span>
+            <div><strong>@Model.TotalLeaveDays.ToString("0.##")</strong><small>@L["Total leave days"]</small></div>
+        </article>
+        <article><span class="company-metric-icon info">▤</span>
+            <div><strong>@periodLabel</strong><small>@L["Period"]</small></div>
+        </article>
     </section>
 
     <div class="module-main">
         <section class="content-cards company-list-card">
             <header class="company-card-header">
-                <div><span>@L["Leave history"]</span><h2>@L["Leave Records"]</h2></div>
+                <div><span>@L["Leave history"]</span>
+                    <h2>@L["Leave Records"]</h2>
+                </div>
                 <small>
                     @if (Model.SelectedMonth == 0)
                     {
@@ -77,6 +94,17 @@
                         <option value="10">@L["October"]</option>
                         <option value="11">@L["November"]</option>
                         <option value="12">@L["December"]</option>
+                    </select>
+                </label>
+
+                <label>
+                    <span class="sr-only">@L["Employee"]</span>
+                    <select asp-for="SelectedEmployeeId" aria-label="@L["Employee"]">
+                        <option value="">@L["All employees"]</option>
+                        @foreach (var e in Model.Employees)
+                        {
+                            <option value="@e.Id">@e.Label</option>
+                        }
                     </select>
                 </label>
 
