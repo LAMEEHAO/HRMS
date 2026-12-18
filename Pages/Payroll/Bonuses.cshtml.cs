@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
@@ -26,6 +27,25 @@ public sealed class BonusesModel : PageModel
 
     public sealed record SalaryInfo(decimal Salary, DateOnly From);
 
+    public sealed record GradeMismatch(
+        long EmployeeId,
+        string EmployeeNo,
+        string EmployeeName,
+        string GradeName,
+        decimal Salary,
+        decimal Minimum,
+        decimal Maximum
+    )
+    {
+        public bool IsBelow => Salary < Minimum;
+    }
+
+    public sealed record GradeBandInfo(string GradeName, decimal? Minimum, decimal? Maximum);
+
+    public List<GradeMismatch> GradeMismatches { get; private set; } = new();
+
+    // Every active employee's grade and allowed range (used by the Assign Salary panel).
+    public Dictionary<long, GradeBandInfo> EmployeeGradeBands { get; private set; } = new();
     public Dictionary<long, SalaryInfo> CurrentSalaries { get; private set; } = new();
 
     public sealed record SalaryChangeRow(
@@ -173,6 +193,8 @@ public sealed class BonusesModel : PageModel
             .OrderByDescending(x => x.PayPeriod)
             .ThenBy(x => x.EmployeeId)
             .ToListAsync();
+
+        await LoadGradeMismatchesAsync(companyId);
 
         if (CanAssignSalary)
         {
@@ -490,6 +512,103 @@ public sealed class BonusesModel : PageModel
         return File(pdf, "application/pdf", $"SALARY_CHANGES_{DateTime.Today:yyyyMMdd}.pdf");
     }
 
+    // Flags active employees whose current basic salary is outside the min/max set for their job grade.
+    private async Task LoadGradeMismatchesAsync(long companyId)
+    {
+        GradeMismatches = new();
+        EmployeeGradeBands = new();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
+        var staff = await _context
+            .Employees.AsNoTracking()
+            .Where(e =>
+                e.CompanyId == companyId && e.IsActive && e.DeletedAt == null && e.JobGradeId > 0
+            )
+            .Select(e => new
+            {
+                e.Id,
+                EmployeeNo = e.EmployeeNo ?? "",
+                FullName = e.FullName ?? $"Employee {e.Id}",
+                e.JobGradeId,
+            })
+            .ToListAsync();
+        if (staff.Count == 0)
+            return;
+
+        var gradeIds = staff.Select(s => s.JobGradeId).Distinct().ToList();
+
+        var gradeNames = await _context
+            .Set<JobGrade>()
+            .AsNoTracking()
+            .Where(g => gradeIds.Contains(g.Id))
+            .ToDictionaryAsync(g => g.Id, g => g.GradeName);
+
+        var bands = (
+            await _context
+                .Set<CompanyJobGrade>()
+                .AsNoTracking()
+                .Where(g =>
+                    g.CompanyId == companyId
+                    && g.IsActive
+                    && g.DeletedAt == null
+                    && gradeIds.Contains(g.JobGradeId)
+                )
+                .ToListAsync()
+        ).ToDictionary(g => g.JobGradeId);
+
+        var staffIds = staff.Select(s => s.Id).ToList();
+        var salaries = (
+            await _context
+                .Set<EmployeeSalaryHistory>()
+                .AsNoTracking()
+                .Where(h =>
+                    staffIds.Contains(h.EmployeeId)
+                    && h.EffectiveFrom <= today
+                    && (h.EffectiveTo == null || h.EffectiveTo >= today)
+                )
+                .ToListAsync()
+        )
+            .GroupBy(h => h.EmployeeId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(h => h.EffectiveFrom).First().BasicSalary
+            );
+
+        foreach (var s in staff)
+        {
+            gradeNames.TryGetValue(s.JobGradeId, out var gradeName);
+            bands.TryGetValue(s.JobGradeId, out var band);
+
+            EmployeeGradeBands[s.Id] = new GradeBandInfo(
+                gradeName ?? "",
+                band?.MinimumSalary,
+                band?.MaximumSalary
+            );
+
+            if (band is null)
+                continue; // grade has no salary band for this company
+            if (!salaries.TryGetValue(s.Id, out var salary) || salary <= 0)
+                continue; // no salary on record yet
+
+            if (salary < band.MinimumSalary || salary > band.MaximumSalary)
+            {
+                GradeMismatches.Add(
+                    new GradeMismatch(
+                        s.Id,
+                        s.EmployeeNo,
+                        s.FullName,
+                        gradeName ?? "",
+                        salary,
+                        band.MinimumSalary,
+                        band.MaximumSalary
+                    )
+                );
+            }
+        }
+
+        GradeMismatches = GradeMismatches.OrderBy(m => m.EmployeeName).ToList();
+    }
+
     private static IContainer HeaderCell(IContainer c) =>
         c.Background(Colors.Grey.Lighten3)
             .BorderBottom(0.5f)
@@ -699,63 +818,82 @@ public sealed class BonusesModel : PageModel
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId))
             return Forbid();
 
-        var saved = await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            _context.ChangeTracker.Clear();
-            await using var transaction = await _context.Database.BeginTransactionAsync(HttpContext.RequestAborted);
-            bonus.Id = 0;
-            bonus.RowVersion = null;
-            if (!setup.BonusRequireApproval)
+        var saved = await _context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(async () =>
             {
-                bonus.ApprovedBy = CurrentActor;
-                bonus.ApprovedAt = DateTime.UtcNow;
-            }
-            _context.EmployeeBonuses.Add(bonus);
-            await _context.SaveChangesAsync(HttpContext.RequestAborted);
+                _context.ChangeTracker.Clear();
+                await using var transaction = await _context.Database.BeginTransactionAsync(
+                    HttpContext.RequestAborted
+                );
+                bonus.Id = 0;
+                bonus.RowVersion = null;
+                if (!setup.BonusRequireApproval)
+                {
+                    bonus.ApprovedBy = CurrentActor;
+                    bonus.ApprovedAt = DateTime.UtcNow;
+                }
+                _context.EmployeeBonuses.Add(bonus);
+                await _context.SaveChangesAsync(HttpContext.RequestAborted);
 
-            if (setup.BonusRequireApproval && await _approvals.StartAsync(
-                new ApprovalStartInput(companyId, ApprovalProcess.Bonus, bonus.Id, actorId,
-                    bonus.EmployeeId, bonus.BonusType, bonus.Amount, $"Bonus for {bonus.PayPeriod}"),
-                HttpContext.RequestAborted) is null)
-                return false;
+                if (
+                    setup.BonusRequireApproval
+                    && await _approvals.StartAsync(
+                        new ApprovalStartInput(
+                            companyId,
+                            ApprovalProcess.Bonus,
+                            bonus.Id,
+                            actorId,
+                            bonus.EmployeeId,
+                            bonus.BonusType,
+                            bonus.Amount,
+                            $"Bonus for {bonus.PayPeriod}"
+                        ),
+                        HttpContext.RequestAborted
+                    )
+                        is null
+                )
+                    return false;
 
-            _audit.RecordChanges(
-            "EmployeeBonus",
-            AuditAction.Create,
-            bonus.Id,
-            $"Assigned bonus for payroll period {bonus.PayPeriod}.",
-            bonus.PayPeriod,
-            new List<AuditChange>
-            {
-                new()
-                {
-                    Field = nameof(EmployeeBonus.EmployeeId),
-                    OldValue = null,
-                    NewValue = bonus.EmployeeId,
-                },
-                new()
-                {
-                    Field = nameof(EmployeeBonus.PayPeriod),
-                    OldValue = null,
-                    NewValue = bonus.PayPeriod,
-                },
-                new()
-                {
-                    Field = nameof(EmployeeBonus.Amount),
-                    OldValue = null,
-                    NewValue = bonus.Amount,
-                },
-            }
-        );
-            await _context.SaveChangesAsync(HttpContext.RequestAborted);
-            await transaction.CommitAsync(HttpContext.RequestAborted);
-            return true;
-        });
+                _audit.RecordChanges(
+                    "EmployeeBonus",
+                    AuditAction.Create,
+                    bonus.Id,
+                    $"Assigned bonus for payroll period {bonus.PayPeriod}.",
+                    bonus.PayPeriod,
+                    new List<AuditChange>
+                    {
+                        new()
+                        {
+                            Field = nameof(EmployeeBonus.EmployeeId),
+                            OldValue = null,
+                            NewValue = bonus.EmployeeId,
+                        },
+                        new()
+                        {
+                            Field = nameof(EmployeeBonus.PayPeriod),
+                            OldValue = null,
+                            NewValue = bonus.PayPeriod,
+                        },
+                        new()
+                        {
+                            Field = nameof(EmployeeBonus.Amount),
+                            OldValue = null,
+                            NewValue = bonus.Amount,
+                        },
+                    }
+                );
+                await _context.SaveChangesAsync(HttpContext.RequestAborted);
+                await transaction.CommitAsync(HttpContext.RequestAborted);
+                return true;
+            });
 
         if (!saved)
             TempData["Error"] = Loc.T("Bonus could not be assigned.");
         else
-            TempData["Success"] = Loc.T("Bonus assigned. It will be included in the next payroll run.");
+            TempData["Success"] = Loc.T(
+                "Bonus assigned. It will be included in the next payroll run."
+            );
         return RedirectToPage();
     }
 
