@@ -38,7 +38,26 @@
     var b1 = s.B1aSalary + s.B1bBonus + s.B1cAllowances;
     var summaryClass = errorCount > 0 ? "rejected" : warnCount > 0 ? "pending" : "approved";
 }
+<style>
+    .ea-section>summary {
+        cursor: pointer;
+        list-style: none;
+    }
 
+    .ea-section>summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .ea-section .ea-chevron {
+        display: inline-block;
+        margin-left: .5rem;
+        transition: transform .15s;
+    }
+
+    .ea-section:not([open]) .ea-chevron {
+        transform: rotate(-90deg);
+    }
+</style>
 <div class="dashboard-enter company-page setup-page module-page ea-page">
 
     @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, "EA Form"))
@@ -241,18 +260,48 @@
             </section>
 
             <!-- EA form fields -->
-            <form method="post" asp-route-id="@s.Id" class="company-form">
+            <form method="post" asp-route-id="@s.Id" class="company-form" id="eaForm">
                 <input type="hidden" name="Id" value="@s.Id" />
 
+                <div class="module-actions end">
+                    <button type="button" id="eaExpandAll" class="ms-mini-button sm">Expand all</button>
+                    <button type="button" id="eaCollapseAll" class="ms-mini-button sm">Collapse all</button>
+                </div>
+
+                @{
+                    var firstSection = true;
+                }
                 @foreach (var (code, title) in EaFieldCatalog.Sections)
                 {
-                    <section class="content-cards company-list-card">
-                        <header class="company-card-header">
+                    var defs = EaFieldCatalog.All.Where(f => f.Section == code).ToList();
+                    var secErrors = defs.Sum(d => Model.IssuesFor(d.Key).Count(i => i.Severity == EaIssue.Error));
+                    var secWarnings = defs.Sum(d => Model.IssuesFor(d.Key).Count(i => i.Severity == EaIssue.Warning));
+                    var secEdited = defs.Count(d => Model.Edited.Contains(d.Key));
+                    var openByDefault = firstSection || secErrors > 0 || secWarnings > 0;
+                    firstSection = false;
+
+                    <details class="content-cards company-list-card ea-section" id="sec-@code" open="@openByDefault">
+                        <summary class="company-card-header ea-section-summary">
                             <div>
                                 <span>EA form</span>
                                 <h2>@title</h2>
                             </div>
-                        </header>
+                            <small>
+                                @if (secErrors > 0)
+                                {
+                                    <span class="company-status rejected"><i></i>@secErrors error(s)</span>
+                                }
+                                @if (secWarnings > 0)
+                                {
+                                    <span class="company-status pending"><i></i>@secWarnings warning(s)</span>
+                                }
+                                @if (secEdited > 0)
+                                {
+                                    <span class="company-status info"><i></i>@secEdited edited</span>
+                                }
+                                <span class="ea-chevron" aria-hidden="true">▾</span>
+                            </small>
+                        </summary>
 
                         <fieldset disabled="@(!editable)" style="border:0;margin:0;padding:0;min-width:0;">
                             <div class="module-card-body">
@@ -337,7 +386,7 @@
                                 </div>
                             </div>
                         </fieldset>
-                    </section>
+                    </details>
                 }
 
                 <!-- Form actions -->
@@ -404,6 +453,7 @@
                         <p class="module-note">You can correct boxes and save. An approver must confirm the form.</p>
                     }
                 }
+
                 else if (s.Status == EaStatementStatus.Confirmed && Model.Rights.CanApprove)
                 {
                     <section class="content-cards company-list-card">
@@ -423,7 +473,9 @@
                                 <button type="submit" asp-page-handler="Reopen"
                                         class="dashboard-button company-cancel-button">Reopen for editing</button>
                                 <button type="submit" asp-page-handler="Issue" class="dashboard-button company-primary-button"
-                                        disabled="@s.SourceChanged">Issue to employee</button>
+                                        disabled="@s.SourceChanged">Issue to
+                                    employee
+                                </button>
                             </div>
                         </div>
                     </section>
@@ -448,56 +500,6 @@
                                     Start corrected version
                                 </button>
                             </div>
-                        </div>
-                    </section>
-                }
-                else if (s.Status == EaStatementStatus.Confirmed && Model.Rights.CanApprove)
-                {
-                    <section class="content-cards company-editor module-panel">
-                        <div class="module-panel-section">
-                            <h3>Confirmed</h3>
-                            <p class="module-muted">
-                                Confirmed by @s.VerifiedBy on @(s.VerifiedAt?.ToString("d MMM yyyy HH:mm")).
-                            </p>
-
-                            <div class="module-field">
-                                <label>Reason for reopening</label>
-                                <input type="text" name="Reason" maxlength="500"
-                                       placeholder="Reason for reopening (required)" />
-                            </div>
-
-                            <footer>
-                                <button type="submit" asp-page-handler="Reopen" class="dashboard-button company-cancel-button">
-                                    Reopen for editing
-                                </button>
-                                <button type="submit" asp-page-handler="Issue" class="dashboard-button company-primary-button"
-                                        disabled="@s.SourceChanged">
-                                    Issue to employee
-                                </button>
-                            </footer>
-                        </div>
-                    </section>
-                }
-                else if (s.Status == EaStatementStatus.Issued && Model.Rights.CanApprove)
-                {
-                    <section class="content-cards company-editor module-panel">
-                        <div class="module-panel-section">
-                            <h3>Issued</h3>
-                            <p class="module-muted">
-                                Issued @(s.IssuedAt?.ToString("d MMM yyyy HH:mm")) by @s.IssuedBy.
-                            </p>
-
-                            <div class="module-field">
-                                <label>Reason for the correction</label>
-                                <input type="text" name="Reason" maxlength="500"
-                                       placeholder="Reason for the correction (required)" />
-                            </div>
-
-                            <footer>
-                                <button type="submit" asp-page-handler="Revise" class="dashboard-button company-cancel-button">
-                                    Start corrected version
-                                </button>
-                            </footer>
                         </div>
                     </section>
                 }
@@ -568,3 +570,39 @@
         </section>
     }
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('eaForm');
+            if (!form) return;
+            const sections = () => form.querySelectorAll('details.ea-section');
+
+            document.getElementById('eaExpandAll')?.addEventListener('click', () =>
+                sections().forEach(d => d.open = true));
+            document.getElementById('eaCollapseAll')?.addEventListener('click', () =>
+                sections().forEach(d => d.open = false));
+
+            // An invalid input in a closed section can't show its tooltip, so open it.
+            form.addEventListener('invalid', function (e) {
+                const d = e.target.closest('details');
+                if (d) d.open = true;
+            }, true);
+
+            // The validation summary links (#f-...) must open the section holding the field.
+            function openFor(id) {
+                const el = document.getElementById(id);
+                const d = el && el.closest('details');
+                if (d) d.open = true;
+            }
+            document.addEventListener('click', function (e) {
+                const a = e.target.closest('a[href^="#f-"]');
+                if (a) openFor(decodeURIComponent(a.getAttribute('href').slice(1)));
+            });
+            if (location.hash) {
+                openFor(decodeURIComponent(location.hash.slice(1)));
+                document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+            }
+        })();
+    </script>
+}

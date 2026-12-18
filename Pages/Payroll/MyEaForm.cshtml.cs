@@ -33,18 +33,37 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnGetAsync()
         {
-            if (!await EaAccess.CanUseSelfServiceAsync(_navigation, User, HttpContext.RequestAborted))
+            if (
+                !await EaAccess.CanUseSelfServiceAsync(
+                    _navigation,
+                    User,
+                    HttpContext.RequestAborted
+                )
+            )
                 return Forbid();
             var employeeId = await GetCurrentEmployeeIdAsync();
             HasEmployeeRecord = employeeId.HasValue;
             if (employeeId.HasValue)
-                Forms = await _service.ListIssuedForEmployeeAsync(employeeId.Value, HttpContext.RequestAborted);
+                Forms = await _service.ListIssuedForEmployeeAsync(
+                    employeeId.Value,
+                    HttpContext.RequestAborted
+                );
             return Page();
         }
 
-        public async Task<IActionResult> OnGetDownloadAsync(long id)
+        public Task<IActionResult> OnGetDownloadAsync(long id) => ServePdfAsync(id, inline: false);
+
+        public Task<IActionResult> OnGetViewAsync(long id) => ServePdfAsync(id, inline: true);
+
+        private async Task<IActionResult> ServePdfAsync(long id, bool inline)
         {
-            if (!await EaAccess.CanUseSelfServiceAsync(_navigation, User, HttpContext.RequestAborted))
+            if (
+                !await EaAccess.CanUseSelfServiceAsync(
+                    _navigation,
+                    User,
+                    HttpContext.RequestAborted
+                )
+            )
                 return Forbid();
             var employeeId = await GetCurrentEmployeeIdAsync();
             if (employeeId is null)
@@ -55,13 +74,25 @@ namespace HrmsLogin.Pages.Payroll
                 .Set<EaStatement>()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
-                    x => x.Id == id && x.EmployeeId == employeeId.Value && x.Status == EaStatementStatus.Issued,
+                    x =>
+                        x.Id == id
+                        && x.EmployeeId == employeeId.Value
+                        && x.Status == EaStatementStatus.Issued,
                     HttpContext.RequestAborted
                 );
             if (statement is null)
                 return NotFound();
 
-            return File(_service.RenderPdf(statement), "application/pdf", $"EA-{statement.TaxYear}.pdf");
+            var bytes = _service.RenderPdf(statement);
+            var fileName = $"EA-{statement.TaxYear}.pdf";
+
+            if (!inline)
+                return File(bytes, "application/pdf", fileName);
+
+            // Inline: the browser shows the PDF instead of saving it.
+            Response.Headers.ContentDisposition = $"inline; filename=\"{fileName}\"";
+            Response.Headers.CacheControl = "no-store";
+            return File(bytes, "application/pdf");
         }
 
         private async Task<long?> GetCurrentEmployeeIdAsync()
@@ -69,7 +100,10 @@ namespace HrmsLogin.Pages.Payroll
             if (long.TryParse(User.FindFirstValue("employee_id"), out var claimEmployeeId))
                 return claimEmployeeId;
             if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-                return await _context.Users.Where(x => x.Id == userId).Select(x => x.EmployeeId).FirstOrDefaultAsync();
+                return await _context
+                    .Users.Where(x => x.Id == userId)
+                    .Select(x => x.EmployeeId)
+                    .FirstOrDefaultAsync();
             return null;
         }
     }

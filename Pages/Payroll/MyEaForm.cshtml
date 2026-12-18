@@ -24,24 +24,39 @@
     }
     else if (Model.Forms.Count == 0)
     {
-        <div class="ea-alert">No EA form has been issued to you yet. HR issues them after year-end payroll is finalised.</div>
+        <div class="ea-alert">No EA form has been issued to you yet. HR issues them after year-end payroll is finalised.
+        </div>
     }
     else
     {
         <table class="ea-table">
-            <thead><tr><th>Year</th><th>Form no.</th><th class="num">Total income (RM)</th><th class="num">MTD (RM)</th><th>Issued</th><th></th></tr></thead>
-            <tbody>
-            @foreach (var f in Model.Forms)
-            {
+            <thead>
                 <tr>
-                    <td>@f.TaxYear</td>
-                    <td>@f.SerialNo@(f.Version > 1 ? $" v{f.Version}" : "")</td>
-                    <td class="num">@f.TotalIncome.ToString("N2")</td>
-                    <td class="num">@f.D1Mtd.ToString("N2")</td>
-                    <td>@(f.IssuedAt?.ToString("d MMM yyyy"))</td>
-                    <td><a class="btn btn-primary" asp-page="MyEaForm" asp-page-handler="Download" asp-route-id="@f.Id">Download PDF</a></td>
+                    <th>Year</th>
+                    <th>Form no.</th>
+                    <th class="num">Total income (RM)</th>
+                    <th class="num">MTD (RM)</th>
+                    <th>Issued</th>
+                    <th></th>
                 </tr>
-            }
+            </thead>
+            <tbody>
+                @foreach (var f in Model.Forms)
+                {
+                    <tr>
+                        <td>@f.TaxYear</td>
+                        <td>@f.SerialNo@(f.Version > 1 ? $" v{f.Version}" : "")</td>
+                        <td class="num">@f.TotalIncome.ToString("N2")</td>
+                        <td class="num">@f.D1Mtd.ToString("N2")</td>
+                        <td>@(f.IssuedAt?.ToString("d MMM yyyy"))</td>
+                        <td class="nowrap">
+                            <a class="btn btn-secondary" asp-page="MyEaForm" asp-page-handler="View" asp-route-id="@f.Id"
+                               target="_blank" rel="noopener">View</a>
+                            <a class="btn btn-primary" asp-page="MyEaForm" asp-page-handler="Download"
+                               asp-route-id="@f.Id">Download PDF</a>
+                        </td>
+                    </tr>
+                }
             </tbody>
         </table>
         <p><small>If something on your form looks wrong, tell HR. They can issue a corrected version.</small></p>
