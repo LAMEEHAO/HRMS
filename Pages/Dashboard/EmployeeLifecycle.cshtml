@@ -24,6 +24,10 @@ else
     {
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
     <header class="page-heading company-page-heading"><div><span class="page-kicker">@(isExit ? L["Employee exit"] : L["Employment management"])</span><h1>@Model.Title</h1><p>@(isExit ? L["Record notice or finalize an employee's departure, then review their complete exit history."] : isReactivation ? L["Choose the assignment and date for the employee’s return."] : L["Change an employee's assignment and review the complete assignment history in one place."])</p></div><span class="access-badge">@await Html.PartialAsync("_DirectoryIcon", "access")@(Model.CanEdit ? L["View / Manage"] : L["Read only"])</span></header>
+    @if (Model.Action == "assignment" && Model.ReportingScope is "company" or "team")
+    {
+        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@role" asp-route-scope="@Model.ReportingScope">@L["Back to reporting structure"]</a>
+    }
     <form method="get" class="assignment-picker content-card" data-assignment-picker>
         <input asp-for="SourceModule" type="hidden" />
         <label data-assignment-native>@L["Employee"]

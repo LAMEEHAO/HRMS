@@ -10,6 +10,9 @@
     var resetUrl = Url.Page("/Dashboard/ReportingStructure", new { roleDashboard = Model.Definition.Slug, scope = Model.Scope, popup = Model.PopupRoute, View = positionView ? "position" : null });
     var positionBands = Model.Rows.GroupBy(row => row.Person.GradeLevel).OrderByDescending(band => band.Key);
     var matchedIds = Model.Rows.Select(row => row.Person.Id).ToHashSet();
+    var assignmentUrl = Model.CanChangeReportingLine
+        ? Url.Page("/Dashboard/EmployeeLifecycle", null, new { roleDashboard = Model.Definition.Slug, action = "assignment", reportingScope = Model.Scope }, "assignment-form-heading")
+        : null;
     ViewData["Title"] = L["Reporting Structure"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.TeamOnly ? "team-employee-list" : "employee-list";
@@ -131,7 +134,7 @@
                         }
                         else
                         {
-                            <ul class="reporting-tree" aria-label="@L["Reporting hierarchy"]">
+                            <ul class="reporting-tree" aria-label="@L["Reporting hierarchy"]" data-reporting-assignment-url="@assignmentUrl">
                                 @foreach (var row in Model.ChartRows)
                                 {
                                     var profileUrl = Url.Page("/Dashboard/EmployeeList", new { roleDashboard = Model.Definition.Slug, scope = Model.Scope, mode = "details", id = row.Person.Id, popup = Model.PopupRoute });
@@ -165,7 +168,12 @@
                 <aside class="reporting-details" aria-labelledby="reporting-details-title" inert>
                     <header><h2 id="reporting-details-title">@L["Employee details"]</h2><button type="button" class="reporting-icon-button" data-reporting-details-close aria-label="@L["Close employee details"]">@await Html.PartialAsync("_DirectoryIcon", "close")</button></header>
                     <div class="reporting-details-body" data-reporting-details-body></div>
-                    <footer><a class="reporting-button reporting-profile-link" data-reporting-profile-link data-employee-popup-next="@L["Employee details"]"
+                    <footer>
+                        @if (assignmentUrl is not null)
+                        {
+                            <a class="reporting-button" data-reporting-assignment-link target="_top" data-smooth-navigation="off">@L["Change assignment"]</a>
+                        }
+                        <a class="reporting-button reporting-profile-link" data-reporting-profile-link data-employee-popup-next="@L["Employee details"]"
                                 data-employee-popup-return="@L["Back to reporting structure"]" data-smooth-navigation="off">@L["View employee"] @await Html.PartialAsync("_DirectoryIcon", "arrow-right")</a></footer>
                 </aside>
             }
@@ -186,7 +194,9 @@
                 <span class="reporting-legend-item" data-reporting-level="2">@L["Level 2"]</span>
                 <span class="reporting-legend-item" data-reporting-level="3">@L["Level 3"]</span>
                 <span class="reporting-legend-item">@L["Level 4+"]</span>
-                <span class="reporting-read-only">@L["Read-only · Employees without login accounts are included"]</span>
+                <span class="reporting-read-only">@(assignmentUrl is not null
+                    ? L["Drag an employee onto a new supervisor to review the change."]
+                    : L["Read-only · Employees without login accounts are included"])</span>
             }
             else { <span>@L["Read-only · Employees without login accounts are included"]</span> }
         </footer>

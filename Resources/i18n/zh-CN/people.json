@@ -327,6 +327,8 @@
   "Change an employee's assignment and review the complete assignment history in one place.": "在同一处更改员工的分配并查看完整的分配历史。",
   "Change asset status": "更改资产状态",
   "Change assignment": "更改分配",
+  "Back to reporting structure": "返回汇报结构",
+  "Drag an employee onto a new supervisor to review the change.": "将员工拖到新主管的卡片上以查看拟议变更。",
   "Change condition / retire": "更改状况 / 报废",
   "Change this cycle's state? Participant and completion checks will run before saving.": "更改此周期的状态？保存前将进行参与者和完成情况检查。",
   "Changes saved.": "更改已保存。",

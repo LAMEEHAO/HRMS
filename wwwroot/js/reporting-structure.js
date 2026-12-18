@@ -94,10 +94,65 @@
     const detailsBody = details.querySelector('[data-reporting-details-body]');
     const detailsClose = details.querySelector('[data-reporting-details-close]');
     const detailsProfile = details.querySelector('[data-reporting-profile-link]');
+    const assignmentLink = details.querySelector('[data-reporting-assignment-link]');
+    const assignmentBase = tree?.dataset.reportingAssignmentUrl;
     const detailsTemplate = page.querySelector('[data-reporting-details-template]');
     const detailReports = new Map();
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let selected;
+
+    function assignmentUrl(node, supervisor) {
+        const url = new URL(assignmentBase, window.location.href);
+        url.searchParams.set('id', node.dataset.personId);
+        if (supervisor) url.searchParams.set('proposedSupervisorId', supervisor.dataset.personId);
+        return url.href;
+    }
+
+    if (assignmentBase) {
+        let dragged;
+        let target;
+        function highlight(node) {
+            target?.removeAttribute('data-reporting-drop-target');
+            target = node;
+            target?.setAttribute('data-reporting-drop-target', '');
+        }
+        function dropCandidate(event) {
+            const node = event.target.closest('.reporting-node');
+            return dragged && node && node !== dragged && node.dataset.personId !== dragged.dataset.superiorId ? node : null;
+        }
+        nodes.forEach(node => { node.draggable = true; });
+        tree.addEventListener('dragstart', event => {
+            const node = event.target.closest('.reporting-node[draggable="true"]');
+            if (!node) return;
+            dragged = node;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', node.dataset.personName);
+        });
+        tree.addEventListener('dragover', event => {
+            if (!dragged) return;
+            const node = dropCandidate(event);
+            if (target !== node) highlight(node);
+            if (!node) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+        });
+        tree.addEventListener('dragleave', event => {
+            if (target && !target.contains(event.relatedTarget)) highlight(null);
+        });
+        tree.addEventListener('drop', event => {
+            const node = dropCandidate(event);
+            if (!node) return;
+            event.preventDefault();
+            const destination = assignmentUrl(dragged, node);
+            highlight(null);
+            dragged = null;
+            window.top.location.href = destination;
+        });
+        tree.addEventListener('dragend', () => {
+            highlight(null);
+            dragged = null;
+        });
+    }
 
     const { parents, branches } = buildBranches(rows, parent => {
         const list = document.createElement('ul');
@@ -235,6 +290,7 @@
         detailsBody.scrollTop = 0;
         detailsProfile.hidden = !person.profileUrl;
         if (person.profileUrl) detailsProfile.href = person.profileUrl;
+        if (assignmentLink && assignmentBase) assignmentLink.href = assignmentUrl(node);
         details.inert = false;
         details.setAttribute('data-open', '');
         updatePath();
@@ -357,6 +413,10 @@
     const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     canvas.addEventListener('pointerdown', event => {
         if (event.button !== 0 || event.target.closest('.reporting-toggle') || event.target === canvas) return;
+        if (event.pointerType === 'mouse' && event.target.closest('.reporting-node[draggable="true"]')) {
+            didPan = false;
+            return;
+        }
         if (!pointers.size) didPan = false;
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     });

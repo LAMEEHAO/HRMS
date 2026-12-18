@@ -24,6 +24,7 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
     public IReadOnlyList<string> Departments { get; private set; } = [];
     public IReadOnlyDictionary<long,int> DirectReportCounts { get; private set; } = new Dictionary<long,int>();
     public bool CanExport { get; private set; }
+    public bool CanChangeReportingLine { get; private set; }
     public string CompanyName { get; private set; } = "";
     public string? CompanyLogoUrl { get; private set; }
     public bool InPopup => Request.Query["popup"] == "1";
@@ -78,6 +79,11 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
         Total=all.Count;Issues=all.Count(r=>r.Issue!=null);
         Departments=all.Select(r=>r.Person.Department).Distinct().OrderBy(x=>x).ToArray();
         View = View is "list" or "position" ? View : "hierarchy";
+        if (View == "hierarchy")
+        {
+            var assignment = await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmploymentManagementSlug, ct);
+            CanChangeReportingLine = assignment is { CanEdit: true, DataScope: not ("SELF" or "TEAM") };
+        }
         Rows=all.Where(r=>(string.IsNullOrWhiteSpace(Search)||r.Person.Name.Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase)||r.Person.Number.Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase))
             &&(string.IsNullOrEmpty(Department)||r.Person.Department==Department)).ToArray();
         ChartRows = Rows;
