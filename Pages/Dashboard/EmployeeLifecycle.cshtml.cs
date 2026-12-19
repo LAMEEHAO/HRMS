@@ -31,7 +31,6 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public bool CanViewAssetClearance { get; private set; }
     [BindProperty(SupportsGet = true)] public string Action { get; set; } = "assignment";
     [BindProperty(SupportsGet = true)] public string? SourceModule { get; set; }
-    [BindProperty(SupportsGet = true)] public string? ReportingScope { get; set; }
     [BindProperty] public LifecycleInput Input { get; set; } = new();
     public string Title => Action switch
     {
@@ -111,15 +110,16 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             if (!long.TryParse(User.FindFirstValue("employee_id"), out var employee)) return false;
             _allowedEmployees = scope == "SELF" ? [employee] : await lifecycle.DownlineAsync(employee, ct);
         }
-        CanEdit = access.CanEdit && _allowedEmployees == null && Action != "history";
+        CanEdit = Action == "assignment"
+            ? EmployeeLifecycleService.CanEditAssignments(access) && _allowedEmployees == null
+            : access.CanEdit && _allowedEmployees == null && Action != "history";
         return true;
     }
 
-    public async Task<IActionResult> OnGetAsync(string roleDashboard, long? id, CancellationToken ct, bool editSchedule = false, long? proposedSupervisorId = null)
+    public async Task<IActionResult> OnGetAsync(string roleDashboard, long? id, CancellationToken ct, bool editSchedule = false)
     {
         if (!await AccessAsync(ct)) return Forbid();
-        if (proposedSupervisorId.HasValue && (Action != "assignment" || !CanEdit)) return Forbid();
-        if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, SourceModule, id, popup = InReactivationPopup ? "1" : null, ReportingScope, proposedSupervisorId });
+        if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, SourceModule, id, popup = InReactivationPopup ? "1" : null });
         await LoadAsync(id, ct);
         if (id.HasValue && Employee == null) return NotFound();
         if (Employee != null) Input = new LifecycleInput { EmployeeId = Employee.Id, RowVersion = Convert.ToBase64String(Employee.RowVersion),
@@ -127,18 +127,6 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             EffectiveDate = CompanyToday, NoticeDate = Employee.ResignationDate ?? CompanyToday, LastWorkingDate = Employee.LastWorkingDate };
         if (editSchedule && ScheduledAssignment is { CompletedAt: null } pending && Employee != null)
             Input = EmployeeLifecycleService.ToAssignmentInput(pending, Input.RowVersion);
-        if (proposedSupervisorId is { } supervisorId && Employee is { IsActive: true } && !editSchedule)
-        {
-            try
-            {
-                await lifecycle.ValidateAssignmentAsync(Employee.Id, new(Input.BranchId, Input.PositionId, supervisorId), true, ct, allowUnassigned: true);
-                Input.SuperiorId = supervisorId;
-            }
-            catch (EmployeeRuleException ex)
-            {
-                ModelState.AddModelError("", ex.Message);
-            }
-        }
         return Page();
     }
 
@@ -175,8 +163,6 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
                 PopupDestination = Url.Page("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
                 if (PopupDestination is not null) return Page();
             }
-            if (Action == "assignment" && ReportingScope is "company" or "team")
-                return RedirectToPage("/Dashboard/ReportingStructure", new { roleDashboard, scope = ReportingScope });
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company", mode = "details", id = Input.EmployeeId });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
@@ -200,8 +186,10 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             .SingleOrDefaultAsync(e => e.Id == id, ct);
         Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == _company && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
         Positions = await db.Positions.AsNoTracking().Include(p => p.Department).Include(p => p.JobGrade).Include(p => p.ReportsToPosition).Where(p => p.CompanyId == _company && p.IsActive && p.DeletedAt == null).OrderBy(p => p.PositionTitle).ToListAsync(ct);
-        Reasons = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == (Action == "exit" ? "EXIT_REASON" : "EMPLOYEE_CHANGE_REASON")
-            && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).OrderBy(r => r.SortOrder).ToListAsync(ct);
+        Reasons = Action == "exit"
+            ? await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_REASON"
+                && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).OrderBy(r => r.SortOrder).ToListAsync(ct)
+            : await lifecycle.AssignmentReasonsAsync(ct);
         ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
         CompanyToday = await lifecycle.TodayAsync(ct);
         if (Employee == null) return;

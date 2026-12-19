@@ -10,14 +10,12 @@
     var resetUrl = Url.Page("/Dashboard/ReportingStructure", new { roleDashboard = Model.Definition.Slug, scope = Model.Scope, popup = Model.PopupRoute, View = positionView ? "position" : null });
     var positionBands = Model.Rows.GroupBy(row => row.Person.GradeLevel).OrderByDescending(band => band.Key);
     var matchedIds = Model.Rows.Select(row => row.Person.Id).ToHashSet();
-    var assignmentUrl = Model.CanChangeReportingLine
-        ? Url.Page("/Dashboard/EmployeeLifecycle", null, new { roleDashboard = Model.Definition.Slug, action = "assignment", reportingScope = Model.Scope }, "assignment-form-heading")
-        : null;
     ViewData["Title"] = L["Reporting Structure"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.TeamOnly ? "team-employee-list" : "employee-list";
 }
 <link rel="stylesheet" href="~/css/reporting-structure.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/reporting-structure-print.css" asp-append-version="true" media="not all" data-reporting-print-stylesheet />
 <div class="company-page setup-page reporting-page employee-management-page" data-reporting-workspace>
     @if (!Model.InPopup)
     {
@@ -41,8 +39,22 @@
         <div class="reporting-top">
             <div class="reporting-metrics">
                 <span class="reporting-stat">@await Html.PartialAsync("_DirectoryIcon", "users") @L["{0} employees in scope", Model.Total]</span>
-                <span class="reporting-stat @(Model.Issues > 0 ? "reporting-stat-warning" : null)">@await Html.PartialAsync("_DirectoryIcon", "warning") @L["{0} links to review", Model.Issues]</span>
+                <button type="button" class="reporting-stat reporting-review-trigger @(Model.Issues > 0 ? "reporting-stat-warning" : null)"
+                        data-reporting-review-open aria-haspopup="dialog" aria-controls="reporting-review-dialog">
+                    @await Html.PartialAsync("_DirectoryIcon", "warning")
+                    @(Model.Issues == 1 ? L["1 link to review"] : L["{0} links to review", Model.Issues])
+                    @await Html.PartialAsync("_DirectoryIcon", "chevron")
+                </button>
                 <span role="status" class="reporting-export-status" data-reporting-print-status></span>
+                @if (Model.CanChangeReportingLine)
+                {
+                    <span role="status" class="reporting-export-status" data-reporting-drop-status
+                          data-ineligible="@L["This employee is not eligible to supervise the selected employee."]"></span>
+                }
+                @if (TempData["ReportingAssignmentMessage"] is string assignmentMessage)
+                {
+                    <span role="status" class="reporting-stat" data-reporting-assignment-flash>@assignmentMessage</span>
+                }
             </div>
             <div class="reporting-toolbar">
                 <nav class="reporting-view-switch" aria-label="@L["Organisation chart view"]">
@@ -134,11 +146,14 @@
                         }
                         else
                         {
-                            <ul class="reporting-tree" aria-label="@L["Reporting hierarchy"]" data-reporting-assignment-url="@assignmentUrl">
+                            <ul class="reporting-tree" aria-label="@L["Reporting hierarchy"]" data-unassigned-label="@L["Unassigned employees"]" data-unassigned-badge="@L["Unassigned"]">
                                 @foreach (var row in Model.ChartRows)
                                 {
                                     var profileUrl = Url.Page("/Dashboard/EmployeeList", new { roleDashboard = Model.Definition.Slug, scope = Model.Scope, mode = "details", id = row.Person.Id, popup = Model.PopupRoute });
                                     <li data-person-id="@row.Person.Id" data-superior-id="@row.Person.SuperiorId" data-reporting-depth="@row.Depth"
+                                        data-assignment-version="@(Model.AssignmentVersions.TryGetValue(row.Person.Id, out var version) ? Convert.ToBase64String(version) : null)"
+                                        data-eligible-supervisors="@(Model.EligibleSupervisorIds.TryGetValue(row.Person.Id, out var supervisors) ? string.Join(" ", supervisors) : null)"
+                                        data-unassigned-leaf="@(Model.UnassignedLeafIds.Contains(row.Person.Id) ? "true" : null)"
                                         data-reporting-context="@(!matchedIds.Contains(row.Person.Id) ? "true" : null)" data-report-count="@Model.DirectReportCounts.GetValueOrDefault(row.Person.Id)">
                                         @await Html.PartialAsync("_ReportingPersonCard", (row, false, profileUrl))
                                     </li>
@@ -169,9 +184,9 @@
                     <header><h2 id="reporting-details-title">@L["Employee details"]</h2><button type="button" class="reporting-icon-button" data-reporting-details-close aria-label="@L["Close employee details"]">@await Html.PartialAsync("_DirectoryIcon", "close")</button></header>
                     <div class="reporting-details-body" data-reporting-details-body></div>
                     <footer>
-                        @if (assignmentUrl is not null)
+                        @if (Model.CanChangeReportingLine)
                         {
-                            <a class="reporting-button" data-reporting-assignment-link target="_top" data-smooth-navigation="off">@L["Change assignment"]</a>
+                            <button type="button" class="reporting-button" data-reporting-change-supervisor>@L["Change supervisor"]</button>
                         }
                         <a class="reporting-button reporting-profile-link" data-reporting-profile-link data-employee-popup-next="@L["Employee details"]"
                                 data-employee-popup-return="@L["Back to reporting structure"]" data-smooth-navigation="off">@L["View employee"] @await Html.PartialAsync("_DirectoryIcon", "arrow-right")</a></footer>
@@ -194,14 +209,124 @@
                 <span class="reporting-legend-item" data-reporting-level="2">@L["Level 2"]</span>
                 <span class="reporting-legend-item" data-reporting-level="3">@L["Level 3"]</span>
                 <span class="reporting-legend-item">@L["Level 4+"]</span>
-                <span class="reporting-read-only">@(assignmentUrl is not null
+                <span class="reporting-read-only">@(Model.CanChangeReportingLine
                     ? L["Drag an employee onto a new supervisor to review the change."]
                     : L["Read-only · Employees without login accounts are included"])</span>
             }
             else { <span>@L["Read-only · Employees without login accounts are included"]</span> }
         </footer>
+        <dialog id="reporting-review-dialog" class="reporting-review-dialog" data-reporting-review-dialog
+                aria-labelledby="reporting-review-title" data-review-employee="@Model.ReviewEmployeeId">
+            <header>
+                <div>
+                    <h2 id="reporting-review-title">@L["Links to review"]</h2>
+                </div>
+                <button type="button" class="reporting-icon-button" data-reporting-review-close aria-label="@L["Close"]">
+                    @await Html.PartialAsync("_DirectoryIcon", "close")
+                </button>
+            </header>
+            <div class="reporting-review-body">
+                @if (Model.ReviewRows.Count == 0)
+                {
+                    <div class="reporting-review-empty">
+                        <span class="reporting-review-empty-icon">@await Html.PartialAsync("_DirectoryIcon", "check")</span>
+                        <h3>@L["No reporting links to review"]</h3>
+                    </div>
+                }
+                else
+                {
+                    <ul class="reporting-review-list">
+                        @foreach (var row in Model.ReviewRows)
+                        {
+                            <li class="reporting-review-item">
+                                <div class="reporting-review-item-heading">
+                                    <span class="reporting-review-warning-icon">@await Html.PartialAsync("_DirectoryIcon", "warning")</span>
+                                    <div class="reporting-review-person">
+                                        <strong>@row.Person.Name</strong>
+                                        <small>@row.Person.Number · @row.Person.Position · @row.Person.Department</small>
+                                    </div>
+                                    <a class="reporting-button" data-reporting-review-employee="@row.Person.Id" data-smooth-navigation="off"
+                                       asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug"
+                                       asp-route-scope="@Model.Scope" asp-route-popup="@Model.PopupRoute" asp-route-View="hierarchy"
+                                       asp-route-Search="@row.Person.Number" asp-route-ReviewEmployeeId="@row.Person.Id">
+                                        @(Model.CanChangeReportingLine ? L["Fix reporting line"] : L["Review reporting line"])
+                                        @await Html.PartialAsync("_DirectoryIcon", "arrow-right")
+                                    </a>
+                                </div>
+                                <p class="reporting-review-manager"><span>@L["Current supervisor"]</span> @row.ReportsTo</p>
+                                @if (!string.IsNullOrWhiteSpace(row.Person.RequiredSupervisorPositionName))
+                                {
+                                    <p class="reporting-review-manager"><span>@L["Required supervisor position"]</span> @row.Person.RequiredSupervisorPositionName</p>
+                                }
+                                <p class="reporting-review-reason">@row.Issue</p>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </dialog>
     </section>
 
+    @if (Model.CanChangeReportingLine && Model.ChartRows.Count > 0)
+    {
+        <dialog class="reporting-assignment-dialog" data-reporting-confirmation aria-labelledby="reporting-confirmation-title">
+            <form method="post" action="@Url.Page("/Dashboard/ReportingStructure", "ChangeSupervisor", new { roleDashboard = Model.Definition.Slug, scope = Model.Scope, Model.Search, Model.Department, popup = Model.PopupRoute })" data-smooth-navigation="off">
+                @Html.AntiForgeryToken()
+                <header class="reporting-assignment-header">
+                    <h2 id="reporting-confirmation-title">@L["Change supervisor"]</h2>
+                    <p data-assignment-employee></p>
+                </header>
+                <div class="reporting-assignment-body">
+                <p class="reporting-issue" data-assignment-issue hidden></p>
+                <input type="hidden" name="employeeId" />
+                <input type="hidden" name="rowVersion" />
+                <dl class="reporting-current-supervisor"><dt>@L["Current supervisor"]</dt><dd data-assignment-current></dd></dl>
+                <template data-eligible-supervisor-options>
+                    @foreach (var supervisor in Model.SupervisorOptions)
+                    {
+                        <option value="@supervisor.Id" data-name="@supervisor.Name">@supervisor.Name · @supervisor.Number · @supervisor.Position</option>
+                    }
+                </template>
+                <label><span>@L["New supervisor"]</span><select name="supervisorId" aria-describedby="reporting-supervisor-error" data-placeholder="@L["Select supervisor…"]" data-unassigned="@L["Leave unassigned"]" required></select>
+                    <small id="reporting-supervisor-error" data-assignment-field-error="supervisorId" hidden></small>
+                </label>
+                <p class="reporting-assignment-hint" data-no-eligible-supervisors hidden>@L["No other eligible supervisors."]</p>
+                <label class="reporting-assignment-warning" data-confirm-unassignment hidden>
+                    <input type="checkbox" name="unassignConfirmed" value="true" disabled />
+                    <span>@L["I confirm this employee will have no supervisor."]</span>
+                </label>
+                <div class="reporting-assignment-fields">
+                <label><span>@L["Effective date"]</span><input type="date" name="effectiveDate" aria-describedby="reporting-date-error" value="@Model.AssignmentDate.ToString("yyyy-MM-dd")" min="@Model.AssignmentDate.ToString("yyyy-MM-dd")" required />
+                    <small id="reporting-date-error" data-assignment-field-error="effectiveDate" hidden></small>
+                </label>
+                <label><span>@L["Reason"]</span><select name="reasonId" aria-describedby="reporting-reason-error" required>
+                    <option value="">@L["Select reason"]</option>
+                    @foreach (var reason in Model.AssignmentReasons)
+                    {
+                        <option value="@reason.Id">@reason.ValueName</option>
+                    }
+                </select><small id="reporting-reason-error" data-assignment-field-error="reasonId" hidden></small></label>
+                </div>
+                <p id="reporting-assignment-error" class="company-alert error" data-assignment-error data-fallback="@L["The reporting line could not be saved."]" role="alert" hidden></p>
+                <label class="reporting-assignment-warning" data-assignment-warning hidden>
+                    <input type="checkbox" name="acknowledgeWarning" value="true" aria-describedby="reporting-assignment-error" />
+                    <span>@L["I understand that this assignment exceeds the position’s headcount limit."]</span>
+                </label>
+                </div>
+                <footer>
+                    <button type="button" class="reporting-button" data-reporting-cancel-assignment>@L["Cancel"]</button>
+                    <button type="submit" class="dashboard-button company-primary-button reporting-assignment-save">
+                        <span data-reporting-save-label>@L["Save changes"]</span>
+                        <span data-reporting-saving-label aria-hidden="true"><i class="reporting-save-spinner"></i>@L["Saving…"]</span>
+                    </button>
+                </footer>
+            </form>
+        </dialog>
+    }
+
+    <template data-reporting-reconnect-copy
+              data-moving="@L["Moving to {0}…"]" data-now-reports-to="@L["{0} now reports to {1}"]"
+              data-supervisor-cleared="@L["{0} no longer has a supervisor"]" data-undo="@L["Undo"]"></template>
     <template data-reporting-details-template>
         <div class="reporting-details-person"><span data-detail-avatar></span><div><h3 data-detail-name></h3><small data-detail-number></small></div></div>
         <dl>
@@ -221,5 +346,6 @@
     <script src="~/vendor/html2canvas/html2canvas-1.4.1.min.js" asp-append-version="true" defer></script>
     <script src="~/js/reporting-pdf.js" asp-append-version="true" defer></script>
     <script src="~/js/reporting-structure-print.js" asp-append-version="true" defer></script>
+    <script src="~/js/reporting-reconnect.js" asp-append-version="true" defer></script>
     <script src="~/js/reporting-structure.js" asp-append-version="true" defer></script>
 }

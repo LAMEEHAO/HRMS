@@ -4,10 +4,11 @@
     if (!button || button.dataset.ready) return;
     button.dataset.ready = 'true';
 
-    const stylesheetUrl = new URL('../css/reporting-structure-print.css', document.currentScript.src);
+    const stylesheetUrl = document.querySelector('[data-reporting-print-stylesheet]')?.href;
     const status = page.querySelector('[data-reporting-print-status]');
     const cardWidth = 240;
     const minScale = .5;
+    const comfortableScale = .8;
     const rasterScale = 2;
     const svgNamespace = 'http://www.w3.org/2000/svg';
 
@@ -42,7 +43,7 @@
         const face = element(doc, 'div', 'reporting-node');
         face.append(...control.childNodes);
         control.replaceWith(face);
-        card.querySelector('.reporting-node-issue')?.remove();
+        if (source.closest('li[data-unassigned-leaf="true"]')) card.setAttribute('data-reporting-unassigned', '');
         card.querySelectorAll('[title]').forEach(node => node.removeAttribute('title'));
         return card;
     }
@@ -82,7 +83,7 @@
         doc.documentElement.lang = document.documentElement.lang;
         const stylesheet = doc.createElement('link');
         stylesheet.rel = 'stylesheet';
-        stylesheet.href = stylesheetUrl.href;
+        stylesheet.href = stylesheetUrl;
         await new Promise((resolve, reject) => {
             stylesheet.onload = resolve;
             stylesheet.onerror = reject;
@@ -161,7 +162,38 @@
 
     function reportingPages(doc, source, cards, available) {
         const rows = [...source.querySelectorAll('li[data-person-id]')].filter(row => row.dataset.reportingContext !== 'true');
-        const nodes = rows.map((row, index) => ({ row, card: cards[index], children: [] }));
+        const allNodes = rows.map((row, index) => ({ row, card: cards[index], children: [] }));
+        const unassigned = allNodes.filter(node => node.row.dataset.unassignedLeaf === 'true');
+        const nodes = allNodes.filter(node => !unassigned.includes(node));
+        const pitch = cardWidth + 24;
+        const unassignedColumns = Math.max(1, Math.min(4, unassigned.length, Math.floor((available.width / minScale + 24) / pitch)));
+        const unassignedWidth = unassignedColumns * pitch - 24;
+        const unassignedRows = [];
+        for (let offset = 0; offset < unassigned.length; offset += unassignedColumns) {
+            const row = element(doc, 'div', 'reporting-print-unassigned-row');
+            row.append(...unassigned.slice(offset, offset + unassignedColumns).map(node => node.card.cloneNode(true)));
+            unassignedRows.push(row);
+        }
+
+        function unassignedSection(rows) {
+            const section = element(doc, 'section', 'reporting-print-unassigned');
+            section.style.width = `${unassignedWidth}px`;
+            const title = element(doc, 'h2', 'reporting-print-unassigned-title');
+            title.textContent = `${source.dataset.unassignedLabel}\u00a0·\u00a0${unassigned.length}`;
+            section.append(title, ...rows.map(row => row.cloneNode(true)));
+            return section;
+        }
+
+        const section = unassignedSection(unassignedRows);
+        doc.body.append(section);
+        const sectionHeight = unassigned.length ? section.getBoundingClientRect().height : 0;
+        const headerHeight = unassigned.length ? section.children[1].getBoundingClientRect().top - section.getBoundingClientRect().top : 0;
+        const unassignedTracks = [...section.children].slice(1).map(row => {
+            const bounds = row.getBoundingClientRect();
+            return { start: bounds.top, end: bounds.bottom, node: row };
+        });
+        section.remove();
+
         const byId = new Map(nodes.map(node => [node.row.dataset.personId, node]));
         const roots = [];
         for (const node of nodes) {
@@ -170,31 +202,39 @@
             else roots.push(node);
         }
 
-        const pitch = cardWidth + 24;
         const tiers = [];
         let nextSlot = 0;
         function place(node, level) {
             (tiers[level] ??= []).push(node);
             if (!node.children.length) node.slot = nextSlot++;
             else {
+                const firstSlot = nextSlot;
                 node.children.forEach(child => place(child, level + 1));
-                node.slot = (node.children[0].slot + node.children.at(-1).slot) / 2;
+                node.slot = (firstSlot + nextSlot - 1) / 2;
             }
         }
         roots.forEach(root => place(root, 0));
-        const width = (nextSlot - 1) * pitch + cardWidth;
+        const width = nextSlot ? (nextSlot - 1) * pitch + cardWidth : 0;
         const heights = tiers.map(tier => Math.ceil(Math.max(...tier.map(node => node.card.getBoundingClientRect().height))));
-        const tierGap = 30;
+        const tierGap = 36;
         let y = 0;
         const vertical = tiers.map((tier, index) => {
-            const height = heights[index];
+            const cardHeight = heights[index];
+            const height = cardHeight + (tier.some(node => node.children.length) ? 32 : 0);
             const range = { start: y, end: y + height };
-            for (const node of tier) Object.assign(node, { y, height });
+            for (const node of tier) Object.assign(node, { y, cardHeight, height: cardHeight + (node.children.length ? 32 : 0) });
             y += height + tierGap;
             return range;
         });
-        const height = y - tierGap;
-        const scale = Math.max(minScale, fitScale(width, height, available));
+        const height = Math.max(0, y - tierGap);
+        const sectionGap = height && sectionHeight ? 28 : 0;
+        const totalWidth = Math.max(width, unassigned.length ? unassignedWidth : 0);
+        const totalHeight = height + sectionGap + sectionHeight;
+        const fullScale = fitScale(totalWidth, totalHeight, available);
+        const firstRowHeight = unassignedTracks.length ? unassignedTracks[0].end - unassignedTracks[0].start : 0;
+        const scale = Math.max(minScale, unassigned.length && fullScale < comfortableScale
+            ? fitScale(totalWidth, height + sectionGap + headerHeight + firstRowHeight, available)
+            : fullScale);
         const splitWidth = width * scale > available.width;
         nodes.forEach(node => { node.x = (splitWidth ? Math.round(node.slot) : node.slot) * pitch; });
         const slots = [...new Set(nodes.map(node => node.x))].sort((a, b) => a - b).map(start => ({ start, end: start + cardWidth }));
@@ -238,10 +278,37 @@
                 chart.append(drawConnections(doc, nodes, bounds));
                 for (const node of included) {
                     const card = node.card.cloneNode(true);
-                    Object.assign(card.style, { left: `${node.x - x}px`, top: `${node.y - y}px`, height: `${node.height}px` });
+                    Object.assign(card.style, { left: `${node.x - x}px`, top: `${node.y - y}px`, height: `${node.cardHeight}px` });
                     chart.append(card);
+                    if (node.children.length) {
+                        const count = node.children.length;
+                        const chip = element(doc, 'span', 'reporting-print-report-count');
+                        chip.textContent = count === 1 ? t('1 report') : t('{0} reports', count);
+                        Object.assign(chip.style, { left: `${node.x - x + cardWidth / 2}px`, top: `${node.y - y + node.cardHeight + 6}px` });
+                        chart.append(chip);
+                    }
                 }
                 tiles.push(chart);
+            }
+        }
+
+        if (unassigned.length) {
+            // Keep the unassigned grid below the hierarchy when it fits, and repeat its heading on continuation pages.
+            const limit = available.height / scale;
+            const last = tiles.at(-1);
+            const remaining = last ? limit - parseFloat(last.style.height) - sectionGap - headerHeight : 0;
+            let firstGroup = [];
+            if (remaining > 0) {
+                firstGroup = unassignedTracks.filter(track => track.end - unassignedTracks[0].start <= remaining);
+            }
+            if (firstGroup.length) {
+                const combined = element(doc, 'div', 'reporting-print-tree-page');
+                combined.append(last, unassignedSection(firstGroup.map(track => track.node)));
+                tiles[tiles.length - 1] = combined;
+            }
+            const remainingTracks = unassignedTracks.slice(firstGroup.length);
+            for (const group of groupsThatFit(remainingTracks, limit - headerHeight)) {
+                tiles.push(unassignedSection(group.map(track => track.node)));
             }
         }
         return { charts: tiles, scale };
@@ -255,7 +322,7 @@
         const bands = [...source.querySelectorAll('.reporting-position-band')];
         const widest = Math.max(...bands.map(band => band.querySelectorAll('.reporting-person').length));
         const maxColumns = Math.max(1, Math.floor((available.width / minScale - labelWidth - padding + gap) / (cardWidth + gap)));
-        const columns = Math.min(widest, maxColumns);
+        const columns = Math.min(widest, maxColumns, 4);
         const width = labelWidth + padding + columns * cardWidth + (columns - 1) * gap;
         let firstCard = 0;
         const measure = element(doc, 'div', 'reporting-print-bands');
@@ -288,7 +355,9 @@
             measure.append(full);
             return { label, full, tinted };
         });
-        const scale = Math.max(minScale, fitScale(width, measure.getBoundingClientRect().height, available));
+        const fullScale = fitScale(width, measure.getBoundingClientRect().height, available);
+        const scale = Math.max(minScale, fullScale < comfortableScale
+            ? Math.min(1, available.width / width) : fullScale);
         const limit = available.height / scale;
         const pieces = [];
         for (const section of sections) {
