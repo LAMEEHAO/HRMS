@@ -168,7 +168,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
                     var defaultReason = isPromotion
                         ? $"Promotion to {targetPos.PositionTitle} ({targetPos.GradeCode})"
                         : $"Job grade change to {targetPos.PositionTitle} ({targetPos.GradeCode})";
-                    TempData["SalaryHandoffUrl"] = Url.Page("/Payroll/Bonuses", new
+                    TempData["SalaryHandoffUrl"] = Url.Page("/Payroll/RewardAssignment", new
                     {
                         openSalary = true,
                         employeeId = Input.EmployeeId,

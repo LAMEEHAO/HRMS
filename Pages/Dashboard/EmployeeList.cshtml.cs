@@ -914,7 +914,7 @@ public sealed class EmployeeListModel(
 
         var effectiveDate = AssignmentHistory.FirstOrDefault(h => h.To is null)?.From ?? today;
         if (effectiveDate < today) effectiveDate = today;
-        var assignUrl = Url.Page("/Payroll/Bonuses", new
+        var assignUrl = Url.Page("/Payroll/RewardAssignment", new
         {
             openSalary = true,
             employeeId = employee.Id,
