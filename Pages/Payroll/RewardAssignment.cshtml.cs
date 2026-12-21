@@ -17,7 +17,7 @@ using QuestPDF.Infrastructure;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public sealed class BonusesModel : PageModel
+public sealed class RewardAssignmentModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
@@ -74,7 +74,7 @@ public sealed class BonusesModel : PageModel
     public bool HasSalaryFilter => SalaryYear.HasValue || SalaryEmployeeId.HasValue;
     public string SalaryFilterSummary { get; private set; } = "";
 
-    public BonusesModel(
+    public RewardAssignmentModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
         IHrmsAuditWriter audit,
@@ -652,7 +652,12 @@ public sealed class BonusesModel : PageModel
                 && e.IsActive
                 && e.DeletedAt == null
             )
-            .Select(e => new { e.Id, e.FullName })
+            .Select(e => new
+            {
+                e.Id,
+                e.FullName,
+                e.JobGradeId,
+            })
             .FirstOrDefaultAsync();
         if (employee == null)
             return NotFound();
@@ -661,6 +666,34 @@ public sealed class BonusesModel : PageModel
         {
             Fail("You cannot change your own salary.");
             return RedirectToPage();
+        }
+
+        // The new salary must sit inside the min/max set for the employee's job grade.
+        if (employee.JobGradeId > 0)
+        {
+            var band = await _context
+                .Set<CompanyJobGrade>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(g =>
+                    g.CompanyId == companyId
+                    && g.JobGradeId == employee.JobGradeId
+                    && g.IsActive
+                    && g.DeletedAt == null
+                );
+
+            if (band != null && (newSalary < band.MinimumSalary || newSalary > band.MaximumSalary))
+            {
+                ModelState.AddModelError(
+                    "Salary.NewSalary",
+                    Loc.T(
+                        "Salary must be within the job grade range of RM {0} – RM {1}.",
+                        band.MinimumSalary.ToString("N2"),
+                        band.MaximumSalary.ToString("N2")
+                    )
+                );
+                await LoadPageAsync();
+                return Page(); // not a redirect, so the panel and the typed values stay
+            }
         }
 
         // Payroll already approved or paid for that month or later would not match the new salary.
@@ -908,7 +941,7 @@ public sealed class BonusesModel : PageModel
     {
         public long EmployeeId { get; set; }
         public decimal NewSalary { get; set; }
-        public DateOnly EffectiveDate { get; set; }
+        public DateOnly EffectiveDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
         public string? Reason { get; set; }
     }
 

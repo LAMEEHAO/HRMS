@@ -460,7 +460,7 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("bonus", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Payroll/Bonuses", new { roleDashboard, scope = "Own" });
+            return RedirectToPage("/Payroll/RewardAssignment", new { roleDashboard, scope = "Own" });
         }
 
         if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase))

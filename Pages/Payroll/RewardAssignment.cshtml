@@ -1,5 +1,5 @@
 @page
-@model HrmsLogin.Pages.Payroll.BonusesModel
+@model HrmsLogin.Pages.Payroll.RewardAssignmentModel
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = L[name: "Reward Assignments"].Value;
@@ -539,8 +539,8 @@
 
                                     </small>
 
-                                    <a class="ms-mini-button sm" asp-page="./Bonuses" asp-page-handler="SalaryHistoryPdf"
-                                       asp-route-salaryYear="@Model.SalaryYear"
+                                    <a class="ms-mini-button sm" asp-page="./RewardAssignment"
+                                       asp-page-handler="SalaryHistoryPdf" asp-route-salaryYear="@Model.SalaryYear"
                                        asp-route-salaryEmployee="@Model.SalaryEmployeeId">
 
                                         @L["Download PDF"]
@@ -551,7 +551,7 @@
 
                             </header>
 
-                            <form method="get" asp-page="./Bonuses" asp-fragment="salaryHistoryCard"
+                            <form method="get" asp-page="./RewardAssignment" asp-fragment="salaryHistoryCard"
                                   class="company-filter-bar module-filter-bar">
 
                                 <label>
@@ -606,7 +606,7 @@
 
                                     {
 
-                                        <a class="company-clear-filter" asp-page="./Bonuses"
+                                        <a class="company-clear-filter" asp-page="./RewardAssignment"
                                            asp-fragment="salaryHistoryCard">@L["Clear"]</a>
 
                                     }
@@ -809,39 +809,25 @@
                                 </div>
 
                                 <div class="module-field span-two" id="salaryCurrent" style="display:none;">
-
                                     <div class="module-highlight">
-
                                         <small>@L["Current salary"]</small>
-
                                         <strong id="salaryCurrentAmount"></strong>
-
                                         <small id="salaryCurrentSince"></small>
-
                                     </div>
-
                                 </div>
 
                                 <div class="module-field span-two" id="salaryGrade" style="display:none;">
-
                                     <div class="module-highlight">
-
                                         <small>@L["Job grade"]</small>
-
                                         <strong id="salaryGradeName"></strong>
-
                                         <small id="salaryGradeRange"></small>
-
                                     </div>
-
                                 </div>
 
                                 <div class="module-field">
-
                                     <label asp-for="Salary.NewSalary">@L["New basic salary (RM)"]</label>
-
                                     <input asp-for="Salary.NewSalary" type="number" min="0.01" step="0.01" required />
-
+                                    <span asp-validation-for="Salary.NewSalary" class="text-danger"></span>
                                 </div>
 
                                 <div class="module-field">
