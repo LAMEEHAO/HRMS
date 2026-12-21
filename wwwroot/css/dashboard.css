@@ -15419,3 +15419,105 @@ body.modal-open {
 .live-validation-message.field-validation-valid {
   display: none;
 }
+
+.company-alert.salary-handoff-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.salary-band-warning-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid light-dark(#f59e0b, #b45309);
+  background: light-dark(#fffbeb, #452c0f);
+  color: light-dark(#92400e, #fde68a);
+}
+.salary-band-warning-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: light-dark(#f59e0b, #d97706);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+  flex: none;
+}
+.salary-band-warning-banner strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.salary-band-warning-banner p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: light-dark(#78350f, #fef3c7);
+}
+.salary-handoff-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.salary-handoff-copy p { margin: 0; }
+.salary-handoff-copy small {
+  display: block;
+  margin-top: 3px;
+  opacity: 0.88;
+  font-size: 12px;
+}
+.salary-handoff-btn {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* Assign New Salary inside Employee Details nested popup */
+.dashboard-body.dashboard-embedded-form:has(.salary-assign-popup) {
+  min-width: 0;
+  overflow: auto;
+  background: var(--dash-surface);
+}
+.dashboard-embedded-form .module-page.salary-assign-popup {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 16px 22px 24px;
+}
+.dashboard-embedded-form .module-page.salary-assign-popup .company-workspace {
+  display: block;
+  grid-template-columns: 1fr;
+  margin-top: 0;
+}
+.dashboard-embedded-form .module-page.salary-assign-popup .salary-popup-panel {
+  display: flex;
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.dashboard-embedded-form .module-page.salary-assign-popup .salary-popup-panel .company-form {
+  padding: 4px 0 0;
+}
+.dashboard-embedded-form .module-page.salary-assign-popup .salary-popup-panel .company-form footer {
+  position: static;
+  margin: 18px 0 0;
+  padding: 14px 0 0;
+  background: transparent;
+}
+@media (max-width: 600px) {
+  .dashboard-embedded-form .module-page.salary-assign-popup {
+    padding: 12px 14px 20px;
+  }
+}

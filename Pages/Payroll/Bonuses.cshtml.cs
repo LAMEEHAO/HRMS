@@ -68,6 +68,27 @@ public sealed class BonusesModel : PageModel
     [BindProperty(SupportsGet = true, Name = "salaryEmployee")]
     public long? SalaryEmployeeId { get; set; }
 
+    [BindProperty(SupportsGet = true, Name = "openSalary")]
+    public bool OpenSalary { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "employeeId")]
+    public long? PrefillEmployeeId { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "effectiveDate")]
+    public DateOnly? PrefillEffectiveDate { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "reason")]
+    public string? PrefillReason { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "popup")]
+    public string? PopupParam { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "salarySaved")]
+    public string? SalarySavedParam { get; set; }
+
+    public bool InPopup => PopupParam == "1" || string.Equals(PopupParam, "true", StringComparison.OrdinalIgnoreCase);
+    public bool SalarySavedInPopup => InPopup && SalarySavedParam == "1";
+
     public List<int> SalaryYears { get; private set; } = new();
     public List<EmployeeOption> SalaryEmployees { get; private set; } = new();
     public int SalaryChangesTotal { get; private set; }
@@ -168,6 +189,21 @@ public sealed class BonusesModel : PageModel
             return Forbid();
 
         await LoadPageAsync();
+        if (OpenSalary && CanAssignSalary)
+        {
+            if (PrefillEmployeeId.HasValue && Employees.Any(e => e.Id == PrefillEmployeeId.Value))
+                Salary.EmployeeId = PrefillEmployeeId.Value;
+            Salary.EffectiveDate = PrefillEffectiveDate ?? DateOnly.FromDateTime(DateTime.Today);
+            if (!string.IsNullOrWhiteSpace(PrefillReason))
+            {
+                var clean = PrefillReason.Trim();
+                Salary.Reason = clean.Length > 500 ? clean[..500] : clean;
+            }
+        }
+        else if (Salary.EffectiveDate == default)
+        {
+            Salary.EffectiveDate = DateOnly.FromDateTime(DateTime.Today);
+        }
         return Page();
     }
 
@@ -633,6 +669,19 @@ public sealed class BonusesModel : PageModel
             return m;
         }
 
+        IActionResult Back(bool saved = false) =>
+            InPopup
+                ? RedirectToPage(new
+                {
+                    popup = "1",
+                    openSalary = true,
+                    employeeId = Salary.EmployeeId > 0 ? Salary.EmployeeId : (long?)null,
+                    effectiveDate = effective != default ? effective.ToString("yyyy-MM-dd") : null,
+                    reason = string.IsNullOrWhiteSpace(Salary.Reason) ? null : Salary.Reason.Trim(),
+                    salarySaved = saved ? "1" : null
+                })
+                : RedirectToPage();
+
         if (
             Salary.EmployeeId <= 0
             || newSalary <= 0
@@ -641,7 +690,7 @@ public sealed class BonusesModel : PageModel
         )
         {
             Fail("Choose an employee, a salary above zero and an effective date.");
-            return RedirectToPage();
+            return Back();
         }
 
         var employee = await _context
@@ -660,7 +709,7 @@ public sealed class BonusesModel : PageModel
         if (await IsOwnRecordAsync(employee.Id))
         {
             Fail("You cannot change your own salary.");
-            return RedirectToPage();
+            return Back();
         }
 
         // Payroll already approved or paid for that month or later would not match the new salary.
@@ -676,7 +725,7 @@ public sealed class BonusesModel : PageModel
             Fail(
                 "Payroll for that month or later is already approved or paid. Choose a later effective date."
             );
-            return RedirectToPage();
+            return Back();
         }
 
         var history = _context.Set<EmployeeSalaryHistory>();
@@ -685,7 +734,7 @@ public sealed class BonusesModel : PageModel
         if (rows.Any(h => h.EffectiveFrom >= effective))
         {
             Fail("A salary already starts on or after that date. Choose a later date.");
-            return RedirectToPage();
+            return Back();
         }
 
         var current = rows.Where(h =>
@@ -696,7 +745,7 @@ public sealed class BonusesModel : PageModel
         if (current != null && current.BasicSalary == newSalary)
         {
             Fail("That is already the employee's salary on that date.");
-            return RedirectToPage();
+            return Back();
         }
 
         var template = current ?? rows.OrderByDescending(h => h.EffectiveFrom).FirstOrDefault();
@@ -705,7 +754,7 @@ public sealed class BonusesModel : PageModel
             Fail(
                 "This employee has no salary record to copy the salary type from. Add their first salary on the employee profile."
             );
-            return RedirectToPage();
+            return Back();
         }
 
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId);
@@ -765,7 +814,7 @@ public sealed class BonusesModel : PageModel
         TempData["Success"] = Loc.T(
             "New salary assigned. Payroll uses it from the effective date."
         );
-        return RedirectToPage();
+        return Back(saved: true);
     }
 
     public async Task<IActionResult> OnPostCreateAsync()

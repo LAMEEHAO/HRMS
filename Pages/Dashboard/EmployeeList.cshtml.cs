@@ -248,8 +248,12 @@ public sealed class EmployeeListModel(
 
     [BindProperty] public EmployeeInput Input { get; set; } = new();
 
+    [BindProperty(SupportsGet = true)] public long? OpenDetailsId { get; set; }
     public bool InPopup => Request.Query["popup"] == "1";
     public string? PopupDestination { get; private set; }
+    public bool CanAssignSalary { get; private set; }
+    public sealed record SalaryBandAlert(string Title, string Detail, string AssignUrl);
+    public SalaryBandAlert? SalaryMismatchAlert { get; private set; }
 
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
@@ -305,6 +309,7 @@ public sealed class EmployeeListModel(
             if (SelectedMode == "details")
             {
                 await LoadProfileAsync(SelectedEmployee, cancellationToken);
+                await LoadSalaryMismatchAsync(SelectedEmployee, cancellationToken);
                 LoginAccount = await LoadLoginAccountAsync(SelectedEmployee.Id, cancellationToken);
                 if (LoginAccount is null && !IsTeamScope && CanManageLoginAccounts && existingLogins is not null)
                     LoginCreation = await existingLogins.OptionsAsync(SelectedEmployee.Id, User, cancellationToken);
@@ -860,6 +865,64 @@ public sealed class EmployeeListModel(
         JobGrades = options["grade"].ToList();
         EmploymentTypes = options["EMPLOYMENT_TYPE"].ToList();
         EmploymentStatuses = options["EMPLOYMENT_STATUS"].ToList();
+    }
+
+    private async Task LoadSalaryMismatchAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
+    {
+        if (IsTeamScope || !employee.IsActive) return;
+        CanAssignSalary = await PayrollPageAccess.HasAsync(
+            navigation, User, "bonus", a => a.CanApprove, cancellationToken, "SUPER_ADMIN", "HR_MANAGER");
+        if (!CanAssignSalary) return;
+
+        var band = await db.CompanyJobGrades.AsNoTracking()
+            .Where(g => g.CompanyId == _companyId && g.JobGradeId == employee.JobGradeId && g.IsActive && g.DeletedAt == null)
+            .Select(g => new { g.MinimumSalary, g.MaximumSalary })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (band is null) return;
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var salaries = await db.Set<EmployeeSalaryHistory>().AsNoTracking()
+            .Where(h => h.EmployeeId == employee.Id)
+            .OrderByDescending(h => h.EffectiveFrom)
+            .ToListAsync(cancellationToken);
+        var current = salaries.FirstOrDefault(h => h.EffectiveFrom <= today && (h.EffectiveTo == null || h.EffectiveTo >= today));
+        var scheduled = salaries.FirstOrDefault(h => h.EffectiveFrom > today);
+
+        bool FitsBand(decimal amount) => amount >= band.MinimumSalary && amount <= band.MaximumSalary;
+        if (scheduled is not null && FitsBand(scheduled.BasicSalary)) return;
+
+        string? title = null;
+        string? detail = null;
+        var bandText = $"RM {band.MinimumSalary:N2} – RM {band.MaximumSalary:N2}";
+        if (current is null)
+        {
+            title = Loc.T("No basic salary on record for {0}", employee.JobGradeCode);
+            detail = Loc.T("Grade {0} salary band is {1}. Assign a basic salary in Reward Assignments to resolve.", employee.JobGradeCode, bandText);
+        }
+        else if (current.BasicSalary < band.MinimumSalary)
+        {
+            title = Loc.T("Basic salary is below {0} minimum", employee.JobGradeCode);
+            detail = Loc.T("Current basic salary (RM {0}) is below the {1} salary band ({2}). Update the employee's salary in Reward Assignments.", current.BasicSalary.ToString("N2"), employee.JobGradeCode, bandText);
+        }
+        else if (current.BasicSalary > band.MaximumSalary)
+        {
+            title = Loc.T("Basic salary exceeds {0} maximum", employee.JobGradeCode);
+            detail = Loc.T("Current basic salary (RM {0}) exceeds the {1} salary band ({2}). Update the employee's salary in Reward Assignments.", current.BasicSalary.ToString("N2"), employee.JobGradeCode, bandText);
+        }
+
+        if (title is null || detail is null) return;
+
+        var effectiveDate = AssignmentHistory.FirstOrDefault(h => h.To is null)?.From ?? today;
+        if (effectiveDate < today) effectiveDate = today;
+        var assignUrl = Url.Page("/Payroll/Bonuses", new
+        {
+            openSalary = true,
+            employeeId = employee.Id,
+            effectiveDate = effectiveDate.ToString("yyyy-MM-dd"),
+            reason = $"Salary adjustment for {employee.PositionTitle} ({employee.JobGradeCode})"
+        });
+        if (!string.IsNullOrWhiteSpace(assignUrl))
+            SalaryMismatchAlert = new SalaryBandAlert(title, detail, assignUrl);
     }
 
     private async Task LoadAssignmentSummaryAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)

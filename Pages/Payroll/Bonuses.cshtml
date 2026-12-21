@@ -5,14 +5,25 @@
     ViewData["Title"] = L[name: "Reward Assignments"].Value;
     ViewData["CurrentModule"] = "bonus";
 
-    // Keep the Salary tab selected after salary filtering or salary-form validation.
+    var inPopup = Model.InPopup;
+    ViewData["EmbeddedForm"] = inPopup;
+
+    // Keep the Salary tab selected after salary filtering, salary-form validation, or popup/handoff open.
     var showSalaryTab = Model.CanAssignSalary &&
-        ((!ViewData.ModelState.IsValid &&
+        (inPopup || Model.OpenSalary ||
+         (!ViewData.ModelState.IsValid &&
           ViewData.ModelState.Keys.Any(key => key.StartsWith("Salary."))) ||
          Model.HasSalaryFilter);
 }
 
-<div class="dashboard-enter company-page setup-page module-page bonus-page">
+<div class="dashboard-enter company-page setup-page module-page bonus-page @(inPopup ? "salary-assign-popup" : null)"
+     data-employee-popup-title="@(inPopup ? L["Assign New Salary"].Value : null)">
+    @if (Model.SalarySavedInPopup)
+    {
+        <div data-salary-popup-done="true" data-salary-message="@(TempData["Success"] as string ?? L["New salary assigned."].Value)" hidden></div>
+    }
+    @if (!inPopup)
+    {
     @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Reward Assignments"].Value))
 
     <!--Header-->
@@ -48,15 +59,18 @@
 
         </div>
     }
+    }
 
     <!--Error Messages-->
     @if (TempData["Error"] is string error)
     {
-        <div class="company-alert error" role="alert"><span>!</span>
+        <div class="company-alert error" role="alert" data-toast-persistent="@(inPopup ? "true" : null)"><span>!</span>
             <p>@error</p>
         </div>
     }
 
+    @if (!inPopup)
+    {
     <!-- Navigation Bar -->
     <nav class="subnav-tabs" role="tablist" aria-label="Payroll sections">
         <button type="button" class="@(showSalaryTab ? "" : "active")" role="tab" id="bonusTabButton"
@@ -365,6 +379,7 @@
             </aside>
         </div>
     </section>
+    }
 
     @if (Model.CanAssignSalary)
     {
@@ -372,6 +387,8 @@
         <section id="salaryTab" class="bonus-tab-content" role="tabpanel" aria-labelledby="salaryTabButton" data-tab-panel
                  hidden="@(!showSalaryTab)">
 
+            @if (!inPopup)
+            {
             <section class="company-metric-grid cols-1" aria-label="@L["Salary summary"]">
                 <article>
                     <span class="company-metric-icon active">↗</span>
@@ -381,8 +398,11 @@
                     </div>
                 </article>
             </section>
+            }
 
             <div class="company-workspace">
+                @if (!inPopup)
+                {
                 <div style="display: flex; flex-direction: column; gap: 32px;">
                     <!-- SALARY / JOB GRADE MISMATCH TABLE -->
 
@@ -747,16 +767,19 @@
 
                     }
                 </div>
+                }
 
                 <!-- ASSIGN SALARY PANEL -->
 
                 @if (Model.CanAssignSalary)
 
                 {
-
-                    <aside id="salaryPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
+                    var autoOpenSalary = inPopup || Model.OpenSalary;
+                    <aside id="salaryPanel" class="content-cards company-editor module-panel @(autoOpenSalary ? "is-open" : null) @(inPopup ? "salary-popup-panel" : null)" data-module-panel="auto"
                            hidden="@(!showSalaryTab)">
 
+                        @if (!inPopup)
+                        {
                         <header>
 
                             <div><span>@L["Compensation"]</span>
@@ -768,8 +791,10 @@
                             <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
 
                         </header>
+                        }
 
                         <form method="post" asp-page-handler="AssignSalary" class="company-form" id="salaryForm">
+                            @if (inPopup) { <input type="hidden" name="popup" value="1" /> }
 
                             <div class="company-form-grid">
 
@@ -840,7 +865,7 @@
 
                                     <label asp-for="Salary.NewSalary">@L["New basic salary (RM)"]</label>
 
-                                    <input asp-for="Salary.NewSalary" type="number" min="0.01" step="0.01" required />
+                                    <input asp-for="Salary.NewSalary" type="number" min="0.01" step="0.01" value="@(Model.Salary.NewSalary > 0 ? Model.Salary.NewSalary.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "")" required />
 
                                 </div>
 
@@ -848,7 +873,7 @@
 
                                     <label asp-for="Salary.EffectiveDate">@L["Effective date"]</label>
 
-                                    <input asp-for="Salary.EffectiveDate" type="date" required />
+                                    <input asp-for="Salary.EffectiveDate" type="date" value="@(Model.Salary.EffectiveDate == default ? DateTime.Today.ToString("yyyy-MM-dd") : Model.Salary.EffectiveDate.ToString("yyyy-MM-dd"))" required />
 
                                 </div>
 
@@ -876,8 +901,16 @@
 
                             <footer>
 
-                                <button type="button" class="dashboard-button company-cancel-button"
-                                        data-module-panel-close>@L["Cancel"]</button>
+                                @if (inPopup)
+                                {
+                                    <button type="button" class="dashboard-button company-cancel-button"
+                                            data-employee-popup-close>@L["Cancel"]</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="dashboard-button company-cancel-button"
+                                            data-module-panel-close>@L["Cancel"]</button>
+                                }
 
                                 <button type="submit" class="dashboard-button company-primary-button">@L["Assign Salary"]</button>
 
@@ -891,6 +924,7 @@
             </div>
         </section>
     }
+</div>
 
     @section Scripts {
         <script>
@@ -1015,7 +1049,8 @@
                 var old = opt ? opt.dataset.salary : '';
                 var amount = parseFloat(f.querySelector('[name="Salary.NewSalary"]').value || '0').toFixed(2);
                 var date = f.querySelector('[name="Salary.EffectiveDate"]').value;
-                if (!confirm('Change basic salary for ' + name + ' from RM ' + old + ' to RM ' + amount +
+                var oldPart = old && old !== 'none' ? 'from RM ' + old + ' ' : '';
+                if (!confirm('Change basic salary for ' + name + ' ' + oldPart + 'to RM ' + amount +
                     ' effective ' + date + '?\nPayroll will use it from that date.')) e.preventDefault();
             });
 

@@ -29,6 +29,10 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public List<ExitHistoryRow> Exits { get; private set; } = [];
     public bool CanEdit { get; private set; }
     public bool CanViewAssetClearance { get; private set; }
+    public bool CanAssignSalary { get; private set; }
+    public sealed record GradeBandInfo(decimal? Min, decimal? Max);
+    public Dictionary<long, GradeBandInfo> GradeSalaryBands { get; private set; } = [];
+    public decimal? CurrentBasicSalary { get; private set; }
     [BindProperty(SupportsGet = true)] public string Action { get; set; } = "assignment";
     [BindProperty(SupportsGet = true)] public string? SourceModule { get; set; }
     [BindProperty] public LifecycleInput Input { get; set; } = new();
@@ -83,6 +87,8 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         if (Definition == null) return false;
         var assetClearance=await navigation.GetModuleAccessAsync(User,AssetExitClearanceService.Slug,ct);
         CanViewAssetClearance=assetClearance?.DataScope is "COMPANY" or "ORGANIZATION";
+        CanAssignSalary = await PayrollPageAccess.HasAsync(
+            navigation, User, "bonus", a => a.CanApprove, ct, "SUPER_ADMIN", "HR_MANAGER");
         var slug = Action switch { "exit" or "reactivate" => RetiredModuleSlugs.EmployeeExitSlug, "history" => "team-assignment-history", _ => RetiredModuleSlugs.EmploymentManagementSlug };
         if (SourceModule != null)
         {
@@ -146,7 +152,33 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
                     TempData["AssignmentScheduleMessage"] = message;
                     return RedirectToPage(null, null, new { roleDashboard, action = Action, SourceModule, id = Input.EmployeeId }, "assignment-history-heading");
                 }
-                if (await lifecycle.ChangeAsync(Input, ct))
+                var prevGrade = await db.Employees.AsNoTracking()
+                    .Where(e => e.Id == Input.EmployeeId && e.CompanyId == _company && e.DeletedAt == null)
+                    .Select(e => new { e.JobGradeId, e.JobGrade.GradeLevel })
+                    .SingleOrDefaultAsync(ct);
+                var targetPos = await db.Positions.AsNoTracking()
+                    .Where(p => p.Id == Input.PositionId && p.CompanyId == _company && p.DeletedAt == null)
+                    .Select(p => new { p.JobGradeId, p.JobGrade.GradeLevel, p.JobGrade.GradeCode, p.PositionTitle })
+                    .SingleOrDefaultAsync(ct);
+
+                var scheduled = await lifecycle.ChangeAsync(Input, ct);
+                if (CanAssignSalary && prevGrade != null && targetPos != null && targetPos.JobGradeId != prevGrade.JobGradeId)
+                {
+                    var isPromotion = targetPos.GradeLevel > prevGrade.GradeLevel;
+                    var defaultReason = isPromotion
+                        ? $"Promotion to {targetPos.PositionTitle} ({targetPos.GradeCode})"
+                        : $"Job grade change to {targetPos.PositionTitle} ({targetPos.GradeCode})";
+                    TempData["SalaryHandoffUrl"] = Url.Page("/Payroll/Bonuses", new
+                    {
+                        openSalary = true,
+                        employeeId = Input.EmployeeId,
+                        effectiveDate = Input.EffectiveDate.ToString("yyyy-MM-dd"),
+                        reason = defaultReason
+                    });
+                    TempData["SalaryHandoffNote"] = Loc.T("Job grade updated to {0}. Basic salary stays unchanged until updated in Reward Assignments.", targetPos.GradeCode);
+                    TempData["SalaryHandoffAction"] = Loc.T("Assign new salary →");
+                }
+                if (scheduled)
                 {
                     TempData["SuccessMessage"] = Loc.T("Assignment change scheduled.");
                     return RedirectToPage(new { roleDashboard, action = Action, SourceModule, id = Input.EmployeeId });
@@ -161,7 +193,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
                 PopupDestination = Url.Page("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
                 if (PopupDestination is not null) return Page();
             }
-            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company", mode = "details", id = Input.EmployeeId });
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company", openDetailsId = Input.EmployeeId });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
@@ -203,6 +235,19 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             AssignmentHeadcounts = await db.Employees.AsNoTracking()
                 .Where(e => e.CompanyId == _company && e.IsActive && e.DeletedAt == null && e.Id != id)
                 .GroupBy(e => e.PositionId).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
+
+            if (CanAssignSalary)
+            {
+                GradeSalaryBands = await db.CompanyJobGrades.AsNoTracking()
+                    .Where(g => g.CompanyId == _company && g.IsActive && g.DeletedAt == null)
+                    .ToDictionaryAsync(g => g.JobGradeId, g => new GradeBandInfo(g.MinimumSalary, g.MaximumSalary), ct);
+
+                CurrentBasicSalary = await db.Set<EmployeeSalaryHistory>().AsNoTracking()
+                    .Where(h => h.EmployeeId == Employee.Id && h.EffectiveFrom <= CompanyToday && (h.EffectiveTo == null || h.EffectiveTo >= CompanyToday))
+                    .OrderByDescending(h => h.EffectiveFrom)
+                    .Select(h => (decimal?)h.BasicSalary)
+                    .FirstOrDefaultAsync(ct);
+            }
         }
         Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
         var downlineIds = (await lifecycle.DownlineAsync(Employee.Id, ct)).ToHashSet();

@@ -24,6 +24,24 @@ else
     {
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
     <header class="page-heading company-page-heading"><div><span class="page-kicker">@(isExit ? L["Employee exit"] : L["Employment management"])</span><h1>@Model.Title</h1><p>@(isExit ? L["Record notice or finalize an employee's departure, then review their complete exit history."] : isReactivation ? L["Choose the assignment and date for the employee’s return."] : L["Change an employee's assignment and review the complete assignment history in one place."])</p></div><span class="access-badge">@await Html.PartialAsync("_DirectoryIcon", "access")@(Model.CanEdit ? L["View / Manage"] : L["Read only"])</span></header>
+    @if (TempData["SuccessMessage"] is string lifecycleSuccess)
+    {
+        var handoffUrl = TempData["SalaryHandoffUrl"] as string;
+        var handoffNote = TempData["SalaryHandoffNote"] as string;
+        var handoffAction = TempData["SalaryHandoffAction"] as string;
+        var hasHandoff = !string.IsNullOrWhiteSpace(handoffUrl);
+        <div class="company-alert success @(hasHandoff ? "salary-handoff-alert" : null)" role="status" data-toast-persistent="@(hasHandoff ? "true" : null)">
+            <span>✓</span>
+            <div class="salary-handoff-copy">
+                <p>@lifecycleSuccess</p>
+                @if (!string.IsNullOrWhiteSpace(handoffNote)) { <small>@handoffNote</small> }
+            </div>
+            @if (hasHandoff)
+            {
+                <a class="dashboard-button company-primary-button salary-handoff-btn" href="@handoffUrl">@(handoffAction ?? L["Assign new salary →"].Value)</a>
+            }
+        </div>
+    }
     <form method="get" class="assignment-picker content-card" data-assignment-picker>
         <input asp-for="SourceModule" type="hidden" />
         <label data-assignment-native>@L["Employee"]
@@ -116,7 +134,10 @@ else
                 <form method="post" class="company-form assignment-form" data-smooth-submit data-employee-lifecycle-form data-workflow="@Model.Action" data-current-branch="@employee.BranchId" data-current-position="@employee.PositionId"
                       data-current-supervisor="@employee.SuperiorId" data-current-branch-label="@employee.Branch?.SiteName"
                       data-current-position-label="@employee.Position?.PositionTitle" data-current-date="@(Model.History.FirstOrDefault(h => h.To == null)?.From.ToString("yyyy-MM-dd"))"
-                      data-current-supervisor-label="@(Model.Employees.FirstOrDefault(item => item.Id == employee.SuperiorId)?.FullName ?? L["No supervisor assigned"].Value)" data-today="@today.ToString("yyyy-MM-dd")" data-earliest-reactivation="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))">
+                      data-current-supervisor-label="@(Model.Employees.FirstOrDefault(item => item.Id == employee.SuperiorId)?.FullName ?? L["No supervisor assigned"].Value)" data-today="@today.ToString("yyyy-MM-dd")" data-earliest-reactivation="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))"
+                      data-current-grade-id="@employee.JobGradeId" data-current-grade-level="@(employee.JobGrade?.GradeLevel ?? 0)"
+                      data-can-assign-salary="@(Model.CanAssignSalary ? "true" : "false")"
+                      data-current-salary="@(Model.CanAssignSalary && Model.CurrentBasicSalary.HasValue ? Model.CurrentBasicSalary.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "")">
                     <div class="assignment-form-content">
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.EmployeeId" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
@@ -213,7 +234,11 @@ else
                                     && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                             <h3 class="assignment-group span-two">@L["Assignment"]</h3>
                             <label><span>@L["Branch / Site"]</span><select asp-for="Input.BranchId">@foreach(var b in Model.Branches){<option value="@b.Id">@b.SiteName</option>}</select></label>
-                            <label><span>@L["Position"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-headcount="@Model.AssignmentHeadcounts.GetValueOrDefault(p.Id)" data-headcount-limit="@p.MaximumHeadcount" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")" data-reports-to-position-name="@p.ReportsToPosition?.PositionTitle">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>@L["Department and grade are set from this position."]</small></label>
+                            <label><span>@L["Position"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){
+                                HrmsLogin.Pages.Dashboard.EmployeeLifecycleModel.GradeBandInfo? band = null;
+                                var hasBand = Model.CanAssignSalary && Model.GradeSalaryBands.TryGetValue(p.JobGradeId, out band);
+                                <option value="@p.Id" data-headcount="@Model.AssignmentHeadcounts.GetValueOrDefault(p.Id)" data-headcount-limit="@p.MaximumHeadcount" data-grade-id="@p.JobGradeId" data-grade-code="@p.JobGrade.GradeCode" data-grade-level="@p.JobGrade.GradeLevel" data-grade-min="@(hasBand && band?.Min is { } minSal ? minSal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "")" data-grade-max="@(hasBand && band?.Max is { } maxSal ? maxSal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "")" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")" data-reports-to-position-name="@p.ReportsToPosition?.PositionTitle">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>
+                            }</select><small>@L["Department and grade are set from this position."]</small></label>
                             <h3 class="assignment-group span-two">@L["Reporting"]</h3>
                             <label>
                                 <span class="assignment-supervisor-label">
@@ -278,6 +303,7 @@ else
                             <h3>@L["Current → New"]</h3>
                             <dl data-assignment-differences></dl>
                         </section>
+                        <div class="assignment-salary-notice" data-assignment-salary-notice role="status" hidden></div>
                         <div class="assignment-confirm">
                             <p class="assignment-headcount" data-assignment-headcount role="status" hidden>@L["The selected position would exceed its headcount limit."]</p>
                             <label><input asp-for="Input.AcknowledgeWarning" /> <span>@L["I understand that this assignment exceeds the position’s headcount limit."]</span></label>

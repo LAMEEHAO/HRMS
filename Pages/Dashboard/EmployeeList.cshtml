@@ -37,7 +37,10 @@
 else
 {
 <div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page directory-ui @(inPopup ? "employee-record-popup" : null)"
-     data-employee-popup-title="@(inPopup ? (editorOpen ? L["Edit employee"].Value : L["Employee details"].Value) : null)" data-directory-ui
+     data-employee-popup-title="@(inPopup ? (editorOpen ? L["Edit employee"].Value : L["Employee details"].Value) : null)"
+     data-auto-open-details-url="@(!inPopup && Model.OpenDetailsId.HasValue ? Url.Page("/Dashboard/EmployeeList", new { roleDashboard, scope, mode = "details", id = Model.OpenDetailsId.Value, popup = "1" }) : null)"
+     data-auto-open-details-title="@L["Employee details"]"
+     data-directory-ui
      data-copy-success="@L["Work email copied."]" data-copy-error="@L["Could not copy the work email."]">
     @if (inPopup && Model.LoginUpdatedInPopup && Model.SelectedEmployee is { } updatedLoginEmployee)
     {
@@ -288,6 +291,30 @@ else
                     ("languages", L["Languages"].Value), ("memberships", L["Memberships"].Value), ("conflicts", L["Conflicts"].Value)]);
         }
         <section class="employee-profile-view profile-overview my-scorecard-page" id="employee-details" aria-labelledby="employee-details-title">
+            @if (Model.SalaryMismatchAlert is { } salaryAlert)
+            {
+                <div class="salary-band-warning-banner" role="status" data-toast-persistent="true">
+                    <span class="salary-band-warning-icon" aria-hidden="true">!</span>
+                    <div class="salary-handoff-copy">
+                        <strong>@salaryAlert.Title</strong>
+                        <p>@salaryAlert.Detail</p>
+                    </div>
+                    @if (inPopup)
+                    {
+                        <a class="dashboard-button company-primary-button salary-handoff-btn"
+                           href="@salaryAlert.AssignUrl"
+                           data-employee-popup-next="@L["Assign New Salary"]"
+                           data-smooth-navigation="off">@L["Assign new salary →"]</a>
+                    }
+                    else
+                    {
+                        <a class="dashboard-button company-primary-button salary-handoff-btn"
+                           href="@salaryAlert.AssignUrl"
+                           data-employee-popup="@L["Assign New Salary"]"
+                           data-smooth-navigation="off">@L["Assign new salary →"]</a>
+                    }
+                </div>
+            }
             <article class="score-surface profile-hero">
                 <div class="profile-avatar-column">
                     <div class="profile-avatar-wrap">

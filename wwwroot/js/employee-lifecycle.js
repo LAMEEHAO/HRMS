@@ -337,6 +337,50 @@
             }));
             preview.hidden = changes.length === 0;
             const position = form.querySelector("[data-lifecycle-position]").selectedOptions[0];
+            const salaryNotice = form.querySelector("[data-assignment-salary-notice]");
+            if (salaryNotice && position) {
+                const prevGradeId = form.dataset.currentGradeId || "";
+                const prevGradeLevel = Number(form.dataset.currentGradeLevel || 0);
+                const nextGradeId = position.dataset.gradeId || "";
+                const nextGradeLevel = Number(position.dataset.gradeLevel || 0);
+                const nextGradeCode = position.dataset.gradeCode || "";
+                const canAssignSalary = form.dataset.canAssignSalary === "true";
+                const currentSalary = form.dataset.currentSalary ? Number(form.dataset.currentSalary) : null;
+                const gradeMin = position.dataset.gradeMin ? Number(position.dataset.gradeMin) : null;
+                const gradeMax = position.dataset.gradeMax ? Number(position.dataset.gradeMax) : null;
+                const gradeChanged = Boolean(nextGradeId && nextGradeId !== prevGradeId);
+                const isPromotion = nextGradeLevel > prevGradeLevel;
+                const fmtMoney = val => `RM ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+                if (!gradeChanged) {
+                    salaryNotice.hidden = true;
+                    salaryNotice.textContent = "";
+                    salaryNotice.dataset.tone = "";
+                } else if (canAssignSalary && currentSalary !== null && gradeMin !== null && currentSalary < gradeMin) {
+                    salaryNotice.dataset.tone = "warning";
+                    salaryNotice.textContent = `Current basic salary (${fmtMoney(currentSalary)}) is below ${nextGradeCode} minimum (${fmtMoney(gradeMin)}). Saving updates the job grade only—use “Assign new salary” in Reward Assignments after saving.`;
+                    salaryNotice.hidden = false;
+                } else if (canAssignSalary && currentSalary !== null && gradeMax !== null && currentSalary > gradeMax) {
+                    salaryNotice.dataset.tone = "warning";
+                    salaryNotice.textContent = `Current basic salary (${fmtMoney(currentSalary)}) exceeds ${nextGradeCode} maximum (${fmtMoney(gradeMax)}). Basic salary will remain unchanged unless updated in Reward Assignments.`;
+                    salaryNotice.hidden = false;
+                } else if (canAssignSalary) {
+                    const bandText = gradeMin !== null && gradeMax !== null
+                        ? ` (band ${fmtMoney(gradeMin)} – ${fmtMoney(gradeMax)})`
+                        : gradeMin !== null ? ` (min ${fmtMoney(gradeMin)})` : "";
+                    salaryNotice.dataset.tone = "info";
+                    salaryNotice.textContent = `${isPromotion ? "Promotion" : "Job grade change"} to ${nextGradeCode}${bandText}. Basic salary stays unchanged—you’ll get a quick link to Reward Assignments after saving.`;
+                    salaryNotice.hidden = false;
+                } else if (isPromotion) {
+                    salaryNotice.dataset.tone = "info";
+                    salaryNotice.textContent = `Promotion to ${nextGradeCode}. Salary adjustments are managed separately in Payroll (Reward Assignments).`;
+                    salaryNotice.hidden = false;
+                } else {
+                    salaryNotice.hidden = true;
+                    salaryNotice.textContent = "";
+                    salaryNotice.dataset.tone = "";
+                }
+            }
             exceedsLimit = Boolean(position?.dataset.headcountLimit && Number(position.dataset.headcount) + 1 > Number(position.dataset.headcountLimit));
             if (reviewedPosition !== undefined && reviewedPosition !== position?.value) confirm.checked = false;
             reviewedPosition = position?.value;

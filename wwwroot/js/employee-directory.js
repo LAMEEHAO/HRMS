@@ -249,6 +249,19 @@
             if (!documentInFrame.querySelector(".company-alert.error")) {
                 documentInFrame.querySelector(".import-preview")?.scrollIntoView();
             }
+            if (documentInFrame.querySelector("[data-salary-popup-done='true']")) {
+                const msg = documentInFrame.querySelector("[data-salary-popup-done]")?.dataset.salaryMessage;
+                if (next) {
+                    restoreFrame(false);
+                    skeleton.hidden = false;
+                    frame.contentWindow?.location.reload();
+                } else {
+                    dialog.close();
+                    location.reload();
+                }
+                if (msg) window.hrmsToast?.show({ type: "success", message: msg });
+                return;
+            }
             if (documentInFrame.querySelector("[data-employee-directory-refresh]")) {
                 location.reload();
                 return;
@@ -303,6 +316,24 @@
             frame.removeAttribute("src");
             if (importCompleted) location.reload();
         });
+
+        const autoOpenUrl = directory.dataset.autoOpenDetailsUrl;
+        if (autoOpenUrl) {
+            delete directory.dataset.autoOpenDetailsUrl;
+            try {
+                const clean = new URL(location.href);
+                if (clean.searchParams.has("openDetailsId")) {
+                    clean.searchParams.delete("openDetailsId");
+                    history.replaceState(history.state, "", clean.pathname + clean.search + clean.hash);
+                }
+            } catch {}
+            const autoTitle = directory.dataset.autoOpenDetailsTitle || "Employee details";
+            heading.textContent = autoTitle;
+            frame.title = autoTitle;
+            skeleton.hidden = false;
+            frame.src = autoOpenUrl;
+            if (!dialog.open) dialog.showModal();
+        }
     }
 
     function showEmployeeActions(directory, employees, action, title) {

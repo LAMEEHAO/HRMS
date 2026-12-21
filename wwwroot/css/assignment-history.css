@@ -348,6 +348,43 @@
   background: var(--assignment-tint);
   color: var(--dash-blue-dark);
 }
+.assignment-salary-notice {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--dash-accent-border, #c7d2fe);
+  background: var(--assignment-tint, #eef2ff);
+  color: var(--dash-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.assignment-salary-notice[data-tone="warning"] {
+  border-color: light-dark(#f59e0b, #b45309);
+  background: light-dark(#fffbeb, #452c0f);
+  color: light-dark(#92400e, #fde68a);
+}
+.salary-handoff-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.salary-handoff-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.salary-handoff-copy p { margin: 0; }
+.salary-handoff-copy small {
+  display: block;
+  margin-top: 3px;
+  opacity: .88;
+  font-size: 12px;
+}
+.salary-handoff-btn {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  flex: none;
+}
 .assignment-scheduled-status[data-needs-attention="true"] {
   color: light-dark(#805313, #f5c877);
   background: light-dark(#fff2d6, #42331f);
