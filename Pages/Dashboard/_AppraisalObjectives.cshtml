@@ -8,11 +8,15 @@
 {
     @await Html.PartialAsync("_CorporateKpiStrategy", Model)
 }
-@if (!corporate && Model.Mode == "objective")
+@if (!corporate && Model.Mode == "objective" && !Model.Id.HasValue)
 {
 <div class="appraisal-toolbar"><p>@L["Objectives are assigned to employee goals explicitly; publishing does not assign them automatically."]</p>@if(Model.Can("create")){<a class="dashboard-button company-primary-button" href="@Model.Link("objective")">@L["Add objective"]</a>}</div>
 }
-@if(Model.Mode=="objective" && !Model.ShowObjectiveDialog)
+@if (!corporate && Model.Mode == "objective" && Model.Id.HasValue && Model.Objectives.Count == 1)
+{
+    @await Html.PartialAsync("_SiteKpiEditor", Model)
+}
+else if(Model.Mode=="objective" && !Model.ShowObjectiveDialog)
 {
     var existing = corporate ? Model.Objectives.SingleOrDefault() : null;
     var editable = Model.Input.Id == 0 ? Model.Can("create") : Model.Can("edit") && existing?.Goal.ArchivedAt == null &&
@@ -29,7 +33,7 @@
         <p class="appraisal-muted">@L["Changing the owner takes effect when you save the draft. Publishing a different measurement direction, unit, or actual source clears the recorded actual."]</p>
     }</section>
 }
-@if(Model.ObjectiveHistory.Count>0)
+@if(corporate && Model.ObjectiveHistory.Count>0)
 {
 <section class="content-card appraisal-panel"><h2>@L["Objective definition history"]</h2><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Version"]</th><th>@L["Definition"]</th><th>@L["Target"]</th><th>@L["Status"]</th></tr></thead><tbody>@foreach(var v in Model.ObjectiveHistory){<tr><td>@v.VersionNo</td><td><strong>@v.Title</strong><small>@v.Description</small></td><td>@(corporate ? CorporateKpiDisplay.Value(v.Target, v.Unit) : $"{v.Target:0.######} {v.Unit}")</td><td>@(v.IsPublished? L["Published definition"] : L["Draft"])</td></tr>}</tbody></table></div></section>
 }
@@ -48,4 +52,3 @@
 {
     @await Html.PartialAsync("_SiteKpiWorkspace", Model)
 }
-@if(!corporate && Model.Mode!="objective"){@await Html.PartialAsync("_AppraisalPagination",Model)}

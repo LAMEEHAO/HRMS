@@ -634,6 +634,32 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         catch (KeyNotFoundException) { return NotFound(); }
     }
 
+    public async Task<IActionResult> OnGetSiteEditorAsync(string roleDashboard, CancellationToken ct)
+    {
+        try
+        {
+            await Initialize(ct);
+            if (Section != "site-operational-kpi" || roleDashboard != Definition.Slug || Mode != "objective" || !Ready || !Id.HasValue)
+                return NotFound();
+            if (!ModelState.IsValid || Search?.Length > 150) return BadRequest();
+            await Load(true, ct);
+            return Partial("_SiteKpiEditor", this);
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
+    public async Task<IActionResult> OnPostSiteEditorAsync(CancellationToken ct)
+    {
+        if (Section != "site-operational-kpi" || Mode != "objective" || !Id.HasValue || Id.Value != Input.Id)
+            return BadRequest();
+        var result = await OnPostAsync("save-objective", ct);
+        if (result is RedirectResult redirect) return new JsonResult(new { redirect = redirect.Url });
+        if (result is not PageResult) return result;
+        Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+        return Partial("_SiteKpiEditor", this);
+    }
+
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
         try
