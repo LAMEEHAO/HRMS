@@ -306,7 +306,7 @@
 }
 .module-page .module-form-error,
 .module-page .text-danger {
-  color: #c43d37;
+  color: light-dark(#c43d37, #fca5a5);
   font-size: 12px;
 }
 

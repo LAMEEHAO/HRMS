@@ -536,7 +536,12 @@ builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(options =>
 {
-    options.EnableForHttps = true;
+    options.EnableForHttps = false;
+});
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
 });
 builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
 builder.Services.AddSingleton<ISettingsCacheSignal, SettingsCacheSignal>();
@@ -646,6 +651,7 @@ app.Use(
         context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
         context.Response.Headers["Content-Security-Policy"] = "base-uri 'self'; frame-ancestors 'self'";
         context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
         if (
             context.Request.Path.StartsWithSegments(
                 "/Recruitment",
@@ -666,10 +672,14 @@ app.Use(
         await next();
     }
 );
-// Legacy leave files must only be served by the authenticated, company-scoped handler.
+// Private uploads under /uploads must not be served anonymously as static files.
+// Only legacy company logos under /uploads/company-logos remain static; /uploads/learning is handled by an authorized Razor Page.
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/uploads/leave", StringComparison.OrdinalIgnoreCase))
+    var path = context.Request.Path;
+    if (path.StartsWithSegments("/uploads", StringComparison.OrdinalIgnoreCase)
+        && !path.StartsWithSegments("/uploads/company-logos", StringComparison.OrdinalIgnoreCase)
+        && !path.StartsWithSegments("/uploads/learning", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
@@ -678,7 +688,14 @@ app.Use(async (context, next) =>
 });
 app.UseResponseCompression();
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/uploads/learning", StringComparison.OrdinalIgnoreCase),
-    assets => assets.UseStaticFiles());
+    assets => assets.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = ctx =>
+        {
+            if (ctx.Context.Request.Query.ContainsKey("v"))
+                ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+    }));
 app.UseMiddleware<HrmsLogin.Services.Localization.TranslationScriptMiddleware>();
 app.UseMiddleware<HrmsLogin.Services.Localization.RequestLanguageMiddleware>();
 app.UseRouting();

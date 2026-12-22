@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.SignalR;
@@ -8,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
+[Authorize]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class NotificationsModel(NotificationInbox inbox, HrmsDbContext db, INavigationPermissionService navigation,
     IHubContext<NotificationHub> hub) : PageModel

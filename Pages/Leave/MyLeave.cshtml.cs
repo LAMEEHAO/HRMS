@@ -4,6 +4,7 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using HrmsLogin.Services.Localization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Leave.MyLeave;
 
+[Authorize]
 public class LeaveModel : PageModel
 {
     private readonly HrmsDbContext _context;

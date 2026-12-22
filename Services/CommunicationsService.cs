@@ -375,13 +375,16 @@ public sealed class CommunicationsService(
         _ => null
     };
 
-    public async Task<EmailMessage> BuildEmailAsync(
+    public sealed record EmailAssets(
+        string CompanyName,
+        string? LogoSrc,
+        IReadOnlyList<EmailInlineImage> InlineImages,
+        string[] AttachmentNames,
+        IReadOnlyList<(string Cid, string Name)> AttachmentImageCids);
+
+    public async Task<EmailAssets> PrepareEmailAssetsAsync(
         CommunicationItem item,
-        string address,
         long companyId,
-        string? link,
-        bool test = false,
-        bool reminder = false,
         CancellationToken ct = default)
     {
         var company = await db.Companies.AsNoTracking()
@@ -424,20 +427,24 @@ public sealed class CommunicationsService(
             {
                 var relative = safeLogo.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
                 var fullPath = Path.GetFullPath(Path.Combine(webRoot, relative));
-                var fullRoot = Path.GetFullPath(webRoot);
+                var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(webRoot)) + Path.DirectorySeparatorChar;
                 if (fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
                 {
-                    var bytes = await File.ReadAllBytesAsync(fullPath, ct);
-                    var (mime, ext) = DetectLogoMime(bytes);
-                    if (mime is not null && bytes.Length is > 0 and <= 2 * 1024 * 1024)
+                    var info = new FileInfo(fullPath);
+                    if (info.Length is > 0 and <= 2 * 1024 * 1024)
                     {
-                        const string cid = "company-logo@hrms";
-                        logoSrc = $"cid:{cid}";
-                        inlineImages.Add(new EmailInlineImage(cid, $"company-logo{ext}", mime, bytes));
+                        var bytes = await File.ReadAllBytesAsync(fullPath, ct);
+                        var (mime, ext) = DetectLogoMime(bytes);
+                        if (mime is not null && bytes.Length is > 0 and <= 2 * 1024 * 1024)
+                        {
+                            const string cid = "company-logo@hrms";
+                            logoSrc = $"cid:{cid}";
+                            inlineImages.Add(new EmailInlineImage(cid, $"company-logo{ext}", mime, bytes));
+                        }
                     }
                 }
             }
-            else if (Uri.TryCreate(safeLogo, UriKind.Absolute, out var logoUri) && logoUri.Scheme is "https" or "http")
+            else if (Uri.TryCreate(safeLogo, UriKind.Absolute, out var logoUri) && logoUri.Scheme == Uri.UriSchemeHttps)
             {
                 logoSrc = safeLogo;
             }
@@ -469,7 +476,31 @@ public sealed class CommunicationsService(
         }
 
         var attachmentNames = files.Select(f => f.Name).ToArray();
-        return Email(item, address, companyId, link ?? "", test, reminder, companyName, logoSrc, inlineImages, attachmentNames, attachmentImageCids);
+        return new EmailAssets(companyName, logoSrc, inlineImages, attachmentNames, attachmentImageCids);
+    }
+
+    public static EmailMessage BuildEmail(
+        CommunicationItem item,
+        string address,
+        long companyId,
+        string? link,
+        EmailAssets assets,
+        bool test = false,
+        bool reminder = false) =>
+        Email(item, address, companyId, link ?? "", test, reminder, assets.CompanyName, assets.LogoSrc,
+            assets.InlineImages, assets.AttachmentNames, assets.AttachmentImageCids);
+
+    public async Task<EmailMessage> BuildEmailAsync(
+        CommunicationItem item,
+        string address,
+        long companyId,
+        string? link,
+        bool test = false,
+        bool reminder = false,
+        CancellationToken ct = default)
+    {
+        var assets = await PrepareEmailAssetsAsync(item, companyId, ct);
+        return BuildEmail(item, address, companyId, link, assets, test, reminder);
     }
 
     public static EmailMessage Email(

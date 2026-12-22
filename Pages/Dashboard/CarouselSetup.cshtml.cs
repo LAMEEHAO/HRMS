@@ -390,21 +390,24 @@ public sealed class CarouselSetupModel(
         if (await InitializeAsync(roleDashboard, redirect: false, ct) is { } denied) return denied;
         if (!Access.CanEdit) return Forbid();
         var companyId = companyContext.CompanyId!.Value;
-        var slides = await db.DashboardCarouselSlides
+        var slideIds = await db.DashboardCarouselSlides.AsNoTracking()
             .Where(s => s.CompanyId == companyId)
             .OrderBy(s => s.SortOrder)
             .ThenByDescending(s => s.CreatedAt)
+            .Select(s => s.Id)
             .ToListAsync(ct);
-        var idx = slides.FindIndex(s => s.Id == id);
+        var idx = slideIds.FindIndex(s => s == id);
         if (idx < 0) return NotFound();
         var target = string.Equals(direction, "up", StringComparison.OrdinalIgnoreCase) ? idx - 1 : idx + 1;
-        if (target >= 0 && target < slides.Count)
+        if (target >= 0 && target < slideIds.Count)
         {
-            (slides[idx], slides[target]) = (slides[target], slides[idx]);
-            for (var i = 0; i < slides.Count; i++)
+            (slideIds[idx], slideIds[target]) = (slideIds[target], slideIds[idx]);
+            for (var i = 0; i < slideIds.Count; i++)
             {
-                slides[i].SortOrder = i;
-                slides[i].UpdatedAt = Now;
+                var stub = new DashboardCarouselSlide { Id = slideIds[i], SortOrder = i, UpdatedAt = Now };
+                var entry = db.Attach(stub);
+                entry.Property(x => x.SortOrder).IsModified = true;
+                entry.Property(x => x.UpdatedAt).IsModified = true;
             }
             await db.SaveChangesAsync(ct);
         }
@@ -417,27 +420,30 @@ public sealed class CarouselSetupModel(
         if (!Access.CanEdit) return Forbid();
         if (orderedIds is null || orderedIds.Length == 0) return BadRequest();
         var companyId = companyContext.CompanyId!.Value;
-        var slides = await db.DashboardCarouselSlides
+        var slideIds = await db.DashboardCarouselSlides.AsNoTracking()
             .Where(s => s.CompanyId == companyId)
             .OrderBy(s => s.SortOrder)
             .ThenByDescending(s => s.CreatedAt)
+            .Select(s => s.Id)
             .ToListAsync(ct);
-        if (slides.Count <= 1) return new OkResult();
+        if (slideIds.Count <= 1) return new OkResult();
 
         var orderMap = new Dictionary<Guid, int>();
         for (var i = 0; i < orderedIds.Length; i++)
             orderMap.TryAdd(orderedIds[i], i);
 
-        var sorted = slides
-            .Select((slide, originalIdx) => (slide, key: orderMap.TryGetValue(slide.Id, out var pos) ? pos : orderedIds.Length + originalIdx))
+        var sorted = slideIds
+            .Select((slideId, originalIdx) => (slideId, key: orderMap.TryGetValue(slideId, out var pos) ? pos : orderedIds.Length + originalIdx))
             .OrderBy(x => x.key)
-            .Select(x => x.slide)
+            .Select(x => x.slideId)
             .ToList();
 
         for (var i = 0; i < sorted.Count; i++)
         {
-            sorted[i].SortOrder = i;
-            sorted[i].UpdatedAt = Now;
+            var stub = new DashboardCarouselSlide { Id = sorted[i], SortOrder = i, UpdatedAt = Now };
+            var entry = db.Attach(stub);
+            entry.Property(x => x.SortOrder).IsModified = true;
+            entry.Property(x => x.UpdatedAt).IsModified = true;
         }
         await db.SaveChangesAsync(ct);
         return new OkResult();

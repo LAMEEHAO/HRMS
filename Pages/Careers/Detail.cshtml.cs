@@ -103,6 +103,6 @@ public sealed class DetailModel(CareerPortalService portalService) : PageModel
         });
 
         // Ensure JSON-LD cannot break out of script tag
-        return json.Replace("</script>", "\\u003c/script\\>", StringComparison.OrdinalIgnoreCase);
+        return json.Replace("</script>", "\\u003c/script\\u003e", StringComparison.OrdinalIgnoreCase);
     }
 }

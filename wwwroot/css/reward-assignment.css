@@ -7,13 +7,45 @@
 }
 
 .grade-badge.below {
-  background: #fdecec;
-  color: #b42318;
+  background: light-dark(#fdecec, #4c1d1d);
+  color: light-dark(#b42318, #fca5a5);
 }
 
 .grade-badge.above {
-  background: #fff4e0;
-  color: #9a5b00;
+  background: light-dark(#fff4e0, #452c0f);
+  color: light-dark(#9a5b00, #fde68a);
+}
+
+.salary-range-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid light-dark(#f59e0b, #b45309);
+  background: light-dark(#fffbeb, #452c0f);
+  color: light-dark(#92400e, #fde68a);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.salary-range-warning > span {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: light-dark(#f59e0b, #d97706);
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  flex: none;
+  margin-top: 1px;
+}
+
+.salary-range-warning > p {
+  margin: 0;
+  color: light-dark(#78350f, #fef3c7);
 }
 
 .module-page .subnav-tabs {

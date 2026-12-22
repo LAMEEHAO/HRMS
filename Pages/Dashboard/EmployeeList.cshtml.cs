@@ -288,14 +288,17 @@ public sealed class EmployeeListModel(
             if (SelectedEmployee is null) return NotFound();
             Input = EmployeeInput.From(SelectedEmployee);
             await LoadAssignmentSummaryAsync(SelectedEmployee, cancellationToken);
-            if(CanViewSensitive&&!IsTeamScope)
+            if (CanViewSensitive && !IsTeamScope)
             {
-                Education=await db.Set<EmployeeEducation>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndYear).ToListAsync(cancellationToken);
-                PreviousEmployment=await db.Set<EmployeeEmploymentHistory>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndDate).ToListAsync(cancellationToken);
-                Languages=await db.Set<EmployeeLanguage>().AsNoTracking().Where(l=>l.EmployeeId==id&&l.DeletedAt==null).OrderBy(l=>l.Language).ToListAsync(cancellationToken);
-                ProfessionalMemberships=await db.Set<EmployeeProfessionalMembership>().AsNoTracking().Where(m=>m.EmployeeId==id&&m.DeletedAt==null).OrderBy(m=>m.Institution).ToListAsync(cancellationToken);
-                ConflictsOfInterest=await db.Set<EmployeeConflictOfInterest>().AsNoTracking().Where(c=>c.EmployeeId==id&&c.DeletedAt==null).OrderBy(c=>c.DeclarationType).ThenBy(c=>c.PersonOrEntityName).ToListAsync(cancellationToken);
-                EarnedSkills=id.HasValue ? await this.skillEarningService.GetEmployeeEarnedSkillsAsync(id.Value, cancellationToken) : [];
+                Education = await db.Set<EmployeeEducation>().AsNoTracking().Where(e => e.EmployeeId == id && e.DeletedAt == null).OrderByDescending(e => e.EndYear).ToListAsync(cancellationToken);
+                PreviousEmployment = await db.Set<EmployeeEmploymentHistory>().AsNoTracking().Where(e => e.EmployeeId == id && e.DeletedAt == null).OrderByDescending(e => e.EndDate).ToListAsync(cancellationToken);
+                if (SelectedMode != "details")
+                {
+                    Languages = await db.Set<EmployeeLanguage>().AsNoTracking().Where(l => l.EmployeeId == id && l.DeletedAt == null).OrderBy(l => l.Language).ToListAsync(cancellationToken);
+                    ProfessionalMemberships = await db.Set<EmployeeProfessionalMembership>().AsNoTracking().Where(m => m.EmployeeId == id && m.DeletedAt == null).OrderBy(m => m.Institution).ToListAsync(cancellationToken);
+                    ConflictsOfInterest = await db.Set<EmployeeConflictOfInterest>().AsNoTracking().Where(c => c.EmployeeId == id && c.DeletedAt == null).OrderBy(c => c.DeclarationType).ThenBy(c => c.PersonOrEntityName).ToListAsync(cancellationToken);
+                }
+                EarnedSkills = id.HasValue ? await this.skillEarningService.GetEmployeeEarnedSkillsAsync(id.Value, cancellationToken) : [];
                 if (SelectedMode == "details")
                 {
                     // Row existence only; no sensitive value is read for this list.
@@ -308,8 +311,8 @@ public sealed class EmployeeListModel(
             }
             if (SelectedMode == "details")
             {
-                await LoadProfileAsync(SelectedEmployee, cancellationToken);
-                await LoadSalaryMismatchAsync(SelectedEmployee, cancellationToken);
+                var loadedSalaries = await LoadProfileAsync(SelectedEmployee, cancellationToken);
+                await LoadSalaryMismatchAsync(SelectedEmployee, loadedSalaries, cancellationToken);
                 LoginAccount = await LoadLoginAccountAsync(SelectedEmployee.Id, cancellationToken);
                 if (LoginAccount is null && !IsTeamScope && CanManageLoginAccounts && existingLogins is not null)
                     LoginCreation = await existingLogins.OptionsAsync(SelectedEmployee.Id, User, cancellationToken);
@@ -867,9 +870,9 @@ public sealed class EmployeeListModel(
         EmploymentStatuses = options["EMPLOYMENT_STATUS"].ToList();
     }
 
-    private async Task LoadSalaryMismatchAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
+    private async Task LoadSalaryMismatchAsync(EmployeeDirectoryRow employee, IReadOnlyList<EmployeeSalaryHistory>? loadedSalaries, CancellationToken cancellationToken)
     {
-        if (IsTeamScope || !employee.IsActive) return;
+        if (!ShowSensitiveCards || !employee.IsActive) return;
         CanAssignSalary = await PayrollPageAccess.HasAsync(
             navigation, User, "bonus", a => a.CanApprove, cancellationToken, "SUPER_ADMIN", "HR_MANAGER");
         if (!CanAssignSalary) return;
@@ -881,7 +884,7 @@ public sealed class EmployeeListModel(
         if (band is null) return;
 
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var salaries = await db.Set<EmployeeSalaryHistory>().AsNoTracking()
+        var salaries = loadedSalaries ?? await db.Set<EmployeeSalaryHistory>().AsNoTracking()
             .Where(h => h.EmployeeId == employee.Id)
             .OrderByDescending(h => h.EffectiveFrom)
             .ToListAsync(cancellationToken);
@@ -893,7 +896,8 @@ public sealed class EmployeeListModel(
 
         string? title = null;
         string? detail = null;
-        var bandText = $"RM {band.MinimumSalary:N2} – RM {band.MaximumSalary:N2}";
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var bandText = $"RM {band.MinimumSalary.ToString("N2", inv)} – RM {band.MaximumSalary.ToString("N2", inv)}";
         if (current is null)
         {
             title = Loc.T("No basic salary on record for {0}", employee.JobGradeCode);
@@ -902,12 +906,12 @@ public sealed class EmployeeListModel(
         else if (current.BasicSalary < band.MinimumSalary)
         {
             title = Loc.T("Basic salary is below {0} minimum", employee.JobGradeCode);
-            detail = Loc.T("Current basic salary (RM {0}) is below the {1} salary band ({2}). Update the employee's salary in Reward Assignments.", current.BasicSalary.ToString("N2"), employee.JobGradeCode, bandText);
+            detail = Loc.T("Current basic salary (RM {0}) is below the {1} salary band ({2}). Update the employee's salary in Reward Assignments.", current.BasicSalary.ToString("N2", inv), employee.JobGradeCode, bandText);
         }
         else if (current.BasicSalary > band.MaximumSalary)
         {
             title = Loc.T("Basic salary exceeds {0} maximum", employee.JobGradeCode);
-            detail = Loc.T("Current basic salary (RM {0}) exceeds the {1} salary band ({2}). Update the employee's salary in Reward Assignments.", current.BasicSalary.ToString("N2"), employee.JobGradeCode, bandText);
+            detail = Loc.T("Current basic salary (RM {0}) exceeds the {1} salary band ({2}). Update the employee's salary in Reward Assignments.", current.BasicSalary.ToString("N2", inv), employee.JobGradeCode, bandText);
         }
 
         if (title is null || detail is null) return;
@@ -948,10 +952,11 @@ public sealed class EmployeeListModel(
     /// history only, exactly as before; sensitive sections also need View sensitive.
     /// Loading keeps ciphertext unchanged; reveal authorization is performed separately.
     /// </summary>
-    private async Task LoadProfileAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
+    private async Task<List<EmployeeSalaryHistory>> LoadProfileAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
     {
         var id = employee.Id;
-        if (!ShowProfileCards) return;
+        var salary = new List<EmployeeSalaryHistory>();
+        if (!ShowProfileCards) return salary;
 
         PersonalProfile = await db.EmployeePersonalProfiles.AsNoTracking()
             .Where(p => p.EmployeeId == id && p.DeletedAt == null).OrderByDescending(p => p.Id).FirstOrDefaultAsync(cancellationToken);
@@ -964,7 +969,6 @@ public sealed class EmployeeListModel(
         var documents = await db.EmployeeDocuments.AsNoTracking()
             .Where(d => d.EmployeeId == id && d.DeletedAt == null).OrderByDescending(d => d.CreatedAt).ToListAsync(cancellationToken);
 
-        var salary = new List<EmployeeSalaryHistory>();
         if (ShowSensitiveCards)
         {
             BankAccounts = await db.EmployeeBankAccounts.AsNoTracking()
@@ -1006,6 +1010,7 @@ public sealed class EmployeeListModel(
             d.IssueDate, d.ExpiryDate, ReferenceName(d.VerificationStatusId, Loc.T("Not verified")), d.CreatedAt)).ToList();
         SalaryHistory = salary.Select(s => new SalaryHistoryRow(s.EffectiveFrom, s.EffectiveTo, s.BasicSalary, s.CurrencyCode,
             ReferenceName(s.SalaryTypeId, Loc.T("Salary")), s.SalaryChangeReasonId.HasValue ? ReferenceName(s.SalaryChangeReasonId) : null)).ToList();
+        return salary;
     }
 
     /// <summary>

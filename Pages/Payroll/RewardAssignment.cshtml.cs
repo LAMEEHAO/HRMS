@@ -113,6 +113,7 @@ public sealed class RewardAssignmentModel : PageModel
     public List<EmployeeBonus> Bonuses { get; private set; } = new();
 
     public List<EmployeeOption> Employees { get; private set; } = new();
+    public Dictionary<long, EmployeeOption> EmployeesById { get; private set; } = new();
 
     [BindProperty]
     public BonusInput Input { get; set; } = new();
@@ -122,6 +123,7 @@ public sealed class RewardAssignmentModel : PageModel
         public long Id { get; init; }
         public string Name { get; init; } = "";
         public string EmployeeNo { get; init; } = "";
+        public long JobGradeId { get; init; }
     }
 
     public sealed class BonusInput
@@ -213,15 +215,17 @@ public sealed class RewardAssignmentModel : PageModel
 
         Employees = await _context
             .Employees.AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.IsActive)
+            .Where(e => e.CompanyId == companyId && e.IsActive && e.DeletedAt == null)
             .OrderBy(e => e.FullName)
             .Select(e => new EmployeeOption
             {
                 Id = e.Id,
-                Name = e.FullName,
-                EmployeeNo = e.EmployeeNo,
+                Name = e.FullName ?? $"Employee {e.Id}",
+                EmployeeNo = e.EmployeeNo ?? "",
+                JobGradeId = e.JobGradeId,
             })
             .ToListAsync();
+        EmployeesById = Employees.ToDictionary(e => e.Id);
 
         Bonuses = await _context
             .EmployeeBonuses.AsNoTracking()
@@ -230,64 +234,67 @@ public sealed class RewardAssignmentModel : PageModel
             .ThenBy(x => x.EmployeeId)
             .ToListAsync();
 
-        await LoadGradeMismatchesAsync(companyId);
-
-        if (CanAssignSalary)
-        {
-            var today = DateOnly.FromDateTime(DateTime.Today);
-            var ids = Employees.Select(e => e.Id).ToList();
-            var rows = await _context
-                .Set<EmployeeSalaryHistory>()
-                .AsNoTracking()
-                .Where(h =>
-                    ids.Contains(h.EmployeeId)
-                    && h.EffectiveFrom <= today
-                    && (h.EffectiveTo == null || h.EffectiveTo >= today)
-                )
-                .ToListAsync();
-            CurrentSalaries = rows.GroupBy(h => h.EmployeeId)
-                .ToDictionary(
-                    g => g.Key,
-                    g =>
-                    {
-                        var r = g.OrderByDescending(h => h.EffectiveFrom).First();
-                        return new SalaryInfo(r.BasicSalary, r.EffectiveFrom);
-                    }
-                );
-            var all = await _context
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var ids = Employees.Select(e => e.Id).ToList();
+        var allSalaries = ids.Count == 0
+            ? new List<EmployeeSalaryHistory>()
+            : await _context
                 .Set<EmployeeSalaryHistory>()
                 .AsNoTracking()
                 .Where(h => ids.Contains(h.EmployeeId))
                 .ToListAsync();
 
-            var creatorIds = all.Where(h => h.CreatedBy.HasValue)
+        CurrentSalaries = allSalaries
+            .Where(h => h.EffectiveFrom <= today && (h.EffectiveTo == null || h.EffectiveTo >= today))
+            .GroupBy(h => h.EmployeeId)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    var r = g.OrderByDescending(h => h.EffectiveFrom).First();
+                    return new SalaryInfo(r.BasicSalary, r.EffectiveFrom);
+                }
+            );
+
+        await LoadGradeMismatchesAsync(companyId);
+
+        if (CanAssignSalary)
+        {
+            var creatorIds = allSalaries
+                .Where(h => h.CreatedBy.HasValue)
                 .Select(h => h.CreatedBy!.Value)
                 .Distinct()
                 .ToList();
-            var creators = await _context
-                .Users.AsNoTracking()
-                .Where(u => creatorIds.Contains(u.Id))
-                .Select(u => new
-                {
-                    u.Id,
-                    u.Email,
-                    u.EmployeeId,
-                })
-                .ToListAsync();
+            var creators = creatorIds.Count == 0
+                ? new Dictionary<long, (string Email, long? EmployeeId)>()
+                : (
+                    await _context
+                        .Users.AsNoTracking()
+                        .Where(u => creatorIds.Contains(u.Id))
+                        .Select(u => new
+                        {
+                            u.Id,
+                            u.Email,
+                            u.EmployeeId,
+                        })
+                        .ToListAsync()
+                ).ToDictionary(u => u.Id, u => (u.Email, u.EmployeeId));
             var empIds = creators
-                .Where(c => c.EmployeeId.HasValue)
+                .Values.Where(c => c.EmployeeId.HasValue)
                 .Select(c => c.EmployeeId!.Value)
+                .Distinct()
                 .ToList();
-            var empNames = await _context
-                .Employees.AsNoTracking()
-                .Where(e => empIds.Contains(e.Id))
-                .ToDictionaryAsync(e => e.Id, e => e.FullName);
+            var empNames = empIds.Count == 0
+                ? new Dictionary<long, string>()
+                : await _context
+                    .Employees.AsNoTracking()
+                    .Where(e => empIds.Contains(e.Id))
+                    .ToDictionaryAsync(e => e.Id, e => e.FullName);
             string Who(long? id)
             {
                 if (id == null)
                     return "System";
-                var u = creators.FirstOrDefault(c => c.Id == id.Value);
-                if (u == null)
+                if (!creators.TryGetValue(id.Value, out var u))
                     return $"User {id}";
                 return
                     u.EmployeeId.HasValue
@@ -297,10 +304,10 @@ public sealed class RewardAssignmentModel : PageModel
                     : u.Email;
             }
 
-            var people = Employees.ToDictionary(e => e.Id);
+            var people = EmployeesById;
             var rowsOut = new List<SalaryChangeRow>();
 
-            foreach (var g in all.GroupBy(h => h.EmployeeId))
+            foreach (var g in allSalaries.GroupBy(h => h.EmployeeId))
             {
                 var ordered = g.OrderBy(h => h.EffectiveFrom).ToList();
 
@@ -553,21 +560,8 @@ public sealed class RewardAssignmentModel : PageModel
     {
         GradeMismatches = new();
         EmployeeGradeBands = new();
-        var today = DateOnly.FromDateTime(DateTime.Today);
 
-        var staff = await _context
-            .Employees.AsNoTracking()
-            .Where(e =>
-                e.CompanyId == companyId && e.IsActive && e.DeletedAt == null && e.JobGradeId > 0
-            )
-            .Select(e => new
-            {
-                e.Id,
-                EmployeeNo = e.EmployeeNo ?? "",
-                FullName = e.FullName ?? $"Employee {e.Id}",
-                e.JobGradeId,
-            })
-            .ToListAsync();
+        var staff = Employees.Where(e => e.JobGradeId > 0).ToList();
         if (staff.Count == 0)
             return;
 
@@ -592,24 +586,6 @@ public sealed class RewardAssignmentModel : PageModel
                 .ToListAsync()
         ).ToDictionary(g => g.JobGradeId);
 
-        var staffIds = staff.Select(s => s.Id).ToList();
-        var salaries = (
-            await _context
-                .Set<EmployeeSalaryHistory>()
-                .AsNoTracking()
-                .Where(h =>
-                    staffIds.Contains(h.EmployeeId)
-                    && h.EffectiveFrom <= today
-                    && (h.EffectiveTo == null || h.EffectiveTo >= today)
-                )
-                .ToListAsync()
-        )
-            .GroupBy(h => h.EmployeeId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderByDescending(h => h.EffectiveFrom).First().BasicSalary
-            );
-
         foreach (var s in staff)
         {
             gradeNames.TryGetValue(s.JobGradeId, out var gradeName);
@@ -623,16 +599,17 @@ public sealed class RewardAssignmentModel : PageModel
 
             if (band is null)
                 continue; // grade has no salary band for this company
-            if (!salaries.TryGetValue(s.Id, out var salary) || salary <= 0)
+            if (!CurrentSalaries.TryGetValue(s.Id, out var currentSalary) || currentSalary.Salary <= 0)
                 continue; // no salary on record yet
 
+            var salary = currentSalary.Salary;
             if (salary < band.MinimumSalary || salary > band.MaximumSalary)
             {
                 GradeMismatches.Add(
                     new GradeMismatch(
                         s.Id,
                         s.EmployeeNo,
-                        s.FullName,
+                        s.Name,
                         gradeName ?? "",
                         salary,
                         band.MinimumSalary,
@@ -663,10 +640,17 @@ public sealed class RewardAssignmentModel : PageModel
         var effective = Salary.EffectiveDate;
         var newSalary = decimal.Round(Salary.NewSalary, 2);
 
-        string? Fail(string m)
+        // Clear unrelated BonusInput validation entries so returning Page() keeps only Salary.* feedback.
+        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith("Salary.", StringComparison.Ordinal)).ToList())
+            ModelState.Remove(key);
+
+        async Task<IActionResult> FailSalaryAsync(string field, string message, params object[] args)
         {
-            TempData["Error"] = Loc.T(m);
-            return m;
+            var localized = args.Length == 0 ? Loc.T(message) : Loc.T(message, args);
+            ModelState.AddModelError(field, localized);
+            OpenSalary = true;
+            await LoadPageAsync();
+            return Page();
         }
 
         IActionResult Back(bool saved = false) =>
@@ -677,21 +661,18 @@ public sealed class RewardAssignmentModel : PageModel
                     openSalary = true,
                     employeeId = Salary.EmployeeId > 0 ? Salary.EmployeeId : (long?)null,
                     effectiveDate = effective != default ? effective.ToString("yyyy-MM-dd") : null,
-                    reason = string.IsNullOrWhiteSpace(Salary.Reason) ? null : Salary.Reason.Trim(),
                     salarySaved = saved ? "1" : null
                 })
                 : RedirectToPage();
 
-        if (
-            Salary.EmployeeId <= 0
-            || newSalary <= 0
-            || newSalary > 999999999.99m
-            || effective == default
-        )
-        {
-            Fail("Choose an employee, a salary above zero and an effective date.");
-            return Back();
-        }
+        if (Salary.EmployeeId <= 0)
+            return await FailSalaryAsync("Salary.EmployeeId", "Choose an employee.");
+
+        if (newSalary <= 0 || newSalary > 999999999.99m)
+            return await FailSalaryAsync("Salary.NewSalary", "Enter a basic salary between RM 0.01 and RM 999,999,999.99.");
+
+        if (effective == default)
+            return await FailSalaryAsync("Salary.EffectiveDate", "Choose an effective date.");
 
         var employee = await _context
             .Employees.AsNoTracking()
@@ -712,10 +693,7 @@ public sealed class RewardAssignmentModel : PageModel
             return NotFound();
 
         if (await IsOwnRecordAsync(employee.Id))
-        {
-            Fail("You cannot change your own salary.");
-            return Back();
-        }
+            return await FailSalaryAsync("Salary.EmployeeId", "You cannot change your own salary.");
 
         // The new salary must sit inside the min/max set for the employee's job grade.
         if (employee.JobGradeId > 0)
@@ -732,16 +710,12 @@ public sealed class RewardAssignmentModel : PageModel
 
             if (band != null && (newSalary < band.MinimumSalary || newSalary > band.MaximumSalary))
             {
-                ModelState.AddModelError(
+                return await FailSalaryAsync(
                     "Salary.NewSalary",
-                    Loc.T(
-                        "Salary must be within the job grade range of RM {0} – RM {1}.",
-                        band.MinimumSalary.ToString("N2"),
-                        band.MaximumSalary.ToString("N2")
-                    )
+                    "Salary must be within the job grade range of RM {0} – RM {1}.",
+                    band.MinimumSalary.ToString("N2"),
+                    band.MaximumSalary.ToString("N2")
                 );
-                await LoadPageAsync();
-                return Page(); // not a redirect, so the panel and the typed values stay
             }
         }
 
@@ -755,10 +729,10 @@ public sealed class RewardAssignmentModel : PageModel
             )
         )
         {
-            Fail(
+            return await FailSalaryAsync(
+                "Salary.EffectiveDate",
                 "Payroll for that month or later is already approved or paid. Choose a later effective date."
             );
-            return Back();
         }
 
         var history = _context.Set<EmployeeSalaryHistory>();
@@ -766,8 +740,10 @@ public sealed class RewardAssignmentModel : PageModel
 
         if (rows.Any(h => h.EffectiveFrom >= effective))
         {
-            Fail("A salary already starts on or after that date. Choose a later date.");
-            return Back();
+            return await FailSalaryAsync(
+                "Salary.EffectiveDate",
+                "A salary already starts on or after that date. Choose a later date."
+            );
         }
 
         var current = rows.Where(h =>
@@ -777,17 +753,46 @@ public sealed class RewardAssignmentModel : PageModel
             .FirstOrDefault();
         if (current != null && current.BasicSalary == newSalary)
         {
-            Fail("That is already the employee's salary on that date.");
-            return Back();
+            return await FailSalaryAsync(
+                "Salary.NewSalary",
+                "That is already the employee's salary on that date."
+            );
         }
 
         var template = current ?? rows.OrderByDescending(h => h.EffectiveFrom).FirstOrDefault();
-        if (template == null)
+        long salaryTypeId;
+        string currencyCode;
+        if (template != null)
         {
-            Fail(
-                "This employee has no salary record to copy the salary type from. Add their first salary on the employee profile."
-            );
-            return Back();
+            salaryTypeId = template.SalaryTypeId;
+            currencyCode = template.CurrencyCode;
+        }
+        else
+        {
+            var defaultTypeId = await _context
+                .ReferenceValues.AsNoTracking()
+                .Where(r =>
+                    r.ReferenceType.TypeCode == "SALARY_TYPE"
+                    && (r.CompanyId == null || r.CompanyId == companyId)
+                    && r.IsActive
+                    && r.DeletedAt == null
+                )
+                .OrderByDescending(r => r.ValueCode == "MONTHLY")
+                .ThenBy(r => r.SortOrder)
+                .Select(r => (long?)r.Id)
+                .FirstOrDefaultAsync();
+            if (!defaultTypeId.HasValue)
+            {
+                return await FailSalaryAsync(
+                    "Salary.EmployeeId",
+                    "No active salary type is configured in HR Reference Data."
+                );
+            }
+            salaryTypeId = defaultTypeId.Value;
+            var paramService = HttpContext?.RequestServices.GetService<ISystemParameterService>();
+            currencyCode = paramService is not null
+                ? (await paramService.GetRuntimeValuesAsync(HttpContext!.RequestAborted)).DefaultCurrency
+                : "MYR";
         }
 
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId);
@@ -803,8 +808,8 @@ public sealed class RewardAssignmentModel : PageModel
                 BasicSalary = newSalary,
                 EffectiveFrom = effective,
                 EffectiveTo = null,
-                SalaryTypeId = template.SalaryTypeId,
-                CurrencyCode = template.CurrencyCode,
+                SalaryTypeId = salaryTypeId,
+                CurrencyCode = currencyCode,
                 ApprovedBy = actorId == 0 ? null : actorId,
                 ApprovedAt = DateTimeOffset.UtcNow,
                 CreatedAt = DateTimeOffset.UtcNow,
@@ -871,7 +876,7 @@ public sealed class RewardAssignmentModel : PageModel
         }
 
         var employeeExists = await _context.Employees.AnyAsync(e =>
-            e.Id == Input.EmployeeId && e.CompanyId == companyId && e.IsActive
+            e.Id == Input.EmployeeId && e.CompanyId == companyId && e.IsActive && e.DeletedAt == null
         );
         if (!employeeExists)
             return NotFound();

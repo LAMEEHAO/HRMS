@@ -55,6 +55,9 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
                     (item.Phase != "Published" || item.StartsAt <= readyAt)))
             .OrderBy(delivery => delivery.Id).Take(40).ToListAsync(ct);
 
+        var itemCache = new Dictionary<(Guid ItemId, long CompanyId), CommunicationItem?>();
+        var assetCache = new Dictionary<(Guid ItemId, long CompanyId), CommunicationsService.EmailAssets>();
+
         foreach (var delivery in batch)
         {
             var now = DateTimeOffset.UtcNow;
@@ -62,9 +65,14 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
             if (await claim.ExecuteUpdateAsync(s => s.SetProperty(d => d.State, "Sending")
                 .SetProperty(d => d.AttemptedAt, now), ct) == 0) continue;
 
-            var item = await db.Set<CommunicationItem>().AsNoTracking().SingleOrDefaultAsync(i => i.Id == delivery.ItemId &&
-                i.CompanyId == delivery.CompanyId &&
-                i.Audience.Any(a => a.CompanyId == delivery.CompanyId), ct);
+            var cacheKey = (delivery.ItemId, delivery.CompanyId);
+            if (!itemCache.TryGetValue(cacheKey, out var item))
+            {
+                item = await db.Set<CommunicationItem>().AsNoTracking().SingleOrDefaultAsync(i => i.Id == delivery.ItemId &&
+                    i.CompanyId == delivery.CompanyId &&
+                    i.Audience.Any(a => a.CompanyId == delivery.CompanyId), ct);
+                itemCache[cacheKey] = item;
+            }
             var eligible = await communications.AudienceAccounts(delivery.ItemId).AnyAsync(account =>
                 account.Id == delivery.UserId && account.CompanyId == delivery.CompanyId && account.Email == delivery.Address, ct);
             var state = "Skipped";
@@ -72,7 +80,12 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
             {
                 try
                 {
-                    var email = await communications.BuildEmailAsync(item, delivery.Address, delivery.CompanyId, delivery.Link, ct: ct);
+                    if (!assetCache.TryGetValue(cacheKey, out var assets))
+                    {
+                        assets = await communications.PrepareEmailAssetsAsync(item, delivery.CompanyId, ct);
+                        assetCache[cacheKey] = assets;
+                    }
+                    var email = CommunicationsService.BuildEmail(item, delivery.Address, delivery.CompanyId, delivery.Link, assets);
                     await sender.SendAsync(email, ct);
                     state = "Sent";
                 }

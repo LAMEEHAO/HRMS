@@ -155,15 +155,15 @@
 
                                     <th>@L["Bonus Type"]</th>
 
-                                    <th>Assigned on</th>
+                                    <th>@L["Assigned on"]</th>
 
-                                    <th>Assigned by</th>
+                                    <th>@L["Assigned by"]</th>
 
                                     <th class="num">@L["Amount"]</th>
 
                                     <th>@L["Payroll Run"]</th>
 
-                                    <th>Reason</th>
+                                    <th>@L["Reason"]</th>
 
                                 </tr>
 
@@ -177,7 +177,7 @@
 
                                     <tr>
 
-                                        <td colspan="7">
+                                        <td colspan="8">
 
                                             <div class="company-empty"><span>▤</span><strong>@L["No bonus records found"]</strong><small>@L["Click “Create Bonus” to add one."]</small>
 
@@ -196,6 +196,7 @@
                                     @foreach (var bonus in Model.Bonuses)
 
                                     {
+                                        Model.EmployeesById.TryGetValue(bonus.EmployeeId, out var bonusEmp);
 
                                         <tr data-bonus-row>
 
@@ -203,17 +204,13 @@
 
                                                 <strong class="company-cell-primary">
 
-                                                    @(Model.Employees.FirstOrDefault(e => e.Id == bonus.EmployeeId)?.Name
-
-                                                        ?? $"Employee {bonus.EmployeeId}")
+                                                    @(bonusEmp?.Name ?? $"Employee {bonus.EmployeeId}")
 
                                                 </strong>
 
                                                 <small>
 
-                                                    @(Model.Employees.FirstOrDefault(e => e.Id == bonus.EmployeeId)?.EmployeeNo
-
-                                            ?? "—")
+                                                    @(bonusEmp?.EmployeeNo ?? "—")
 
                                                 </small>
 
@@ -223,7 +220,7 @@
 
                                             <td>@L[bonus.BonusType ?? ""]</td>
 
-                                            <td>@bonus.CreatedAt</td>
+                                            <td class="nowrap">@bonus.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
 
                                             <td>@bonus.CreatedBy</td>
 
@@ -231,7 +228,7 @@
 
                                             <td>@(bonus.PayrollRunID?.ToString() ?? L["Not assigned"].Value)</td>
 
-                                            <td>@bonus.Reason</td>
+                                            <td>@(string.IsNullOrWhiteSpace(bonus.Reason) ? "—" : bonus.Reason)</td>
 
                                         </tr>
 
@@ -360,6 +357,8 @@
                             <label asp-for="Input.Reason">@L["Reason / Notes"]</label>
 
                             <textarea asp-for="Input.Reason" rows="3" maxlength="500"></textarea>
+
+                            <span asp-validation-for="Input.Reason" class="text-danger"></span>
 
                         </div>
 
@@ -795,6 +794,7 @@
 
                         <form method="post" asp-page-handler="AssignSalary" class="company-form" id="salaryForm">
                             @if (inPopup) { <input type="hidden" name="popup" value="1" /> }
+                            <div asp-validation-summary="ModelOnly" class="module-form-error"></div>
 
                             <div class="company-form-grid">
 
@@ -830,6 +830,7 @@
                                         }
 
                                     </select>
+                                    <span asp-validation-for="Salary.EmployeeId" class="text-danger"></span>
 
                                 </div>
 
@@ -851,7 +852,7 @@
 
                                 <div class="module-field">
                                     <label asp-for="Salary.NewSalary">@L["New basic salary (RM)"]</label>
-                                    <input asp-for="Salary.NewSalary" type="number" min="0.01" step="0.01" value="@(Model.Salary.NewSalary > 0 ? Model.Salary.NewSalary.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "")" required />
+                                    <input asp-for="Salary.NewSalary" type="number" min="0.01" max="999999999.99" step="0.01" value="@(Model.Salary.NewSalary > 0 ? Model.Salary.NewSalary.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "")" required />
                                     <span asp-validation-for="Salary.NewSalary" class="text-danger"></span>
                                 </div>
 
@@ -860,6 +861,7 @@
                                     <label asp-for="Salary.EffectiveDate">@L["Effective date"]</label>
 
                                     <input asp-for="Salary.EffectiveDate" type="date" value="@(Model.Salary.EffectiveDate == default ? DateTime.Today.ToString("yyyy-MM-dd") : Model.Salary.EffectiveDate.ToString("yyyy-MM-dd"))" required />
+                                    <span asp-validation-for="Salary.EffectiveDate" class="text-danger"></span>
 
                                 </div>
 
@@ -880,6 +882,7 @@
                                     <label asp-for="Salary.Reason">@L["Reason / Notes"]</label>
 
                                     <textarea asp-for="Salary.Reason" rows="3" maxlength="500"></textarea>
+                                    <span asp-validation-for="Salary.Reason" class="text-danger"></span>
 
                                 </div>
 
@@ -1033,7 +1036,22 @@
                 var opt = sel.selectedOptions[0];
                 var name = opt ? opt.text.trim() : '';
                 var old = opt ? opt.dataset.salary : '';
-                var amount = parseFloat(f.querySelector('[name="Salary.NewSalary"]').value || '0').toFixed(2);
+                var salInput = f.querySelector('[name="Salary.NewSalary"]');
+                var rawVal = parseFloat(salInput.value);
+                if (isNaN(rawVal) || rawVal <= 0) {
+                    e.preventDefault();
+                    salInput.focus();
+                    return;
+                }
+                var min = opt ? parseFloat(opt.dataset.minRaw) : NaN;
+                var max = opt ? parseFloat(opt.dataset.maxRaw) : NaN;
+                if (!isNaN(min) && !isNaN(max) && (rawVal < min || rawVal > max)) {
+                    e.preventDefault();
+                    salInput.dispatchEvent(new Event('input'));
+                    salInput.focus();
+                    return;
+                }
+                var amount = rawVal.toFixed(2);
                 var date = f.querySelector('[name="Salary.EffectiveDate"]').value;
                 var oldPart = old && old !== 'none' ? 'from RM ' + old + ' ' : '';
                 if (!confirm('Change basic salary for ' + name + ' ' + oldPart + 'to RM ' + amount +
@@ -1096,7 +1114,7 @@
 
                         amount.textContent = 'No salary on record';
 
-                        since.textContent = 'A salary type is copied from an existing record, so a first salary must be added on the employee profile.';
+                        since.textContent = 'Assigning a salary here will create the employee\u2019s initial basic salary record.';
 
                     }
 
@@ -1126,42 +1144,27 @@
 
             })();
 
-            (function () {
-
-                const table = document.getElementById('salaryHistoryTable');
+            function initTablePagination(tableId, rowSelector, infoId, prevId, nextId) {
+                const table = document.getElementById(tableId);
                 if (!table) return;
 
-                const rows = Array.from(
-                    table.querySelectorAll('[data-salary-history-row]')
-                );
-                const pageInfo = document.getElementById('salaryHistoryPageInfo');
-                const previousButton = document.getElementById('salaryHistoryPrev');
-                const nextButton = document.getElementById('salaryHistoryNext');
+                const rows = Array.from(table.querySelectorAll(rowSelector));
+                const pageInfo = document.getElementById(infoId);
+                const previousButton = document.getElementById(prevId);
+                const nextButton = document.getElementById(nextId);
                 const pageSize = 10;
                 let currentPage = 0;
-
                 const totalPages = Math.ceil(rows.length / pageSize);
 
                 function renderPage() {
                     const start = currentPage * pageSize;
                     const end = Math.min(start + pageSize, rows.length);
-
                     rows.forEach((row, index) => {
                         row.hidden = index < start || index >= end;
                     });
-
-                    if (pageInfo) {
-                        pageInfo.textContent =
-                            `Showing ${start + 1}–${end} of ${rows.length}`;
-                    }
-
-                    if (previousButton) {
-                        previousButton.disabled = currentPage === 0;
-                    }
-
-                    if (nextButton) {
-                        nextButton.disabled = currentPage >= totalPages - 1;
-                    }
+                    if (pageInfo) pageInfo.textContent = `Showing ${start + 1}–${end} of ${rows.length}`;
+                    if (previousButton) previousButton.disabled = currentPage === 0;
+                    if (nextButton) nextButton.disabled = currentPage >= totalPages - 1;
                 }
 
                 previousButton?.addEventListener('click', function () {
@@ -1170,7 +1173,6 @@
                         renderPage();
                     }
                 });
-
                 nextButton?.addEventListener('click', function () {
                     if (currentPage < totalPages - 1) {
                         currentPage++;
@@ -1178,68 +1180,11 @@
                     }
                 });
 
-                if (rows.length > 0) {
-                    renderPage();
-                }
-            })();
+                if (rows.length > 0) renderPage();
+            }
 
-            (function () {
-                const table = document.getElementById('bonusRecordsTable');
-                if (!table) return;
-
-                const rows = Array.from(
-                    table.querySelectorAll('[data-bonus-row]')
-                );
-
-                const pageInfo = document.getElementById('bonusPageInfo');
-                const previousButton = document.getElementById('bonusPrev');
-                const nextButton = document.getElementById('bonusNext');
-
-                const pageSize = 10;
-                let currentPage = 0;
-
-                const totalPages = Math.ceil(rows.length / pageSize);
-
-                function renderPage() {
-                    const start = currentPage * pageSize;
-                    const end = Math.min(start + pageSize, rows.length);
-
-                    rows.forEach((row, index) => {
-                        row.hidden = index < start || index >= end;
-                    });
-
-                    if (pageInfo) {
-                        pageInfo.textContent =
-                            `Showing ${start + 1}–${end} of ${rows.length}`;
-                    }
-
-                    if (previousButton) {
-                        previousButton.disabled = currentPage === 0;
-                    }
-
-                    if (nextButton) {
-                        nextButton.disabled = currentPage >= totalPages - 1;
-                    }
-                }
-
-                previousButton?.addEventListener('click', function () {
-                    if (currentPage > 0) {
-                        currentPage--;
-                        renderPage();
-                    }
-                });
-
-                nextButton?.addEventListener('click', function () {
-                    if (currentPage < totalPages - 1) {
-                        currentPage++;
-                        renderPage();
-                    }
-                });
-
-                if (rows.length > 0) {
-                    renderPage();
-                }
-            })();
+            initTablePagination('salaryHistoryTable', '[data-salary-history-row]', 'salaryHistoryPageInfo', 'salaryHistoryPrev', 'salaryHistoryNext');
+            initTablePagination('bonusRecordsTable', '[data-bonus-row]', 'bonusPageInfo', 'bonusPrev', 'bonusNext');
 
             (function () {
 

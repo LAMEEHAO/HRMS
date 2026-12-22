@@ -182,7 +182,7 @@ public sealed class CommunicationsModel(
         if (Area == "templates" && !CanManageTemplates) return Forbid();
         if (TemplatesPage)
         {
-            Templates = await db.Set<CommunicationTemplate>().OrderBy(t => t.Name).ToListAsync(ct);
+            Templates = await db.Set<CommunicationTemplate>().AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct);
             return Page();
         }
 
@@ -206,7 +206,7 @@ public sealed class CommunicationsModel(
             Companies = await communications.AudienceAsync(Access, ct);
             Departments = await communications.DepartmentsAsync(Companies.Select(company => company.Id).ToArray(), ct);
             if (IsAnnouncements)
-                Templates = await db.Set<CommunicationTemplate>().Where(t => !t.Disabled).OrderBy(t => t.Name).ToListAsync(ct);
+                Templates = await db.Set<CommunicationTemplate>().AsNoTracking().Where(t => !t.Disabled).OrderBy(t => t.Name).ToListAsync(ct);
         }
 
         if (!Manage && IsAnnouncements) Filter = Filter == "Past" ? "Past" : "Active";
@@ -218,15 +218,20 @@ public sealed class CommunicationsModel(
                 i.Message.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 i.Reference?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)).ToArray();
         var ids = Items.Select(i => i.Id).ToArray();
-        Read = (await db.Set<CommunicationRead>().Where(r => r.UserId == Access.UserId && ids.Contains(r.ItemId))
-            .Select(r => r.ItemId).ToListAsync(ct)).ToHashSet();
+        var readLookupIds = !Manage && Id is { } detailId ? ids.Append(detailId).Distinct().ToArray() : ids;
+        var readRows = readLookupIds.Length == 0
+            ? []
+            : await db.Set<CommunicationRead>().AsNoTracking()
+                .Where(r => r.UserId == Access.UserId && readLookupIds.Contains(r.ItemId))
+                .Select(r => new { r.ItemId, IsAck = r.AcknowledgedAt != null })
+                .ToListAsync(ct);
+        var idSet = ids.ToHashSet();
+        Read = readRows.Where(r => idSet.Contains(r.ItemId)).Select(r => r.ItemId).ToHashSet();
         if (!Manage)
         {
             CanAcknowledge = await communications.ActiveAccounts().AnyAsync(account =>
                 account.CompanyId == Access.CompanyId && account.Id == Access.UserId, ct);
-            var acknowledgmentIds = Id is { } detailId ? ids.Append(detailId).ToArray() : ids;
-            Acknowledged = (await db.Set<CommunicationRead>().Where(r => r.UserId == Access.UserId &&
-                r.AcknowledgedAt != null && acknowledgmentIds.Contains(r.ItemId)).Select(r => r.ItemId).ToListAsync(ct)).ToHashSet();
+            Acknowledged = readRows.Where(r => r.IsAck).Select(r => r.ItemId).ToHashSet();
         }
         if (ids.Length > 0)
         {
@@ -436,10 +441,15 @@ public sealed class CommunicationsModel(
         }
 
         var existingFiles = Id.HasValue
-            ? await db.Set<CommunicationFile>().Where(f => f.ItemId == item.Id).OrderByDescending(f => f.Main).ThenBy(f => f.Name).ToListAsync(ct)
+            ? await db.Set<CommunicationFile>().AsNoTracking()
+                .Where(f => f.ItemId == item.Id)
+                .OrderByDescending(f => f.Main)
+                .ThenBy(f => f.Name)
+                .Select(f => new { f.Id, f.Name, f.Main })
+                .ToListAsync(ct)
             : [];
         var removeSet = (Input.RemovedFileIds ?? []).Distinct().ToHashSet();
-        var filesToDelete = existingFiles.Where(f => removeSet.Contains(f.Id)).ToList();
+        var fileIdsToDelete = existingFiles.Where(f => removeSet.Contains(f.Id)).Select(f => f.Id).ToList();
         var remainingFiles = existingFiles.Where(f => !removeSet.Contains(f.Id)).ToList();
 
         var files = new List<CommunicationFile>();
@@ -458,24 +468,56 @@ public sealed class CommunicationsModel(
         if (!IsAnnouncements && publish && remainingFiles.Count + files.Count == 0)
             return await InputErrorAsync("Upload at least one file before publishing this circular.", ct);
 
-        if (filesToDelete.Count > 0)
-            db.RemoveRange(filesToDelete);
+        foreach (var deleteId in fileIdsToDelete)
+            db.Remove(new CommunicationFile { Id = deleteId });
 
         // Ensure Circulars always have one primary preview file (preferring PDF, then image, then first file).
         if (!IsAnnouncements)
         {
-            var allAfterSave = remainingFiles.Concat(files).ToList();
             var explicitMain = files.FirstOrDefault(f => f.Main);
             if (explicitMain is not null)
             {
-                foreach (var f in allAfterSave) f.Main = ReferenceEquals(f, explicitMain);
+                foreach (var rf in remainingFiles.Where(f => f.Main))
+                {
+                    var stub = new CommunicationFile { Id = rf.Id, Main = false };
+                    db.Attach(stub).Property(x => x.Main).IsModified = true;
+                }
+                foreach (var f in files) f.Main = ReferenceEquals(f, explicitMain);
             }
-            else if (!allAfterSave.Any(f => f.Main) && allAfterSave.Count > 0)
+            else if (!remainingFiles.Any(f => f.Main) && !files.Any(f => f.Main) && remainingFiles.Count + files.Count > 0)
             {
-                var preferred = allAfterSave.FirstOrDefault(f => CommunicationsService.IsPdfFile(f.Name))
-                    ?? allAfterSave.FirstOrDefault(f => CommunicationsService.IsImageFile(f.Name))
-                    ?? allAfterSave[0];
-                preferred.Main = true;
+                var preferredExisting = remainingFiles.FirstOrDefault(f => CommunicationsService.IsPdfFile(f.Name))
+                    ?? remainingFiles.FirstOrDefault(f => CommunicationsService.IsImageFile(f.Name));
+                var preferredNew = files.FirstOrDefault(f => CommunicationsService.IsPdfFile(f.Name))
+                    ?? files.FirstOrDefault(f => CommunicationsService.IsImageFile(f.Name));
+
+                if (preferredExisting is not null && CommunicationsService.IsPdfFile(preferredExisting.Name))
+                {
+                    var stub = new CommunicationFile { Id = preferredExisting.Id, Main = true };
+                    db.Attach(stub).Property(x => x.Main).IsModified = true;
+                }
+                else if (preferredNew is not null && CommunicationsService.IsPdfFile(preferredNew.Name))
+                {
+                    preferredNew.Main = true;
+                }
+                else if (preferredExisting is not null)
+                {
+                    var stub = new CommunicationFile { Id = preferredExisting.Id, Main = true };
+                    db.Attach(stub).Property(x => x.Main).IsModified = true;
+                }
+                else if (preferredNew is not null)
+                {
+                    preferredNew.Main = true;
+                }
+                else if (remainingFiles.Count > 0)
+                {
+                    var stub = new CommunicationFile { Id = remainingFiles[0].Id, Main = true };
+                    db.Attach(stub).Property(x => x.Main).IsModified = true;
+                }
+                else
+                {
+                    files[0].Main = true;
+                }
             }
         }
 
@@ -716,8 +758,12 @@ public sealed class CommunicationsModel(
                 var mail = await communications.BuildEmailAsync(item, address, Access.CompanyId, link, test: true, ct: ct);
                 await email.SendAsync(mail, ct);
             }
-            catch (Exception) when (!ct.IsCancellationRequested)
-            { return Back("The test email could not be sent. Check company email settings.", true); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                HttpContext.RequestServices.GetService<ILogger<CommunicationsModel>>()
+                    ?.LogWarning("Announcement test email failed for {ItemId} ({ErrorType})", item.Id, ex.GetType().Name);
+                return Back("The test email could not be sent. Check company email settings.", true);
+            }
             Record(item, "Test email sent", 1); await db.SaveChangesAsync(ct);
             return Back("Test email sent to your account.");
         }
@@ -749,12 +795,13 @@ public sealed class CommunicationsModel(
             return Back("The pending list changed. Review it before sending reminders.", true, detailTab: "ack");
 
         var link = AnnouncementLink(item.Id);
+        var assets = await communications.PrepareEmailAssetsAsync(item, Access.CompanyId, ct);
         var sent = 0;
         foreach (var recipient in pending)
         {
             try
             {
-                var mail = await communications.BuildEmailAsync(item, recipient.Email, recipient.CompanyId, link, reminder: true, ct: ct);
+                var mail = CommunicationsService.BuildEmail(item, recipient.Email, recipient.CompanyId, link, assets, reminder: true);
                 await email.SendAsync(mail, ct);
                 sent++;
             }

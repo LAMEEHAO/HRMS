@@ -356,6 +356,13 @@
                     salaryNotice.hidden = true;
                     salaryNotice.textContent = "";
                     salaryNotice.dataset.tone = "";
+                } else if (canAssignSalary && currentSalary === null) {
+                    const bandText = gradeMin !== null && gradeMax !== null
+                        ? ` (${fmtMoney(gradeMin)} – ${fmtMoney(gradeMax)})`
+                        : gradeMin !== null ? ` (min ${fmtMoney(gradeMin)})` : "";
+                    salaryNotice.dataset.tone = "warning";
+                    salaryNotice.textContent = `No basic salary is currently on record for this employee. ${nextGradeCode} salary band${bandText}—use “Assign new salary” in Reward Assignments after saving.`;
+                    salaryNotice.hidden = false;
                 } else if (canAssignSalary && currentSalary !== null && gradeMin !== null && currentSalary < gradeMin) {
                     salaryNotice.dataset.tone = "warning";
                     salaryNotice.textContent = `Current basic salary (${fmtMoney(currentSalary)}) is below ${nextGradeCode} minimum (${fmtMoney(gradeMin)}). Saving updates the job grade only—use “Assign new salary” in Reward Assignments after saving.`;

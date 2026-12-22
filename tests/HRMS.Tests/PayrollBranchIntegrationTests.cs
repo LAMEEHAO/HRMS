@@ -36,7 +36,9 @@ public sealed partial class LeavePayrollMergeTests
 
     private static PayrollRunModel RunPage(HrmsLogin.Data.HrmsDbContext db,long company,INavigationPermissionService? navigation=null)
     {
-        var http=Context();return new(db,null!,null!,null!,new CompanyScope(company),navigation)
+        var http=Context();
+        var audit=new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http});
+        return new(db,null!,null!,null!,new CompanyScope(company),audit,navigation)
         {PageContext=new PageContext{HttpContext=http},TempData=new TempDataDictionary(http,new EmptyTempData())};
     }
     [Fact]
@@ -126,13 +128,13 @@ public sealed partial class LeavePayrollMergeTests
         Assert.Equal("Approved",(await db.PayrollRuns.AsNoTracking().SingleAsync(x=>x.PayrollRunID==run.PayrollRunID)).Status);
     }
     [Fact]
-    public async Task Bank_text_and_pdf_exports_require_saved_export_rights_even_for_an_HR_role()
+    public async Task Bank_text_export_requires_saved_export_rights_even_for_an_HR_role()
     {
         await using var db=fixture.NewContext();var model=RunPage(db,1,new MergeNavigation(Grant("payroll-run") with{CanEdit=true}));await InitializePermissions(model);
         Assert.True(model.CanManagePayroll);Assert.False(model.CanExportBankFile);
-        Assert.IsType<ForbidResult>(await model.OnGetDownloadBankFileAsync(1));Assert.IsType<ForbidResult>(await model.OnGetDownloadBankPdfAsync(1));
+        Assert.IsType<ForbidResult>(await model.OnGetDownloadBankFileAsync(1));
         var allowed=RunPage(db,1,new MergeNavigation(Grant("payroll-run") with{CanExport=true}));await InitializePermissions(allowed);
-        Assert.True(allowed.CanExportBankFile);Assert.IsType<NotFoundResult>(await allowed.OnGetDownloadBankPdfAsync(int.MaxValue));
+        Assert.True(allowed.CanExportBankFile);Assert.IsType<NotFoundResult>(await allowed.OnGetDownloadBankFileAsync(int.MaxValue));
     }
     [Fact]
     public void Age60_Epf_rates_use_company_configuration_and_keep_employee_overrides_and_exemptions()
@@ -155,14 +157,19 @@ public sealed partial class LeavePayrollMergeTests
         var saved=await db.PayrollSetup.AsNoTracking().SingleAsync(x=>x.Id==setting.Id);Assert.Equal(.02m,saved.EpfEmployeeRateAge60Plus);Assert.Equal(.07m,saved.EpfEmployerRateAge60Plus);
     }
     [Fact]
-    public async Task Authorized_bank_pdf_contains_a_valid_document_from_company_scoped_synthetic_items()
+    public async Task Authorized_bank_file_contains_sanitized_company_scoped_synthetic_items()
     {
         await using var db=fixture.NewContext();var c=Company();db.Add(c);await db.SaveChangesAsync();
-        var employee=new Employee{CompanyId=c.Id,EmployeeNo=Guid.NewGuid().ToString("N"),FullName="Synthetic PDF employee",IsActive=true};db.Add(employee);await db.SaveChangesAsync();
+        var employee=new Employee{CompanyId=c.Id,EmployeeNo=Guid.NewGuid().ToString("N"),FullName="Synthetic|Bank\r\nEmployee",IsActive=true};db.Add(employee);await db.SaveChangesAsync();
         var run=new PayrollRun{CompanyId=c.Id,PayPeriod="2026-10",Status="Bank File Generated"};db.Add(run);await db.SaveChangesAsync();
         db.Add(new PayrollItem{PayrollRunId=run.PayrollRunID,EmployeeId=employee.Id,EmployeeNumber=employee.EmployeeNo,EmployeeName=employee.FullName,NetSalary=1000});await db.SaveChangesAsync();
         var page=RunPage(db,c.Id,new MergeNavigation(Grant("payroll-run") with{CanExport=true}));await InitializePermissions(page);
-        var file=Assert.IsType<FileContentResult>(await page.OnGetDownloadBankPdfAsync(run.PayrollRunID));Assert.Equal("application/pdf",file.ContentType);Assert.True(file.FileContents.AsSpan().StartsWith("%PDF-"u8));
+        var file=Assert.IsType<FileContentResult>(await page.OnGetDownloadBankFileAsync(run.PayrollRunID));
+        Assert.Equal("text/plain",file.ContentType);
+        var text=System.Text.Encoding.UTF8.GetString(file.FileContents);
+        Assert.Contains("HEADER|HQHRMS|2026-10|",text);
+        Assert.Contains($"PAYMENT|{employee.EmployeeNo}|Synthetic Bank Employee|1000.00",text);
+        Assert.Contains("FOOTER|COUNT=1|TOTAL=1000.00",text);
     }
     [Fact]
     public async Task Overtime_GET_keeps_approval_chains_unchanged_and_explicit_routing_is_company_scoped()
