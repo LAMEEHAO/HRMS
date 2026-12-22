@@ -69,7 +69,7 @@ public class FiscalYearModel(
             CanView = superAdmin || User.IsInRole("HR_MANAGER");
             CanGenerate = CanView;
         }
-        // Super Admin, or any role with Edit on this module (same rule as generating balances)
+        // Any role with Edit on this module (same rule as generating balances)
         CanEdit = CanGenerate;
         await next();
     }
@@ -409,7 +409,7 @@ public class FiscalYearModel(
             }
         );
         await db.SaveChangesAsync();
-        return Back("Carry-forward election settings saved.", true);
+        return BackToBalances("Carry-forward election settings saved.", true);
     }
 
     public async Task<IActionResult> OnPostRecalculateCarryAsync(int label)
@@ -440,7 +440,7 @@ public class FiscalYearModel(
             }
         );
         await db.SaveChangesAsync();
-        return Back(
+        return BackToBalances(
             updated == 0
                 ? $"Carry-forward into {label} was already up to date."
                 : $"Carry-forward into {label} recalculated.",
@@ -475,7 +475,7 @@ public class FiscalYearModel(
                 }
             );
             await db.SaveChangesAsync();
-            return Back(
+            return BackToBalances(
                 created == 0
                     ? $"All {label} balances already exist. Nothing was created."
                     : $"{label} leave balances generated: {created} created. Existing balances were not changed.",
@@ -570,6 +570,10 @@ public class FiscalYearModel(
         try
         {
             await years.EditStartAsync(company, label, newStart.Value);
+
+            var prev = await years.GetPeriodAsync(company, newStart.Value.AddDays(-1));
+            await balances.RecalculateEntitlementsAsync(company, prev.Label);
+
             audit.RecordChanges(
                 "LeavePeriod",
                 AuditAction.Update,
