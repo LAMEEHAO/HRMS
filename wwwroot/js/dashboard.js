@@ -712,7 +712,9 @@
             contentUpdated = true;
             await runPageScripts(scripts);
             if (sequence !== navigationSequence || controller.signal.aborted) return;
-            if (!tabTransition) focusUpdatedContent(samePath);
+            const focusTarget = options.focusId && document.getElementById(options.focusId);
+            if (focusTarget && pageContent.contains(focusTarget)) focusTarget.focus({ preventScroll: true });
+            else if (!tabTransition) focusUpdatedContent(samePath);
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
             restoreScrollState(destinationScroll);
 
@@ -740,6 +742,8 @@
             }
         }
     }
+
+    window.hrmsDashboardNavigate = navigateDashboard;
 
     async function submitDashboardForm(form, submitter) {
         if (!pageContent || !window.fetch || form.dataset.smoothSubmitting === "true") return;

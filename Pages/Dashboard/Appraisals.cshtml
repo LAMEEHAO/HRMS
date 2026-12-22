@@ -30,7 +30,8 @@
 @if (personalDetail) { <link rel="stylesheet" href="~/css/my-scorecard-detail.css" asp-append-version="true" /> }
 @if (Model.IsMyAppraisalHub) { <link rel="stylesheet" href="~/css/my-appraisal-hub.css" asp-append-version="true" /> }
 <link rel="stylesheet" href="~/css/appraisal-buttons.css" asp-append-version="true" />
-@if (Model.Section == "corporate-kpi") { <link rel="stylesheet" href="~/css/corporate-kpi-redesign.css" asp-append-version="true" /> }
+@if (Model.IsObjective) { <link rel="stylesheet" href="~/css/corporate-kpi-redesign.css" asp-append-version="true" /> }
+@if (Model.Section == "site-operational-kpi") { <link rel="stylesheet" href="~/css/site-kpi-redesign.css" asp-append-version="true" /> }
 @{ var assigned = Model.IsTeam && Model.Detail == null; }
 @if (assigned) { <link rel="stylesheet" href="~/css/assigned-reviews.css" asp-append-version="true" /> }
 <div class="company-page setup-page kpi-appraisal-page @(assigned ? "assigned-reviews" : null) @(Model.IsSetup ? "appraisal-cycles-page" : null) @((Model.IsStaffRegister || staffDetail) ? "staff-scorecard-page" : null) @(Model.Section == "my-appraisal" ? "my-appraisal-page" : null) @(Model.IsMyAppraisalHub ? "my-appraisal-hub my-scorecard-page" : null) @((Model.Section == "my-scorecard" || personalDetail) ? "my-scorecard-page" : null) @(Model.Section is "corporate-kpi" or "site-operational-kpi" ? "corporate-kpi-page" : null) @(Model.Section == "site-operational-kpi" ? "site-kpi-page" : null)">
@@ -100,6 +101,7 @@
 <button type="button" class="dashboard-button company-cancel-button" popovertarget="corporate-access">@(Model.Actor.Access.CanEdit? L["Manage"] : L["View only"])</button>
 <div id="corporate-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your saved company permissions control creating, editing and publishing objectives."]</p></div>
 }else if(Model.Section=="site-operational-kpi"){
+@if(Model.Ready && Model.Can("create")){<a class="dashboard-button company-primary-button site-add" href="@Model.Link("objective")" data-objective-open aria-haspopup="dialog" data-smooth-navigation="off">@await Html.PartialAsync("_CorporateKpiIcon","plus") @L["Add objective"]</a>}
 <button type="button" class="dashboard-button company-cancel-button site-manage" popovertarget="site-access">@(Model.Actor.Access.CanEdit? L["Manage"] : L["View only"])</button>
 <div id="site-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your saved company permissions control creating, editing and publishing objectives. Progress requires a published definition and an open cycle."]</p></div>
 }else if(Model.IsSetup){
@@ -188,13 +190,13 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
     }
     @if (Model.ShowObjectiveDialog && Model.Section != "corporate-kpi") { @await Html.PartialAsync("_AppraisalObjectiveDialog", Model) }
     @if (Model.Ready && Model.Section == "corporate-kpi" && Model.KpiEdit == 1) { @await Html.PartialAsync("_CorporateKpiEditPopup", Model) }
-    @if (Model.Ready && Model.Section == "corporate-kpi" && (Model.Can("create") || Model.Can("edit")))
+    @if (Model.Ready && (Model.Section == "corporate-kpi" && (Model.Can("create") || Model.Can("edit")) || Model.Section == "site-operational-kpi"))
     {
         <template data-kpi-editor-placeholder>
             <dialog class="kpi-edit-popup kpi-editor-loading" aria-labelledby="kpi-edit-title">
                 <header class="kpi-popup-header">
                     <div>
-                        <span class="corporate-kpi-modal-label">@L["Corporate KPI"]</span>
+                        <span class="corporate-kpi-modal-label">@(Model.Section == "site-operational-kpi" ? L["Site objective"] : L["Corporate KPI"])</span>
                         <h2 id="kpi-edit-title" tabindex="-1"></h2>
                         <small data-kpi-loading-subtitle hidden></small>
                     </div>
@@ -232,7 +234,7 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
     @if (Model.ShowAssignmentDialog) { @await Html.PartialAsync("_IndividualAppraisalAssignmentDialog", Model) }
 </div>
 @section Scripts {
-    @if (Model.Section == "corporate-kpi")
+    @if (Model.IsObjective)
     {
         <script src="~/js/sliding-tabs.js" asp-append-version="true" defer></script>
         <script src="~/js/corporate-kpi-redesign.js" asp-append-version="true" defer></script>
