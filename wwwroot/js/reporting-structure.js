@@ -1,4 +1,4 @@
-(() => {
+(function initializeReportingStructure(viewState) {
     function buildBranches(rows, makeBranch) {
         const byId = new Map(rows.map(row => [row.dataset.personId, row]));
         const parents = new Map();
@@ -32,6 +32,8 @@
     const page = document.querySelector('[data-reporting-workspace]');
     if (!page || page.dataset.ready) return;
     page.dataset.ready = 'true';
+    const chartListeners = new AbortController();
+    const listenerOptions = { signal: chartListeners.signal };
 
     const filters = page.querySelector('.reporting-filters');
     const search = filters.elements.namedItem('Search');
@@ -79,10 +81,26 @@
         const view = filters.elements.namedItem('View');
         if (view) view.disabled = false;
         clearSearch.hidden = !search.value;
+    }, listenerOptions);
+
+    const reviewButton = page.querySelector('[data-reporting-review-open]');
+    const reviewDialog = page.querySelector('[data-reporting-review-dialog]');
+    reviewButton?.addEventListener('click', () => reviewDialog.showModal());
+    reviewDialog?.querySelector('[data-reporting-review-close]')?.addEventListener('click', () => reviewDialog.close());
+    reviewDialog?.addEventListener('close', () => {
+        if (!page.querySelector('[data-reporting-confirmation][open]')) reviewButton.focus({ preventScroll: true });
     });
 
     const canvas = workspace.querySelector('.reporting-chart-scroll');
-    if (!canvas) return;
+    const signalChartReady = () => window.frameElement?.dispatchEvent(new Event('reporting-chart-ready'));
+    if (!canvas) {
+        if (viewState) {
+            viewState.reconnect?.cancel();
+            search.focus({ preventScroll: true });
+        }
+        if (!viewState) signalChartReady();
+        return;
+    }
     const tree = canvas.querySelector('.reporting-tree');
     const chart = tree || canvas.querySelector('.reporting-position-chart');
     const nodes = [...chart.querySelectorAll('.reporting-node')];
@@ -94,10 +112,256 @@
     const detailsBody = details.querySelector('[data-reporting-details-body]');
     const detailsClose = details.querySelector('[data-reporting-details-close]');
     const detailsProfile = details.querySelector('[data-reporting-profile-link]');
+    const changeSupervisor = details.querySelector('[data-reporting-change-supervisor]');
+    const confirmation = page.querySelector('[data-reporting-confirmation]');
     const detailsTemplate = page.querySelector('[data-reporting-details-template]');
     const detailReports = new Map();
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const reconnectCopy = page.querySelector('[data-reporting-reconnect-copy]')?.dataset;
+    const eligibleOptionNodes = confirmation?.querySelector('[data-eligible-supervisor-options]')?.content.querySelectorAll('option') ?? [];
+    const supervisorOptions = new Map([...eligibleOptionNodes].map(option => [option.value, option]));
     let selected;
+    let openIssueConfirmation;
+
+    function eligibleIds(node) {
+        return (node?.closest('li').dataset.eligibleSupervisors ?? '').split(' ').filter(Boolean);
+    }
+
+    function supervisorName(id) {
+        return supervisorOptions.get(id)?.dataset.name ?? nodeById.get(id)?.dataset.personName;
+    }
+
+    function copy(key, ...values) {
+        return reconnectCopy?.[key]?.replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '') ?? '';
+    }
+
+    if (confirmation) {
+        const form = confirmation.querySelector('form');
+        const supervisorSelect = form.elements.supervisorId;
+        const unassign = form.querySelector('[data-confirm-unassignment]');
+        const unassignCheckbox = form.elements.unassignConfirmed;
+        const noEligible = form.querySelector('[data-no-eligible-supervisors]');
+        const dropStatus = page.querySelector('[data-reporting-drop-status]');
+        const error = form.querySelector('[data-assignment-error]');
+        const warning = form.querySelector('[data-assignment-warning]');
+        const save = form.querySelector('[type="submit"]');
+        const saveLabel = save.querySelector('[data-reporting-save-label]');
+        const savingLabel = save.querySelector('[data-reporting-saving-label]');
+        const cancel = form.querySelector('[data-reporting-cancel-assignment]');
+        const fieldErrors = [...form.querySelectorAll('[data-assignment-field-error]')];
+        let returnFocus;
+
+        function setSaving(active) {
+            save.disabled = cancel.disabled = active;
+            form.toggleAttribute('data-saving', active);
+            form.setAttribute('aria-busy', String(active));
+            saveLabel?.setAttribute('aria-hidden', String(active));
+            savingLabel?.setAttribute('aria-hidden', String(!active));
+        }
+
+        function shakeConfirmation() {
+            if (!motion.matches && confirmation.open)
+                confirmation.animate({ transform: ['translateX(0)', 'translateX(-5px)', 'translateX(5px)', 'translateX(0)'] }, 200);
+        }
+
+        function showFieldErrors(messages = {}) {
+            let firstInvalid;
+            for (const feedback of fieldErrors) {
+                const name = feedback.dataset.assignmentFieldError;
+                const control = form.elements.namedItem(name);
+                const message = messages[name];
+                feedback.textContent = message ?? '';
+                feedback.hidden = !message;
+                if (message) {
+                    control.setAttribute('aria-invalid', 'true');
+                    firstInvalid ??= control;
+                } else control.removeAttribute('aria-invalid');
+            }
+            firstInvalid?.focus();
+            return Boolean(firstInvalid);
+        }
+
+        function openConfirmation(source, supervisor, trigger = source) {
+            const person = source.dataset;
+            const version = source.closest('li').dataset.assignmentVersion;
+            if (!version) return;
+            form.reset();
+            form.elements.employeeId.value = person.personId;
+            form.elements.rowVersion.value = version;
+            form.querySelector('[data-assignment-employee]').textContent = `${person.personName} · ${person.personNumber}`;
+            form.querySelector('[data-assignment-current]').textContent = person.personManager;
+            const issue = form.querySelector('[data-assignment-issue]');
+            if (issue) {
+                issue.textContent = person.personIssue ?? '';
+                issue.hidden = !person.personIssue;
+            }
+            const eligible = eligibleIds(source);
+            supervisorSelect.replaceChildren(new Option(supervisorSelect.dataset.placeholder, ''),
+                ...eligible.map(id => supervisorOptions.get(id).cloneNode(true)));
+            if (person.superiorId) supervisorSelect.add(new Option(supervisorSelect.dataset.unassigned, 'unassigned'));
+            supervisorSelect.value = supervisor?.dataset.personId ?? '';
+            noEligible.hidden = eligible.length > 0;
+            updateUnassignment();
+            error.hidden = true;
+            warning.hidden = true;
+            showFieldErrors();
+            returnFocus = trigger;
+            confirmation.showModal();
+        }
+        openIssueConfirmation = openConfirmation;
+        function updateUnassignment() {
+            const clearing = supervisorSelect.value === 'unassigned';
+            unassign.hidden = !clearing;
+            unassignCheckbox.required = clearing;
+            unassignCheckbox.disabled = !clearing;
+            if (!clearing) unassignCheckbox.checked = false;
+        }
+        supervisorSelect.addEventListener('change', updateUnassignment);
+        changeSupervisor?.addEventListener('click', () => openConfirmation(selected, null, changeSupervisor));
+        reviewDialog?.addEventListener('click', event => {
+            const link = event.target.closest('[data-reporting-review-employee]');
+            if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            const node = nodeById.get(link.dataset.reportingReviewEmployee);
+            if (!node?.hasAttribute('data-reporting-drag-source')) return;
+            event.preventDefault();
+            reviewDialog.close();
+            showAncestors(node);
+            centerNode(node);
+            openConfirmation(node, null, reviewButton);
+        });
+        cancel.addEventListener('click', () => confirmation.close());
+        confirmation.addEventListener('cancel', event => {
+            if (save.disabled) event.preventDefault();
+        });
+        confirmation.addEventListener('close', () => returnFocus?.focus({ preventScroll: true }));
+        form.addEventListener('change', event => {
+            const feedback = fieldErrors.find(item => item.dataset.assignmentFieldError === event.target.name);
+            if (!feedback) return;
+            feedback.hidden = true;
+            feedback.textContent = '';
+            event.target.removeAttribute('aria-invalid');
+        });
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const payload = new FormData(form);
+            if (payload.get('supervisorId') === 'unassigned' && payload.has('unassignConfirmed'))
+                payload.delete('supervisorId');
+            saveAssignment(payload);
+        });
+
+        async function saveAssignment(payload, undoStatus) {
+            if (save.disabled) return;
+            setSaving(true);
+            error.hidden = true;
+            showFieldErrors();
+            let reloadRequested = false;
+            try {
+                const response = await fetch(form.action, { method: 'POST', body: payload });
+                const result = await response.json().catch(() => null);
+                if (response.ok && result?.saved) {
+                    reloadRequested = true;
+                    await refreshChart(payload, result.scheduled);
+                    return;
+                }
+                if (undoStatus) {
+                    undoStatus.textContent = result?.message ?? Object.values(result?.fieldErrors ?? {})[0] ?? error.dataset.fallback;
+                    return;
+                }
+                if (result?.fieldErrors && showFieldErrors(result.fieldErrors)) {
+                    shakeConfirmation();
+                    return;
+                }
+                if (result?.headcountWarning) {
+                    warning.hidden = false;
+                    warning.querySelector('input').focus();
+                }
+                error.textContent = result?.message ?? error.dataset.fallback;
+            } catch {
+                if (undoStatus) {
+                    undoStatus.textContent = error.dataset.fallback;
+                    return;
+                }
+                error.textContent = error.dataset.fallback;
+            } finally {
+                if (!reloadRequested) setSaving(false);
+            }
+            error.hidden = false;
+            shakeConfirmation();
+        }
+
+        if (viewState?.change) {
+            const change = viewState.change;
+            const toast = page.querySelector('[data-reporting-reconnect-toast]');
+            const undo = toast?.querySelector('button');
+            const card = nodeById.get(change.employeeId);
+            if (undo && card && !change.isUndo && (card.dataset.superiorId || null) === change.destinationId
+                && (!change.previousId || eligibleIds(card).includes(change.previousId))) {
+                undo.hidden = false;
+                undo.addEventListener('click', () => {
+                    const version = card?.closest('li').dataset.assignmentVersion;
+                    if (!version) return;
+                    undo.disabled = true;
+                    const payload = new FormData(form);
+                    payload.set('employeeId', change.employeeId);
+                    payload.set('rowVersion', version);
+                    payload.set('effectiveDate', change.date);
+                    payload.set('reasonId', change.reason);
+                    payload.set('supervisorId', change.previousId || '');
+                    payload.set('undoUnassigned', String(!change.previousId));
+                    payload.set('reportingUndo', 'true');
+                    if (change.acknowledged) payload.set('acknowledgeWarning', 'true');
+                    saveAssignment(payload, toast.querySelector('[role="status"]'));
+                }, { once: true });
+            }
+        }
+
+        let drag;
+        let target;
+        function highlight(node) {
+            if (node === target) return;
+            target?.removeAttribute('data-reporting-drop-target');
+            target = node;
+            target?.setAttribute('data-reporting-drop-target', '');
+        }
+        function dropCandidate(event) {
+            const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('.reporting-node');
+            return node && tree.contains(node) && drag.eligible.has(node.dataset.personId)
+                ? node : null;
+        }
+        nodes.filter(node => node.closest('li').dataset.assignmentVersion)
+            .forEach(node => { node.dataset.reportingDragSource = ''; });
+        tree.addEventListener('pointerdown', event => {
+            const node = event.target.closest('[data-reporting-drag-source]');
+            if (!node || event.button !== 0 || event.pointerType !== 'mouse') return;
+            if (dropStatus) dropStatus.textContent = '';
+            drag = { node, eligible: new Set(eligibleIds(node)), id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+        });
+        window.addEventListener('pointermove', event => {
+            if (drag?.id !== event.pointerId) return;
+            if (!drag.active) {
+                if (!event.buttons) { drag = null; return; }
+                if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+                drag.node.setPointerCapture(event.pointerId);
+                drag.active = true;
+                drag.node.setAttribute('data-reporting-dragging', '');
+            }
+            highlight(dropCandidate(event));
+        }, listenerOptions);
+        function finishDrag(event) {
+            if (drag?.id !== event.pointerId) return;
+            const supervisor = drag.active && event.type === 'pointerup' ? dropCandidate(event) : null;
+            const source = drag.node;
+            const droppedOn = drag.active && event.type === 'pointerup'
+                ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.reporting-node') : null;
+            if (drag.active) didPan = true;
+            drag = null;
+            source.removeAttribute('data-reporting-dragging');
+            highlight(null);
+            if (supervisor) openConfirmation(source, supervisor);
+            else if (dropStatus && droppedOn && droppedOn !== source) dropStatus.textContent = dropStatus.dataset.ineligible;
+        }
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => window.addEventListener(type, finishDrag, listenerOptions));
+    }
 
     const { parents, branches } = buildBranches(rows, parent => {
         const list = document.createElement('ul');
@@ -107,6 +371,112 @@
         return { list, toggle, animation: null };
     });
     tree?.classList.add('reporting-org-chart');
+    const unassignedRows = rows.filter(row => row.dataset.unassignedLeaf === 'true' && row.parentElement === tree);
+    let unassignedGroup;
+    if (unassignedRows.length) {
+        const roots = [...tree.children].filter(row => !unassignedRows.includes(row));
+        if (roots.length) {
+            const connected = document.createElement('li');
+            connected.className = 'reporting-connected-group';
+            const list = document.createElement('ul');
+            list.className = 'reporting-connected-roots';
+            list.append(...roots);
+            connected.append(list);
+            tree.append(connected);
+        }
+        unassignedGroup = document.createElement('li');
+        unassignedGroup.className = 'reporting-unassigned-group';
+        const heading = document.createElement('h3');
+        heading.textContent = `${tree.dataset.unassignedLabel}\u00a0·\u00a0${unassignedRows.length}`;
+        const grid = document.createElement('ul');
+        grid.className = 'reporting-unassigned-grid';
+        for (const row of unassignedRows) {
+            const badge = row.querySelector('.reporting-level-label');
+            if (badge) badge.textContent = tree.dataset.unassignedBadge;
+            grid.append(row);
+        }
+        unassignedGroup.append(heading, grid);
+        tree.append(unassignedGroup);
+        tree.classList.add('reporting-grouped-chart');
+    }
+
+    async function refreshChart(payload, scheduled) {
+        const employeeId = payload.get('employeeId');
+        const destinationId = payload.get('supervisorId') || null;
+        const source = nodeById.get(employeeId);
+        const previousId = source?.dataset.superiorId;
+        const reconnect = !scheduled && source && window.hrmsReportingReconnect?.start(page,
+            source.closest('.reporting-person'), nodeById.get(previousId)?.closest('.reporting-person'),
+            branches.get(rows.find(row => row.dataset.personId === previousId && row.dataset.reportCount === '1'))?.toggle,
+            destinationId ? copy('moving', supervisorName(destinationId)) : '',
+            nodeById.get(destinationId)?.closest('.reporting-person'));
+        try {
+            const destinationBranch = branches.get(rows.find(row => row.dataset.personId === destinationId));
+            if (reconnect && destinationBranch?.list.inert) setBranch(destinationBranch.list.parentElement, destinationBranch, true);
+            confirmation.toggleAttribute('data-reconnect-exit', Boolean(reconnect));
+            const [response] = await Promise.all([
+                fetch(window.location.href, { cache: 'no-store' }),
+                reconnect?.beforeSwap(confirmation)
+            ]);
+            if (reconnect?.signal.aborted) return;
+            if (!response.ok) throw new Error('Reporting chart unavailable');
+            const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const nextRegister = next.querySelector('[data-reporting-workspace] > .reporting-register');
+            const register = page.querySelector(':scope > .reporting-register');
+            if (!nextRegister || !register) throw new Error('Reporting chart missing');
+
+            const state = {
+                employeeId, scale, left: canvas.scrollLeft, top: canvas.scrollTop,
+                collapsed: new Set([...branches].filter(([, branch]) => branch.list.inert).map(([row]) => row.dataset.personId)),
+                reconnect, before: new Map(nodes.filter(visible).map(node => [node.dataset.personId, node.getBoundingClientRect()])),
+                change: !scheduled && source && {
+                    employeeId, previousId, destinationId, isUndo: payload.has('reportingUndo'),
+                    date: payload.get('effectiveDate'), reason: payload.get('reasonId'),
+                    acknowledged: payload.get('acknowledgeWarning') === 'true',
+                    message: destinationId ? copy('nowReportsTo', source.dataset.personName, supervisorName(destinationId))
+                        : copy('supervisorCleared', source.dataset.personName)
+                }
+            };
+            if (reconnect && destinationId) state.collapsed.delete(destinationId);
+            // Keep the printer's existing listeners and live status attached to the same elements.
+            for (const selector of ['[data-reporting-print]', '[data-reporting-print-status]']) {
+                const current = register.querySelector(selector);
+                const replacement = nextRegister.querySelector(selector);
+                if (current && replacement) replacement.replaceWith(current);
+            }
+            const nextConfirmation = next.querySelector('[data-reporting-confirmation]');
+            if (nextConfirmation) confirmation.replaceWith(nextConfirmation);
+            else confirmation.remove();
+            register.replaceWith(nextRegister);
+            page.querySelector('[data-reporting-reconnect-toast]')?.remove();
+            if (state.change?.message) {
+                const toast = document.createElement('div');
+                toast.className = 'reporting-reconnect-toast';
+                toast.dataset.reportingReconnectToast = '';
+                toast.hidden = true;
+                const icon = document.createElement('span');
+                icon.className = 'reporting-reconnect-toast-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = '✓';
+                const message = document.createElement('span');
+                message.setAttribute('role', 'status');
+                const undo = document.createElement('button');
+                undo.type = 'button';
+                undo.textContent = copy('undo');
+                undo.hidden = true;
+                toast.append(icon, message, undo);
+                nextRegister.querySelector('[data-reporting-assignment-flash]')?.remove();
+                nextRegister.querySelector('.reporting-metrics').append(toast);
+            }
+            chartListeners.abort();
+            delete page.dataset.ready;
+            initializeReportingStructure(state);
+        } catch {
+            reconnect?.cancel();
+            // The assignment has already been saved. Refresh normally if the chart could not be updated in place.
+            window.location.reload();
+        }
+    }
 
     const visible = node => !node.closest('[hidden], [inert]');
     function setToggleLabel(row, { toggle, list }, expanded) {
@@ -141,7 +511,10 @@
             list.hidden = !expanded;
         }
     }
-    branches.forEach((branch, row) => setToggleLabel(row, branch, true));
+    branches.forEach((branch, row) => {
+        if (viewState?.collapsed.has(row.dataset.personId)) setBranch(row, branch, false, false);
+        else setToggleLabel(row, branch, true);
+    });
     updateToggleAll();
 
     nodes.forEach(node => {
@@ -235,6 +608,7 @@
         detailsBody.scrollTop = 0;
         detailsProfile.hidden = !person.profileUrl;
         if (person.profileUrl) detailsProfile.href = person.profileUrl;
+        if (changeSupervisor) changeSupervisor.hidden = !node.hasAttribute('data-reporting-drag-source');
         details.inert = false;
         details.setAttribute('data-open', '');
         updatePath();
@@ -256,7 +630,7 @@
         if (destination) openDetails(nodeById.get(destination), true);
     });
     page.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && selected) {
+        if (event.key === 'Escape' && selected && !confirmation?.open && !reviewDialog?.open) {
             event.preventDefault();
             event.stopPropagation();
             closeDetails();
@@ -314,6 +688,16 @@
     const zoomLabel = workspace.querySelector('[data-reporting-zoom-label]');
     let scale = 1;
 
+    function sizeUnassignedGroup() {
+        if (!unassignedGroup) return;
+        const columns = Math.max(1, Math.min(4, unassignedRows.length, Math.floor((canvas.clientWidth - 48) / (264 * scale))));
+        unassignedGroup.style.setProperty('--unassigned-columns', String(columns));
+    }
+    if (unassignedGroup) {
+        sizeUnassignedGroup();
+        window.addEventListener('resize', sizeUnassignedGroup, listenerOptions);
+    }
+
     function setZoom(value, x, y) {
         const next = boundedZoom(value);
         if (!Number.isFinite(next) || next === scale) return;
@@ -324,6 +708,7 @@
         const ratio = next / scale;
         scale = next;
         chart.style.setProperty('--chart-zoom', scale);
+        sizeUnassignedGroup();
         const after = chart.getBoundingClientRect();
         canvas.scrollBy(after.left + (x - before.left) * ratio - x, after.top + (y - before.top) * ratio - y);
         zoomLabel.textContent = `${Math.round(scale * 100)}%`;
@@ -357,6 +742,10 @@
     const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     canvas.addEventListener('pointerdown', event => {
         if (event.button !== 0 || event.target.closest('.reporting-toggle') || event.target === canvas) return;
+        if (event.pointerType === 'mouse' && event.target.closest('[data-reporting-drag-source]')) {
+            didPan = false;
+            return;
+        }
         if (!pointers.size) didPan = false;
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     });
@@ -382,7 +771,7 @@
         if (!pointers.delete(event.pointerId) || pointers.size) return;
         canvas.removeAttribute('data-panning');
     }
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => window.addEventListener(type, endPointer));
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => window.addEventListener(type, endPointer, listenerOptions));
     canvas.addEventListener('click', event => {
         if (!didPan || event.detail === 0) return;
         didPan = false;
@@ -402,8 +791,46 @@
         node.closest('.reporting-person').setAttribute('data-search-match', '');
         showAncestors(node);
     });
-    requestAnimationFrame(() => {
-        if (matches.length) centerNode(matches[0]);
+    requestAnimationFrame(async () => {
+        if (viewState) {
+            setZoom(viewState.scale);
+            canvas.scrollTo(viewState.left, viewState.top);
+            const updatedCard = nodeById.get(viewState.employeeId);
+            const moved = updatedCard?.closest('.reporting-person');
+            const parent = nodeById.get(viewState.change?.destinationId)?.closest('.reporting-person');
+            if (viewState.reconnect && updatedCard) {
+                showAncestors(updatedCard);
+                const bounds = canvas.getBoundingClientRect();
+                const after = updatedCard.getBoundingClientRect();
+                if (after.left < bounds.left || after.right > bounds.right || after.top < bounds.top || after.bottom > bounds.bottom)
+                    centerNode(updatedCard);
+            }
+            await viewState.reconnect?.arrive(moved, parent, branches.get(parent?.closest('li'))?.toggle,
+                nodes.filter(node => node !== updatedCard && visible(node) && viewState.before.has(node.dataset.personId))
+                    .map(node => ({ element: node.closest('.reporting-person'), before: viewState.before.get(node.dataset.personId) })));
+            const toast = page.querySelector('[data-reporting-reconnect-toast]');
+            if (toast && viewState.change?.message) {
+                toast.hidden = false;
+                requestAnimationFrame(() => {
+                    toast.querySelector('[role="status"]').textContent = viewState.change.message;
+                });
+                window.setTimeout(() => toast.remove(), 6000);
+            }
+            (updatedCard && visible(updatedCard) ? updatedCard : canvas).focus({ preventScroll: true });
+        } else if (reviewDialog?.dataset.reviewEmployee) {
+            const reviewed = nodeById.get(reviewDialog.dataset.reviewEmployee);
+            if (reviewed?.hasAttribute('data-reporting-drag-source') && openIssueConfirmation) {
+                showAncestors(reviewed);
+                centerNode(reviewed);
+                openIssueConfirmation(reviewed, null, reviewButton);
+            } else if (reviewed) {
+                openDetails(reviewed, true);
+            }
+            const url = new URL(window.location.href);
+            url.searchParams.delete('ReviewEmployeeId');
+            url.searchParams.delete('reviewEmployeeId');
+            history.replaceState(history.state, '', url.href);
+        } else if (matches.length) centerNode(matches[0]);
         else {
             const bounds = chart.getBoundingClientRect();
             const fit = Math.min((canvas.clientWidth - 48) / bounds.width, (canvas.clientHeight - 100) / bounds.height);
@@ -413,5 +840,6 @@
                 canvas.scrollTo(Math.max(0, (canvas.scrollWidth - canvas.clientWidth) / 2), 0);
             }
         }
+        if (!viewState) signalChartReady();
     });
 })();

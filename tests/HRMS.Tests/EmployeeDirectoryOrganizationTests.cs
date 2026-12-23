@@ -171,7 +171,15 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
     {
         await using var db=fixture.NewContext();var s=await Seed(db);
         s.Notice.SuperiorId=s.Probation.Id;await db.SaveChangesAsync();
-        ReportingStructureModel Reporting(bool allowed=true)=>new(db,new Navigation(allowed,false)){PageContext=Page(db,s).PageContext};
+        ReportingStructureModel Reporting(bool allowed = true)
+        {
+            var context = Page(db, s).PageContext;
+            var http = new HttpContextAccessor { HttpContext = context.HttpContext };
+            var company = new CurrentCompanyContext(http);
+            var lifecycle = new EmployeeLifecycleService(db, new HrmsAuditWriter(db, http), http, company,
+                new SystemParameterService(db, company));
+            return new ReportingStructureModel(db, new Navigation(allowed, false), lifecycle) { PageContext = context };
+        }
         var company=Reporting();Assert.IsType<PageResult>(await company.OnGetAsync("hr-manager","company",default));
         Assert.Contains(company.Rows,r=>r.Person.Id==s.Current.Id);Assert.DoesNotContain(company.Rows,r=>r.Person.Id==s.Foreign.Id||r.Person.Id==s.Deleted.Id);
         Assert.Contains(company.Rows,r=>r.Person.Id==s.MissingStatus.Id); // No login is needed to appear.
@@ -313,6 +321,19 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
             EffectiveDate = today, ReasonId = reason.Id, AcknowledgeWarning = true
         }, default));
         Assert.Contains("reporting cycle", cycle.Message);
+
+        // Changing a supervisor's position must not leave existing reports under an incompatible position.
+        (await db.Positions.SingleAsync(position => position.Id == mgrPos.Id)).ReportsToPositionId = ceoPos.Id;
+        (await db.Employees.SingleAsync(employee => employee.Id == s.MissingStatus.Id)).SuperiorId = s.Probation.Id;
+        await db.SaveChangesAsync();
+        var managerBeforeChange = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Probation.Id);
+        var incompatible = await Assert.ThrowsAsync<EmployeeRuleException>(() => lifecycle.ChangeAsync(new LifecycleInput
+        {
+            EmployeeId = managerBeforeChange.Id, RowVersion = Convert.ToBase64String(managerBeforeChange.RowVersion),
+            BranchId = branchId, PositionId = mgrPos.Id, SuperiorId = current.Id, EffectiveDate = today, ReasonId = reason.Id
+        }, default));
+        Assert.Contains(s.MissingStatus.FullName!, incompatible.Message);
+        Assert.Equal(ceoPos.Id, await db.Employees.Where(e => e.Id == managerBeforeChange.Id).Select(e => e.PositionId).SingleAsync());
 
         var probation = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Probation.Id);
         await lifecycle.ChangeAsync(new LifecycleInput

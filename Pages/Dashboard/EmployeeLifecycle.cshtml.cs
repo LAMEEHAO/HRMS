@@ -116,7 +116,9 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             if (!long.TryParse(User.FindFirstValue("employee_id"), out var employee)) return false;
             _allowedEmployees = scope == "SELF" ? [employee] : await lifecycle.DownlineAsync(employee, ct);
         }
-        CanEdit = access.CanEdit && _allowedEmployees == null && Action != "history";
+        CanEdit = Action == "assignment"
+            ? EmployeeLifecycleService.CanEditAssignments(access) && _allowedEmployees == null
+            : access.CanEdit && _allowedEmployees == null && Action != "history";
         return true;
     }
 
@@ -216,8 +218,10 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             .SingleOrDefaultAsync(e => e.Id == id, ct);
         Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == _company && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
         Positions = await db.Positions.AsNoTracking().Include(p => p.Department).Include(p => p.JobGrade).Include(p => p.ReportsToPosition).Where(p => p.CompanyId == _company && p.IsActive && p.DeletedAt == null).OrderBy(p => p.PositionTitle).ToListAsync(ct);
-        Reasons = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == (Action == "exit" ? "EXIT_REASON" : "EMPLOYEE_CHANGE_REASON")
-            && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).OrderBy(r => r.SortOrder).ToListAsync(ct);
+        Reasons = Action == "exit"
+            ? await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_REASON"
+                && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).OrderBy(r => r.SortOrder).ToListAsync(ct)
+            : await lifecycle.AssignmentReasonsAsync(ct);
         ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
         CompanyToday = await lifecycle.TodayAsync(ct);
         if (Employee == null) return;

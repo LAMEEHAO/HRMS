@@ -53,7 +53,14 @@ public sealed partial class EmployeeDirectoryOrganizationTests
     }
 
     [Fact]
-    public async Task Real_Razor_directory_HTTP_renders_filters_and_keeps_company_and_export_authorization()
+    public Task Real_Razor_directory_HTTP_renders_filters_and_keeps_company_and_export_authorization() =>
+        RunDirectoryHttpAsync(reportingOnly: false);
+
+    [Fact]
+    public Task Reporting_HTTP_saves_with_optional_warning_omitted_and_returns_field_errors() =>
+        RunDirectoryHttpAsync(reportingOnly: true);
+
+    private async Task RunDirectoryHttpAsync(bool reportingOnly)
     {
         await using var db=fixture.NewContext();var s=await Seed(db);
         await db.Database.ExecuteSqlRawAsync("""
@@ -177,7 +184,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         {
             var request = sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request;
             return new Navigation(!request.Headers.ContainsKey("X-Directory-Deny"), true,
-                includeDirectoryLinks: true, edit: true, lifecycle: request.Query["mode"] == "edit",
+                includeDirectoryLinks: true, edit: true, lifecycle: request.Query["mode"] == "edit" || request.Headers.ContainsKey("X-Assignment-Edit"),
                 dashboard: request.Path.Equals("/Dashboard/hr-manager", StringComparison.OrdinalIgnoreCase),
                 dashboardSensitive: request.Headers.ContainsKey("X-Workspace-Sensitive"));
         });
@@ -187,6 +194,11 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
         try{
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new Uri(host.Urls.Single())};
+            if (reportingOnly)
+            {
+                await VerifyReportingSaveAsync(client, db, s);
+                return;
+            }
             const string path="/Dashboard/hr-manager/employee-directory/company";
             var start = System.Diagnostics.Stopwatch.StartNew();
             var response=await client.GetAsync(path);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
@@ -320,6 +332,137 @@ public sealed partial class EmployeeDirectoryOrganizationTests
             var saveHtml = await save.Content.ReadAsStringAsync();
             var errors = System.Text.RegularExpressions.Regex.Match(saveHtml, """validation-summary-errors[^>]*>([\s\S]*?)</div>""").Groups[1].Value;
             Assert.True(savedName == "FICTIONAL QA", WebUtility.HtmlDecode(errors));
+
         }finally{await host.StopAsync();}
+    }
+
+    private static async Task VerifyReportingSaveAsync(HttpClient client, HrmsDbContext db, Scenario s)
+    {
+        const string reportingPath = "/Dashboard/hr-manager/employee-directory/company/reporting-structure";
+        var position = await db.Positions.SingleAsync(p => p.Id == s.Notice.PositionId);
+        position.JobGradeId = s.Notice.JobGradeId;
+        var grade = await db.JobGrades.SingleAsync(g => g.Id == s.Notice.JobGradeId);
+        grade.IsActive = true;
+        db.Add(new HrmsLogin.Models.CompanyJobGrade { CompanyId = s.Company.Id, JobGradeId = s.Notice.JobGradeId, IsActive = true });
+        var reasonType = await db.ReferenceTypes.SingleOrDefaultAsync(t => t.TypeCode == "EMPLOYEE_CHANGE_REASON");
+        if (reasonType is null)
+        {
+            reasonType = new HrmsLogin.Models.ReferenceType { TypeCode = "EMPLOYEE_CHANGE_REASON", Name = "Assignment reason", IsActive = true };
+            db.Add(reasonType);
+        }
+        var reason = new HrmsLogin.Models.ReferenceValue
+        {
+            ReferenceType = reasonType, CompanyId = s.Company.Id, IsActive = true, ValueCode = "REPORTING_TEST", ValueName = "Reporting test"
+        };
+        db.Add(reason);
+        await db.SaveChangesAsync();
+
+        client.DefaultRequestHeaders.Add("X-Assignment-Edit", "true");
+        var chartUrl = reportingPath + "?popup=1";
+        var chart = await client.GetStringAsync(chartUrl);
+        var reportToken = System.Text.RegularExpressions.Regex.Match(chart, """name="__RequestVerificationToken" type="hidden" value="([^"]+)" """.TrimEnd()).Groups[1].Value;
+        Assert.NotEmpty(reportToken);
+        var rowVersion = System.Text.RegularExpressions.Regex.Match(chart,
+            $"""data-person-id="{s.Notice.Id}"[^>]*data-assignment-version="([^"]+)" """.TrimEnd()).Groups[1].Value;
+        Assert.NotEmpty(rowVersion);
+        var fields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = WebUtility.HtmlDecode(reportToken),
+            ["employeeId"] = s.Notice.Id.ToString(),
+            ["supervisorId"] = s.Probation.Id.ToString(),
+            ["rowVersion"] = WebUtility.HtmlDecode(rowVersion),
+            ["effectiveDate"] = "invalid",
+            ["reasonId"] = reason.Id.ToString()
+        };
+        async Task<HttpResponseMessage> SaveReportingLineAsync()
+        {
+            using var payload = new MultipartFormDataContent();
+            foreach (var (name, value) in fields)
+                payload.Add(new StringContent(value), name);
+            return await client.PostAsync(chartUrl + "&handler=ChangeSupervisor", payload);
+        }
+
+        using var invalidDate = await SaveReportingLineAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDate.StatusCode);
+        Assert.Contains("\"effectiveDate\"", await invalidDate.Content.ReadAsStringAsync());
+        var today = System.Text.RegularExpressions.Regex.Match(chart, """name="effectiveDate"[^>]*value="([0-9-]+)" """.TrimEnd()).Groups[1].Value;
+        Assert.NotEmpty(today);
+        fields["effectiveDate"] = today;
+        fields["supervisorId"] = s.Notice.Id.ToString();
+        using var selfSupervisor = await SaveReportingLineAsync();
+        var selfBody = await selfSupervisor.Content.ReadAsStringAsync();
+        Assert.True(selfSupervisor.StatusCode == HttpStatusCode.BadRequest, selfBody);
+        Assert.Contains("\"supervisorId\"", selfBody);
+        fields["supervisorId"] = s.Probation.Id.ToString();
+        using var supervisorSaved = await SaveReportingLineAsync();
+        var savedBody = await supervisorSaved.Content.ReadAsStringAsync();
+        Assert.True(supervisorSaved.IsSuccessStatusCode, savedBody);
+        Assert.Contains("\"saved\":true", savedBody);
+        var updated = await db.Employees.AsNoTracking().SingleAsync(employee => employee.Id == s.Notice.Id);
+        Assert.Equal(s.Probation.Id, updated.SuperiorId);
+        Assert.Equal(s.Notice.PositionId, updated.PositionId);
+        Assert.Equal(s.Notice.BranchId, updated.BranchId);
+
+        fields["rowVersion"] = Convert.ToBase64String(updated.RowVersion);
+        fields["supervisorId"] = s.Current.Id.ToString();
+        using var reversed = await SaveReportingLineAsync();
+        Assert.True(reversed.IsSuccessStatusCode, await reversed.Content.ReadAsStringAsync());
+        Assert.Equal(s.Current.Id, await db.Employees.AsNoTracking().Where(employee => employee.Id == s.Notice.Id)
+            .Select(employee => employee.SuperiorId).SingleAsync());
+
+        var requiredPosition = new HrmsLogin.Models.Position
+        {
+            CompanyId = s.Company.Id, DepartmentId = position.DepartmentId, JobGradeId = grade.Id,
+            PositionCode = "FIN-MGR", PositionTitle = "Finance Manager"
+        };
+        db.Positions.Add(requiredPosition);
+        await db.SaveChangesAsync();
+        s.Probation.PositionId = requiredPosition.Id;
+        position.ReportsToPositionId = requiredPosition.Id;
+        await db.SaveChangesAsync();
+
+        chartUrl += "&Search=" + Uri.EscapeDataString(s.Notice.EmployeeNo!);
+        var flaggedChart = await client.GetStringAsync(chartUrl);
+        Assert.Contains("Supervisor position mismatch.", flaggedChart);
+        Assert.Contains("data-reporting-review-open", flaggedChart);
+        Assert.Contains($"data-reporting-review-employee=\"{s.Notice.Id}\"", flaggedChart);
+        Assert.Contains("Fix reporting line", flaggedChart);
+        Assert.Contains("Required supervisor position</span> Finance Manager", flaggedChart);
+        var filteredOut = await client.GetStringAsync(reportingPath + "?Search=does-not-exist");
+        Assert.Contains($"data-reporting-review-employee=\"{s.Notice.Id}\"", filteredOut);
+        Assert.Contains($"ReviewEmployeeId={s.Notice.Id}", filteredOut);
+        var positionChart = await client.GetStringAsync(reportingPath + "?View=position");
+        Assert.Contains("Review reporting line", positionChart);
+        Assert.DoesNotContain("data-reporting-confirmation", positionChart);
+        var eligible = System.Text.RegularExpressions.Regex.Match(flaggedChart,
+            $"""data-person-id="{s.Notice.Id}"[^>]*data-eligible-supervisors="([^"]+)" """.TrimEnd()).Groups[1].Value;
+        Assert.Equal(s.Probation.Id.ToString(), eligible);
+
+        updated = await db.Employees.AsNoTracking().SingleAsync(employee => employee.Id == s.Notice.Id);
+        fields["rowVersion"] = Convert.ToBase64String(updated.RowVersion);
+        fields.Remove("supervisorId");
+        using var missingSelection = await SaveReportingLineAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, missingSelection.StatusCode);
+        fields["unassignConfirmed"] = "true";
+        using var unassigned = await SaveReportingLineAsync();
+        Assert.True(unassigned.IsSuccessStatusCode, await unassigned.Content.ReadAsStringAsync());
+        updated = await db.Employees.AsNoTracking().SingleAsync(employee => employee.Id == s.Notice.Id);
+        Assert.Null(updated.SuperiorId);
+        var unassignedChart = await client.GetStringAsync(chartUrl);
+        Assert.Matches($"""data-person-id="{s.Notice.Id}"[^>]*data-unassigned-leaf="true" """.TrimEnd(), unassignedChart);
+
+        fields.Remove("unassignConfirmed");
+        fields["rowVersion"] = Convert.ToBase64String(updated.RowVersion);
+        fields["supervisorId"] = s.Current.Id.ToString();
+        using var wrongPosition = await SaveReportingLineAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, wrongPosition.StatusCode);
+        Assert.Contains("supervisorId", await wrongPosition.Content.ReadAsStringAsync());
+        fields["supervisorId"] = s.Probation.Id.ToString();
+        using var reassigned = await SaveReportingLineAsync();
+        Assert.True(reassigned.IsSuccessStatusCode, await reassigned.Content.ReadAsStringAsync());
+        Assert.Equal(s.Probation.Id, await db.Employees.AsNoTracking().Where(employee => employee.Id == s.Notice.Id)
+            .Select(employee => employee.SuperiorId).SingleAsync());
+        var correctedChart = await client.GetStringAsync(chartUrl);
+        Assert.DoesNotContain($"data-reporting-review-employee=\"{s.Notice.Id}\"", correctedChart);
     }
 }
