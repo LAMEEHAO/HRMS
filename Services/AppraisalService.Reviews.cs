@@ -19,14 +19,24 @@ public sealed partial class AppraisalService
         var criterionIds = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == a.FormVersionId && c.CriterionKind == "RATING" && c.DeletedAt == null).Select(c => c.Id).ToListAsync(ct);
         var goals = await AgreedGoals(a, ct); var goalIds = goals.Where(g => g.SectionId.HasValue).Select(g => g.Id).ToHashSet();
         if (i.Inputs.Count > 300 || i.Inputs.Select(x => (x.CriterionId, x.GoalVersionId)).Distinct().Count() != i.Inputs.Count) throw new AppraisalRuleException(Loc.T("The assessment contains duplicate or too many inputs."));
+        var existingInputs = (await db.Set<AppraisalReviewInput>()
+            .Where(x => x.AppraisalId == a.Id && x.Revision == a.ReviewRevision && x.Phase == phase)
+            .ToListAsync(ct))
+            .ToDictionary(x => (x.CriterionId, x.GoalVersionId));
         foreach (var item in i.Inputs)
         {
             if ((item.CriterionId.HasValue == item.GoalVersionId.HasValue) || (item.CriterionId.HasValue && !criterionIds.Contains(item.CriterionId.Value)) || (item.GoalVersionId.HasValue && !goalIds.Contains(item.GoalVersionId.Value))) throw new AppraisalRuleException(Loc.T("An input does not belong to this appraisal's template or agreed goal set."));
             if (item.Comments?.Length > 8000 || item.NotApplicableReason?.Length > 1000 || item.Value is < 0 or > 1000000000m) throw new AppraisalRuleException(Loc.T("Check the input values and comment lengths."));
             if (item.CriterionId.HasValue && item.Value.HasValue && decimal.Round(item.Value.Value, 2) != item.Value) throw new AppraisalRuleException(Loc.T("Rating values support at most two decimal places."));
             if (item.NotApplicable && (item.Value.HasValue || string.IsNullOrWhiteSpace(item.NotApplicableReason))) throw new AppraisalRuleException(Loc.T("For N/A, clear the value and enter a reason."));
-            var existing = await db.Set<AppraisalReviewInput>().SingleOrDefaultAsync(x => x.AppraisalId == a.Id && x.Revision == a.ReviewRevision && x.Phase == phase && x.CriterionId == item.CriterionId && x.GoalVersionId == item.GoalVersionId, ct);
-            if (existing == null) { existing = new() { AppraisalId = a.Id, Revision = a.ReviewRevision, Phase = phase, CriterionId = item.CriterionId, GoalVersionId = item.GoalVersionId }; db.Add(existing); Stamp(existing, actor, true); } else Stamp(existing, actor);
+            if (!existingInputs.TryGetValue((item.CriterionId, item.GoalVersionId), out var existing))
+            {
+                existing = new() { AppraisalId = a.Id, Revision = a.ReviewRevision, Phase = phase, CriterionId = item.CriterionId, GoalVersionId = item.GoalVersionId };
+                db.Add(existing);
+                existingInputs[(item.CriterionId, item.GoalVersionId)] = existing;
+                Stamp(existing, actor, true);
+            }
+            else Stamp(existing, actor);
             existing.Value = item.Value; existing.NotApplicable = item.NotApplicable; existing.NotApplicableReason = item.NotApplicableReason; existing.Comments = item.Comments;
         }
         if (own) a.EmployeeComments = i.Comments; else a.SupervisorComments = i.Comments; Stamp(a, actor);

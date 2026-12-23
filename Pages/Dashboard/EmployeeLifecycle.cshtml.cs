@@ -87,7 +87,14 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         if (Definition == null) return false;
         var assetClearance=await navigation.GetModuleAccessAsync(User,AssetExitClearanceService.Slug,ct);
         CanViewAssetClearance=assetClearance?.DataScope is "COMPANY" or "ORGANIZATION";
-        CanAssignSalary = await PayrollPageAccess.HasAsync(
+        var canViewSensitive = navigation.IsDatabaseDriven
+            ? await navigation.GetModuleAccessAsync(User, "employee-list", ct) is
+              {
+                  CanViewSensitive: true,
+                  DataScope: ModuleSetupConstants.DataScopeCompany or ModuleSetupConstants.DataScopeOrganization
+              }
+            : User.IsInRole("SUPER_ADMIN") || User.IsInRole("HR_MANAGER");
+        CanAssignSalary = canViewSensitive && await PayrollPageAccess.HasAsync(
             navigation, User, "bonus", a => a.CanApprove, ct, "SUPER_ADMIN", "HR_MANAGER");
         var slug = Action switch { "exit" or "reactivate" => RetiredModuleSlugs.EmployeeExitSlug, "history" => "team-assignment-history", _ => RetiredModuleSlugs.EmploymentManagementSlug };
         if (SourceModule != null)
@@ -164,24 +171,28 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
                     .SingleOrDefaultAsync(ct);
 
                 var scheduled = await lifecycle.ChangeAsync(Input, ct);
-                if (CanAssignSalary && prevGrade != null && targetPos != null && targetPos.JobGradeId != prevGrade.JobGradeId)
-                {
-                    var isPromotion = targetPos.GradeLevel > prevGrade.GradeLevel;
-                    var defaultReason = isPromotion
-                        ? $"Promotion to {targetPos.PositionTitle} ({targetPos.GradeCode})"
-                        : $"Job grade change to {targetPos.PositionTitle} ({targetPos.GradeCode})";
-                    TempData["SalaryHandoffUrl"] = Url.Page("/Payroll/RewardAssignment", new
-                    {
-                        openSalary = true,
-                        employeeId = Input.EmployeeId,
-                        effectiveDate = Input.EffectiveDate.ToString("yyyy-MM-dd"),
-                        reason = defaultReason
-                    });
-                    TempData["SalaryHandoffNote"] = Loc.T("Job grade updated to {0}. Basic salary stays unchanged until updated in Reward Assignments.", targetPos.GradeCode);
-                    TempData["SalaryHandoffAction"] = Loc.T("Assign new salary →");
-                }
                 if (scheduled)
                 {
+                    if (CanAssignSalary && prevGrade != null && targetPos != null && targetPos.JobGradeId != prevGrade.JobGradeId)
+                    {
+                        var isPromotion = targetPos.GradeLevel > prevGrade.GradeLevel;
+                        var defaultReason = isPromotion
+                            ? $"Promotion to {targetPos.PositionTitle} ({targetPos.GradeCode})"
+                            : $"Job grade change to {targetPos.PositionTitle} ({targetPos.GradeCode})";
+                        TempData["SalaryHandoffUrl"] = Url.Page("/Payroll/RewardAssignment", new
+                        {
+                            openSalary = true,
+                            employeeId = Input.EmployeeId,
+                            effectiveDate = Input.EffectiveDate.ToString("yyyy-MM-dd"),
+                            reason = defaultReason
+                        });
+                        TempData["SalaryHandoffNote"] = Loc.T(
+                            "Job grade scheduled to change to {0} on {1}. Basic salary will stay unchanged until updated in Reward Assignments.",
+                            targetPos.GradeCode,
+                            Input.EffectiveDate.ToString("dd MMM yyyy")
+                        );
+                        TempData["SalaryHandoffAction"] = Loc.T("Assign new salary →");
+                    }
                     TempData["SuccessMessage"] = Loc.T("Assignment change scheduled.");
                     return RedirectToPage(new { roleDashboard, action = Action, SourceModule, id = Input.EmployeeId });
                 }

@@ -3,12 +3,14 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using HrmsLogin.Services.Localization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Approval;
 
+[Authorize]
 public class LeaveApprovalsModel : PageModel
 {
     private readonly HrmsDbContext _context;
@@ -226,7 +228,8 @@ public class LeaveApprovalsModel : PageModel
         // -----------------------------------------------------
 
         LeaveApplications = await _context
-            .LeaveApplications.Where(x =>
+            .LeaveApplications.AsNoTracking()
+            .Where(x =>
                 x.Status == "Pending"
                 && companyUserIds.Contains(x.UserId)
                 && (x.CompanyId == null || x.CompanyId == companyId)
@@ -237,7 +240,8 @@ public class LeaveApprovalsModel : PageModel
         await FillMissingPositionsAsync(LeaveApplications);
 
         LeaveTypes = await _context
-            .LeaveTypes.Where(x => x.CompanyId == companyId && x.IsActive)
+            .LeaveTypes.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
 

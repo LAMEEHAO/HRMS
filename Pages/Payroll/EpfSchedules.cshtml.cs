@@ -548,8 +548,20 @@ public class EpfSchedulesModel : PageModel
         if (!System.IO.File.Exists(path))
             return NotFound();
 
+        var allowedContentType = f.ContentType?.Trim().ToLowerInvariant() switch
+        {
+            "application/pdf" => "application/pdf",
+            "image/png" => "image/png",
+            "image/jpeg" or "image/jpg" => "image/jpeg",
+            _ => null
+        };
+
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return PhysicalFile(path, f.ContentType);
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+        if (allowedContentType is null)
+            return PhysicalFile(path, "application/octet-stream", Path.GetFileName(f.StoredFileName));
+
+        return PhysicalFile(path, allowedContentType);
     }
 
     // =========================================================

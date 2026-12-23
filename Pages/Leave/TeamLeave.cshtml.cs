@@ -2,11 +2,13 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Leave;
 
+[Authorize]
 public class TeamLeaveModel : PageModel
 {
     private readonly HrmsDbContext _context;

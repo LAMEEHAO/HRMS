@@ -1161,10 +1161,24 @@ namespace HrmsLogin.Pages.Payroll
             if (!records.Any())
                 return NotFound(Loc.T("No payroll items were found for this payroll run."));
 
+            static string SanitizeBankField(string? value)
+            {
+                if (string.IsNullOrEmpty(value))
+                    return string.Empty;
+                return value
+                    .Replace("\r\n", " ")
+                    .Replace('\r', ' ')
+                    .Replace('\n', ' ')
+                    .Replace('|', ' ')
+                    .Trim();
+            }
+
             var sb = new StringBuilder();
             sb.AppendLine($"HEADER|HQHRMS|{batch.PayPeriod}|{DateTime.Now:yyyyMMddHHmmss}");
             foreach (var r in records)
-                sb.AppendLine($"PAYMENT|{r.EmployeeNumber}|{r.EmployeeName}|{r.NetSalary:F2}");
+                sb.AppendLine(
+                    $"PAYMENT|{SanitizeBankField(r.EmployeeNumber)}|{SanitizeBankField(r.EmployeeName)}|{r.NetSalary:F2}"
+                );
             sb.AppendLine($"FOOTER|COUNT={records.Count}|TOTAL={records.Sum(r => r.NetSalary):F2}");
 
             return File(
@@ -1741,13 +1755,17 @@ namespace HrmsLogin.Pages.Payroll
                 .Where(x => x.PayrollRunId == payrollRunId && !x.IsExcluded)
                 .ToListAsync();
 
+            var existingPayslips = (
+                await _context.Payslips
+                    .Where(x => x.PayrollRunID == payrollRunId && x.EmployeeID.HasValue)
+                    .ToListAsync()
+            )
+                .GroupBy(x => x.EmployeeID!.Value)
+                .ToDictionary(g => g.Key, g => g.First());
+
             foreach (var item in items)
             {
-                var payslip = await _context.Payslips.FirstOrDefaultAsync(x =>
-                    x.PayrollRunID == payrollRunId && x.EmployeeID == item.EmployeeId
-                );
-
-                if (payslip == null)
+                if (!existingPayslips.TryGetValue(item.EmployeeId, out var payslip))
                 {
                     payslip = new Payslip
                     {
@@ -1756,6 +1774,7 @@ namespace HrmsLogin.Pages.Payroll
                     };
 
                     _context.Payslips.Add(payslip);
+                    existingPayslips[item.EmployeeId] = payslip;
                 }
 
                 payslip.BasicSalary = item.BasicSalary;

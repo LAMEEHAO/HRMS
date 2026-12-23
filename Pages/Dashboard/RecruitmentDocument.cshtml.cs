@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
+[Authorize]
 public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurity security,INavigationPermissionService navigation,
     IRecruitmentFileStorage files,IHrmsAuditWriter audit,EmployeeLifecycleService lifecycle,RecruitmentService? recruitment=null):PageModel
 {

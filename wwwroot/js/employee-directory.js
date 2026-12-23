@@ -257,11 +257,14 @@
                     restoreFrame(false);
                     skeleton.hidden = false;
                     frame.contentWindow?.location.reload();
+                    if (msg) window.hrmsToast?.show({ type: "success", message: msg });
                 } else {
+                    if (msg) {
+                        try { sessionStorage.setItem("hrms_flash_success_toast", msg); } catch {}
+                    }
                     dialog.close();
                     location.reload();
                 }
-                if (msg) window.hrmsToast?.show({ type: "success", message: msg });
                 return;
             }
             if (documentInFrame.querySelector("[data-employee-directory-refresh]")) {
@@ -622,6 +625,13 @@
         }
         applyLayout(directory);
         initializeEmployeeDialog(directory);
+        try {
+            const flashToast = sessionStorage.getItem("hrms_flash_success_toast");
+            if (flashToast) {
+                sessionStorage.removeItem("hrms_flash_success_toast");
+                window.hrmsToast?.show({ type: "success", message: flashToast });
+            }
+        } catch {}
         directory.querySelectorAll(".directory-avatar img").forEach(img => {
             if (img.complete && img.naturalWidth) img.dataset.loaded = "true";
         });

@@ -59,7 +59,7 @@ public sealed class ModuleModel(
         if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
 
-        // The Employee Profile pages were retired; Employee List â†’ View details shows
+        // The Employee Profile pages were retired; Employee List -> View details shows
         // every section. Employee List performs its own access check.
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
             return RedirectToPage(
@@ -328,8 +328,7 @@ public sealed class ModuleModel(
 
         var lifecycleAction = moduleSlug.ToLowerInvariant() switch
         {
-            "employment-management"
-            or "assignment-transfer"
+            "assignment-transfer"
             or "promotion"
             or "department-position-change"
             or "assignment-history" => "assignment",
@@ -577,11 +576,6 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "own" }
             );
         //If no page rendered
-
-        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
-        }
         if (moduleSlug.Equals("my-claims", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Payroll/MyClaims", new { roleDashboard, scope = "own" });
         if (moduleSlug.Equals("claims-approval", StringComparison.OrdinalIgnoreCase))

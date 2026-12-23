@@ -84,7 +84,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
     public async Task Rule_changes_deny_users_without_saved_edit_rights_before_accessing_records()
     {
         await using var db=fixture.NewContext();
-        var page=new LeaveSetupModel(db,null!,null!,null!);
+        var page=new LeaveSetupModel(db,null!,null!,null!,new LeaveYearService(db));
         Assert.IsType<ForbidResult>(await page.OnPostSaveRuleAsync(1,0,0,null,null,null,10,null,true));
         Assert.IsType<ForbidResult>(await page.OnPostDeleteRuleAsync(1,1));
     }

@@ -30,7 +30,9 @@ public sealed partial class MyProfileModel(
     ICurrentCompanyContext companyContext,
     ICompanyTimeService companyTime,
     PersonalDataProtector personalDataProtector,
-    ISkillEarningService? skillEarningService = null) : PageModel
+    ISkillEarningService? skillEarningService = null,
+    IRecruitmentFileScanner? fileScanner = null,
+    IConfiguration? configuration = null) : PageModel
 {
     private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public bool CanViewSensitiveCurrent { get; private set; }
@@ -803,6 +805,33 @@ public sealed partial class MyProfileModel(
             await documentFile.CopyToAsync(hashingStream, cancellationToken);
             await hashingStream.FlushFinalBlockAsync(cancellationToken);
             checksum = Convert.ToHexString(hasher.Hash!);
+        }
+
+        if (fileScanner is not null &&
+            (!string.IsNullOrWhiteSpace(configuration?["Recruitment:Files:ScannerPath"]) || !environment.IsDevelopment()))
+        {
+            var isClean = false;
+            try
+            {
+                isClean = await fileScanner.IsCleanAsync(physicalPath, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                try { System.IO.File.Delete(physicalPath); } catch { }
+                throw;
+            }
+            catch
+            {
+                isClean = false;
+            }
+
+            if (!isClean)
+            {
+                try { System.IO.File.Delete(physicalPath); } catch { }
+                ModelState.AddModelError("DocumentFile",
+                    HrmsLogin.Services.Localization.Loc.T("The uploaded document did not pass the malware scan or the scanner is unavailable."));
+                return Page();
+            }
         }
 
         var userId = CurrentUserId();

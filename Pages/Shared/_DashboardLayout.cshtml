@@ -46,7 +46,7 @@
     <link rel="stylesheet" href="~/css/picture-editor.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/profile-settings.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/sidebar-polish.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/leave-record.css" />
+    <link rel="stylesheet" href="~/css/leave-record.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/approval.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/epf.css" asp-append-version="true" />
@@ -143,18 +143,49 @@
             }
         }
         var avatarUserId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedAvatarUserId) ? parsedAvatarUserId : 0;
-        var avatarRecord = await (
-            from account in PictureDb.Users.AsNoTracking()
-            join staff in PictureDb.Employees.AsNoTracking() on account.EmployeeId equals staff.Id
-            where account.Id == avatarUserId && account.IsActive && account.LockedAt == null && account.DeletedAt == null && staff.DeletedAt == null
-            select new { staff.Id, staff.PhotoUrl, account.DisplayName, staff.FullName, staff.IsActive, staff.CompanyId }
-        ).FirstOrDefaultAsync(Context.RequestAborted);
-        var avatarUrl = ProfileImageService.SafeSource(avatarRecord?.PhotoUrl);
-        var accountDisplayName = avatarRecord?.DisplayName;
+        var requestUser = Context.Items.TryGetValue(SessionStamp.RequestUserItemKey, out var rawSnap)
+            ? rawSnap as RequestUserSnapshot
+            : null;
+        string? avatarPhotoUrl = null;
+        string? accountDisplayName = requestUser?.DisplayName;
+        bool avatarEmployeeActive = false;
+        long? avatarEmployeeCompanyId = null;
+        long? avatarEmployeeId = requestUser?.EmployeeId;
+        if (requestUser is not null)
+        {
+            if (requestUser.EmployeeId is { } snapEmpId)
+            {
+                var staff = await PictureDb.Employees.AsNoTracking()
+                    .Where(e => e.Id == snapEmpId && e.DeletedAt == null)
+                    .Select(e => new { e.PhotoUrl, e.IsActive, e.CompanyId })
+                    .FirstOrDefaultAsync(Context.RequestAborted);
+                if (staff is not null)
+                {
+                    avatarPhotoUrl = staff.PhotoUrl;
+                    avatarEmployeeActive = staff.IsActive;
+                    avatarEmployeeCompanyId = staff.CompanyId;
+                }
+            }
+        }
+        else
+        {
+            var avatarRecord = await (
+                from account in PictureDb.Users.AsNoTracking()
+                join staff in PictureDb.Employees.AsNoTracking() on account.EmployeeId equals staff.Id
+                where account.Id == avatarUserId && account.IsActive && account.LockedAt == null && account.DeletedAt == null && staff.DeletedAt == null
+                select new { staff.Id, staff.PhotoUrl, account.DisplayName, staff.FullName, staff.IsActive, staff.CompanyId }
+            ).FirstOrDefaultAsync(Context.RequestAborted);
+            avatarPhotoUrl = avatarRecord?.PhotoUrl;
+            accountDisplayName = avatarRecord?.DisplayName;
+            avatarEmployeeActive = avatarRecord?.IsActive == true;
+            avatarEmployeeCompanyId = avatarRecord?.CompanyId;
+            avatarEmployeeId = avatarRecord?.Id;
+        }
+        var avatarUrl = ProfileImageService.SafeSource(avatarPhotoUrl);
         if (accountDisplayName is not null) initials = string.Concat(accountDisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
         var accountLabel = accountDisplayName ?? roleLabel;
         var activePictureCompany = User.GetCompanyId();
-        var isCurrentCompanyEmployee = avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany;
+        var isCurrentCompanyEmployee = avatarEmployeeActive && avatarEmployeeCompanyId == activePictureCompany;
         var isUnassigned = string.IsNullOrWhiteSpace(roleCode) || string.Equals(roleCode, "UNASSIGNED", StringComparison.OrdinalIgnoreCase);
         var logoCache = Context.RequestServices.GetService<IMemoryCache>();
         var logoNavOptions = Context.RequestServices.GetService<IOptions<NavigationOptions>>();
@@ -183,7 +214,7 @@
         }
         var companyPictureUrl = ProfileImageService.SafeSource(rawCompanyLogo);
         var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleLabel, email, definition is null ? null : L[definition.ScopeLabel].Value,
-            profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
+            profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarEmployeeId, accountDisplayName,
             profileSection is not null && isCurrentCompanyEmployee);
         var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
         var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
@@ -199,7 +230,7 @@
                     <details class="profile-menu sidebar-profile-menu">
                         <summary role="button" aria-haspopup="menu" aria-expanded="false" aria-controls="sidebar-account-menu" aria-label="@L["Open profile menu"]" title="@roleLabel">
                             <span class="profile-avatar @(avatarUrl != null ? "has-image" : "")"
-                                  data-picture-owner="employee-@avatarRecord?.Id">@if(avatarUrl != null){
+                                  data-picture-owner="employee-@avatarEmployeeId">@if(avatarUrl != null){
                                 <img src="@avatarUrl" alt="" referrerpolicy="no-referrer" />
                             }else
                             {

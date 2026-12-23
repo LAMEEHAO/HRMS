@@ -34,6 +34,13 @@ public sealed record WorkspaceCalendarHoliday(
     string Name,
     bool IsRecurring,
     string? ScopeLabel);
+internal sealed record CachedHolidayRow(
+    DateTime Date,
+    string Name,
+    bool IsRecurringYearly,
+    long? BranchId,
+    string? BranchName,
+    string? ApplicableState);
 public sealed record WorkspaceCalendarLeave(
     string FromDate,
     string ToDate,
@@ -95,9 +102,10 @@ public sealed partial class RoleModel
                 if (!string.IsNullOrWhiteSpace(runtime.DefaultCurrency))
                     CurrencyCode = runtime.DefaultCurrency.Trim().ToUpperInvariant();
             }
-            catch
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // Keep default currency if system parameter lookup fails.
+                HttpContext?.RequestServices.GetService<ILogger<RoleModel>>()
+                    ?.LogWarning("System parameter lookup failed on dashboard ({ErrorType})", ex.GetType().Name);
             }
         }
         var cacheTtl = Math.Clamp(navigationOptions?.Value.CacheSeconds ?? 60, 0, 300);
@@ -520,13 +528,20 @@ public sealed partial class RoleModel
                         .Where(c => c.Id == companyId)
                         .Select(c => c.State)
                         .FirstOrDefaultAsync(ct))?.Trim() ?? "");
-                var holidays = (await db.PublicHolidays.AsNoTracking().Where(h => h.CompanyId == companyId &&
-                    (h.BranchId == null || h.BranchId == me.BranchId) && (h.IsRecurringYearly || h.Date >= day)).ToListAsync(ct))
+                var allCompanyHolidays = await CachedCompanyAsync("public-holidays", async () =>
+                    await db.PublicHolidays.AsNoTracking()
+                        .Where(h => h.CompanyId == companyId)
+                        .OrderBy(h => h.Date)
+                        .Select(h => new CachedHolidayRow(h.Date, h.Name, h.IsRecurringYearly, h.BranchId, h.Branch != null ? h.Branch.SiteName : null, h.ApplicableState))
+                        .ToListAsync(ct));
+                var holidays = allCompanyHolidays
                     .Where(h =>
-                        string.IsNullOrWhiteSpace(h.ApplicableState) ||
-                        string.Equals(h.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase) ||
-                        (!string.IsNullOrWhiteSpace(upcomingCompanyState) &&
-                         string.Equals(h.ApplicableState, upcomingCompanyState, StringComparison.OrdinalIgnoreCase)));
+                        (h.BranchId == null || h.BranchId == me.BranchId) &&
+                        (h.IsRecurringYearly || h.Date >= day) &&
+                        (string.IsNullOrWhiteSpace(h.ApplicableState) ||
+                         string.Equals(h.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase) ||
+                         (!string.IsNullOrWhiteSpace(upcomingCompanyState) &&
+                          string.Equals(h.ApplicableState, upcomingCompanyState, StringComparison.OrdinalIgnoreCase))));
                 foreach (var holiday in holidays)
                 {
                     var date = holiday.Date;
@@ -1086,17 +1101,26 @@ public sealed partial class RoleModel
         {
             var compStats = await CachedCompanyAsync("payroll-comp-reviews", async () =>
             {
-                var rows = await (from review in db.Set<CompensationReview>().AsNoTracking()
-                                  join emp in employees on review.EmployeeId equals emp.Id
-                                  where review.CompanyId == companyId && (review.Status == "Submitted" || review.Status == "Approved" || review.Status == "Draft")
-                                  orderby review.Status == "Submitted" ? 0 : review.Status == "Approved" ? 1 : 2, review.EffectiveDate, review.Id
-                                  select new { Employee = emp.FullName, review.PayPeriod, review.EffectiveDate, review.Status })
+                var compQuery = from review in db.Set<CompensationReview>().AsNoTracking()
+                                join emp in employees on review.EmployeeId equals emp.Id
+                                where review.CompanyId == companyId && (review.Status == "Submitted" || review.Status == "Approved" || review.Status == "Draft")
+                                select new { Employee = emp.FullName, review.PayPeriod, review.EffectiveDate, review.Status, review.Id };
+                var statusCounts = await compQuery
+                    .GroupBy(r => r.Status)
+                    .Select(g => new { Status = g.Key, Count = g.Count() })
+                    .ToListAsync(ct);
+                var items = await compQuery
+                    .OrderBy(r => r.Status == "Submitted" ? 0 : r.Status == "Approved" ? 1 : 2)
+                    .ThenBy(r => r.EffectiveDate)
+                    .ThenBy(r => r.Id)
+                    .Select(r => new { r.Employee, r.PayPeriod, r.EffectiveDate, r.Status })
+                    .Take(5)
                     .ToListAsync(ct);
                 return new
                 {
-                    submittedCount = rows.Count(r => r.Status == "Submitted"),
-                    approvedCount = rows.Count(r => r.Status == "Approved"),
-                    items = rows.Take(5).ToList()
+                    submittedCount = statusCounts.FirstOrDefault(x => x.Status == "Submitted")?.Count ?? 0,
+                    approvedCount = statusCounts.FirstOrDefault(x => x.Status == "Approved")?.Count ?? 0,
+                    items
                 };
             });
             RecordAction("payroll", compStats.submittedCount);
@@ -1153,16 +1177,22 @@ public sealed partial class RoleModel
             var lmsModule = coursesAdmin ? "courses-training" : "training-records";
             var lmsStats = await CachedCompanyAsync($"hr-lms:{today:yyyyMMdd}", async () =>
             {
-                var allEnrollments = await (from enr in db.CourseEnrollments.AsNoTracking()
-                                            join course in db.Courses.AsNoTracking() on enr.CourseId equals course.Id
-                                            where enr.CompanyId == companyId && enr.DeletedAt == null && !enr.RemovedByHr && course.DeletedAt == null
-                                            select new { enr.Status, enr.ProgressPercentage, enr.DueDate })
+                var groupedEnrollments = await (from enr in db.CourseEnrollments.AsNoTracking()
+                                                join course in db.Courses.AsNoTracking() on enr.CourseId equals course.Id
+                                                where enr.CompanyId == companyId && enr.DeletedAt == null && !enr.RemovedByHr && course.DeletedAt == null
+                                                group enr by new
+                                                {
+                                                    IsCompleted = enr.Status == "Completed",
+                                                    IsOverdue = enr.Status != "Completed" && enr.DueDate != null && enr.DueDate < dayStart,
+                                                    HasProgress = enr.ProgressPercentage > 0
+                                                } into g
+                                                select new { g.Key.IsCompleted, g.Key.IsOverdue, g.Key.HasProgress, Count = g.Count() })
                     .ToListAsync(ct);
-                var total = allEnrollments.Count;
-                var completed = allEnrollments.Count(e => string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase));
-                var overdue = allEnrollments.Count(e => !string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.DueDate.HasValue && e.DueDate.Value < dayStart);
-                var inProgress = allEnrollments.Count(e => !string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.ProgressPercentage > 0 && !(e.DueDate.HasValue && e.DueDate.Value < dayStart));
-                var notStarted = allEnrollments.Count(e => !string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.ProgressPercentage <= 0 && !(e.DueDate.HasValue && e.DueDate.Value < dayStart));
+                var total = groupedEnrollments.Sum(x => x.Count);
+                var completed = groupedEnrollments.Where(x => x.IsCompleted).Sum(x => x.Count);
+                var overdue = groupedEnrollments.Where(x => x.IsOverdue).Sum(x => x.Count);
+                var inProgress = groupedEnrollments.Where(x => !x.IsCompleted && !x.IsOverdue && x.HasProgress).Sum(x => x.Count);
+                var notStarted = groupedEnrollments.Where(x => !x.IsCompleted && !x.IsOverdue && !x.HasProgress).Sum(x => x.Count);
                 var pendingApprovals = await (from version in db.CourseVersions.AsNoTracking()
                                               join course in db.Courses.AsNoTracking() on version.CourseId equals course.Id
                                               where course.CompanyId == companyId && course.DeletedAt == null && version.DeletedAt == null && version.Status == "PendingApproval"
@@ -1290,23 +1320,24 @@ public sealed partial class RoleModel
                 if (cycle is null)
                     return new { HasCycle = false, CycleName = "", Period = "", Total = 0, Goal = 0, Self = 0, Manager = 0, Hr = 0, Completed = 0, AwaitingAck = 0 };
 
-                var rows = await db.Set<Appraisal>().AsNoTracking()
+                var stageGroups = await db.Set<Appraisal>().AsNoTracking()
                     .Where(a => a.AppraisalCycleId == cycle.Id && a.DeletedAt == null && a.WorkflowVersion != 1 &&
                         a.WorkflowState != "CANCELLED" && a.WorkflowState != "HISTORICAL")
-                    .Select(a => new { a.WorkflowState, a.ReleasedAt, a.AcknowledgedAt })
+                    .GroupBy(a => new { a.WorkflowState, HasReleased = a.ReleasedAt != null, HasAck = a.AcknowledgedAt != null })
+                    .Select(g => new { g.Key.WorkflowState, g.Key.HasReleased, g.Key.HasAck, Count = g.Count() })
                     .ToListAsync(ct);
                 return new
                 {
                     HasCycle = true,
                     cycle.CycleName,
                     Period = $"{Date(cycle.PeriodStart)} – {Date(cycle.PeriodEnd)}",
-                    Total = rows.Count,
-                    Goal = rows.Count(a => a.WorkflowState is "GOAL_DRAFT" or "GOALS_PENDING"),
-                    Self = rows.Count(a => a.WorkflowState == "SELF_ASSESSMENT"),
-                    Manager = rows.Count(a => a.WorkflowState == "MANAGER_REVIEW"),
-                    Hr = rows.Count(a => a.WorkflowState == "HR_REVIEW"),
-                    Completed = rows.Count(a => a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED"),
-                    AwaitingAck = rows.Count(a => (a.WorkflowState == "RELEASED" || (a.WorkflowState == "FINALIZED" && a.ReleasedAt.HasValue)) && !a.AcknowledgedAt.HasValue)
+                    Total = stageGroups.Sum(x => x.Count),
+                    Goal = stageGroups.Where(a => a.WorkflowState is "GOAL_DRAFT" or "GOALS_PENDING").Sum(x => x.Count),
+                    Self = stageGroups.Where(a => a.WorkflowState == "SELF_ASSESSMENT").Sum(x => x.Count),
+                    Manager = stageGroups.Where(a => a.WorkflowState == "MANAGER_REVIEW").Sum(x => x.Count),
+                    Hr = stageGroups.Where(a => a.WorkflowState == "HR_REVIEW").Sum(x => x.Count),
+                    Completed = stageGroups.Where(a => a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED").Sum(x => x.Count),
+                    AwaitingAck = stageGroups.Where(a => (a.WorkflowState == "RELEASED" || (a.WorkflowState == "FINALIZED" && a.HasReleased)) && !a.HasAck).Sum(x => x.Count)
                 };
             });
 
@@ -1543,22 +1574,24 @@ public sealed partial class RoleModel
                     .Select(c => c.State)
                     .FirstOrDefaultAsync(ct))?.Trim() ?? "");
 
-            var holidayRows = await db.PublicHolidays.AsNoTracking()
-                .Include(h => h.Branch)
-                .Where(h => h.CompanyId == companyId && (h.BranchId == null || (myBranchId.HasValue && h.BranchId == myBranchId.Value)))
-                .OrderBy(h => h.Date)
-                .ToListAsync(ct);
+            var allCalHolidays = await CachedCompanyAsync("public-holidays", async () =>
+                await db.PublicHolidays.AsNoTracking()
+                    .Where(h => h.CompanyId == companyId)
+                    .OrderBy(h => h.Date)
+                    .Select(h => new CachedHolidayRow(h.Date, h.Name, h.IsRecurringYearly, h.BranchId, h.Branch != null ? h.Branch.SiteName : null, h.ApplicableState))
+                    .ToListAsync(ct));
 
-            var calHolidays = holidayRows
+            var calHolidays = allCalHolidays
                 .Where(h =>
-                    string.Equals(h.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(companyState) &&
-                     string.Equals(h.ApplicableState, companyState, StringComparison.OrdinalIgnoreCase)))
+                    (h.BranchId == null || (myBranchId.HasValue && h.BranchId == myBranchId.Value)) &&
+                    (string.Equals(h.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase) ||
+                     (!string.IsNullOrWhiteSpace(companyState) &&
+                      string.Equals(h.ApplicableState, companyState, StringComparison.OrdinalIgnoreCase))))
                 .Select(h => new WorkspaceCalendarHoliday(
                     h.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     h.Name.Length > 0 ? char.ToUpper(h.Name[0]) + h.Name[1..] : h.Name,
                     h.IsRecurringYearly,
-                    h.Branch?.SiteName))
+                    h.BranchName))
                 .ToArray();
 
             WorkspaceCalendarLeave[] calLeaves = [];
