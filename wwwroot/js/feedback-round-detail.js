@@ -10,6 +10,40 @@
         const stats = [...root.querySelectorAll('[data-detail-stat]')];
         const tabs = root.querySelector('.detail-tabs');
         const dialogs = new WeakMap();
+        const cycleLink = root.querySelector('[data-feedback-cycle-preview]');
+        const cycleError = root.querySelector('[data-feedback-cycle-error]');
+
+        if (cycleLink && typeof HTMLDialogElement.prototype.showModal === 'function') {
+            cycleLink.addEventListener('click', async event => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                if (cycleLink.hasAttribute('aria-busy')) return;
+                cycleError.hidden = true;
+                cycleLink.setAttribute('aria-busy', 'true');
+                try {
+                    const response = await fetch(cycleLink.dataset.feedbackCyclePreview, { credentials: 'same-origin' });
+                    if (!response.ok) throw new Error('Cycle preview unavailable');
+                    const content = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const preview = content.querySelector('dialog.cycle-detail-dialog');
+                    if (!preview) throw new Error('Missing cycle dialog');
+                    if (!root.isConnected) return;
+                    const dialog = document.importNode(preview, true);
+                    root.append(dialog);
+                    window.hrmsCycleDrawer?.attach(dialog);
+                    dialog.querySelector('[data-close-cycle-drawer]').addEventListener('click', () => dialog.close());
+                    dialog.addEventListener('close', () => {
+                        dialog.remove();
+                        cycleLink.focus({ preventScroll: true });
+                    }, { once: true });
+                    dialog.showModal();
+                    dialog.querySelector('h2')?.focus({ preventScroll: true });
+                } catch {
+                    cycleError.hidden = false;
+                } finally {
+                    cycleLink.removeAttribute('aria-busy');
+                }
+            });
+        }
 
         function show(dialog, opener) {
             if (!dialog || dialog.open) return;
