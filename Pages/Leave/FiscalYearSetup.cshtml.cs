@@ -137,7 +137,7 @@ public class FiscalYearModel(
             .FirstOrDefaultAsync(x => x.CompanyId == company);
         Fiscal = Effective(stored, LeaveRule, company);
 
-        await years.EnsureCurrentAndNextAsync(company);
+        await years.EnsureFutureYearsAsync(company);
         CurrentLeave = await years.GetPeriodAsync(company, DateTime.Today);
         NextLabel = (await years.GetPeriodAsync(company, CurrentLeave.End.AddDays(1))).Label;
         await LoadCarryPreviewAsync(company, CurrentLeave.Label);
