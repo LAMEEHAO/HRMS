@@ -748,7 +748,9 @@
     async function submitDashboardForm(form, submitter) {
         if (!pageContent || !window.fetch || form.dataset.smoothSubmitting === "true") return;
 
-        const requestedUrl = new URL(form.action || window.location.href, window.location.href);
+        // A control named "action" can mask the form.action property.
+        const action = submitter?.getAttribute("formaction") ?? form.getAttribute("action");
+        const requestedUrl = new URL(action || window.location.href, window.location.href);
         if (!isDashboardUrl(requestedUrl)) return;
 
         const currentScroll = captureScrollState();
