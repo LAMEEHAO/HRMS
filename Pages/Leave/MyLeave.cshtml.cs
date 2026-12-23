@@ -151,7 +151,8 @@ public class LeaveModel : PageModel
     public List<LeaveApplication> MyLeaveApplications { get; set; } = new();
 
     public List<LeaveSummary> LeaveSummaries { get; set; } = new();
-
+    public DateTime LeaveYearStart { get; private set; } = new(DateTime.Today.Year, 1, 1);
+    public DateTime LeaveYearEnd { get; private set; } = new(DateTime.Today.Year, 12, 31);
     public int LeaveYearLabel { get; private set; } = DateTime.Today.Year;
     public List<LeaveType> LeaveTypes { get; set; } = new();
     public List<LeaveSummary> UnpaidLeaveSummaries { get; set; } = new();
@@ -553,6 +554,8 @@ public class LeaveModel : PageModel
                 companyId = employee.CompanyId;
                 var period = await _years.GetPeriodAsync(employee.CompanyId, DateTime.Today);
                 LeaveYearLabel = period.Label;
+                LeaveYearStart = period.Start;
+                LeaveYearEnd = period.End;
                 await _leaveBalances.EnsureBalancesAsync(employee.Id, period.Label);
                 CarryWindow = await _carry.GetAsync(employee.CompanyId, employee.Id);
 
@@ -560,7 +563,7 @@ public class LeaveModel : PageModel
             }
 
             CurrentUserName = employee?.FullName ?? user.Email;
-            CurrentUserPosition = employee?.Position.PositionTitle;
+            CurrentUserPosition = employee?.Position?.PositionTitle;
         }
 
         await LoadLeaveSummaryAsync(userId);

@@ -25,7 +25,7 @@ public class FiscalYearModel(
 
     public bool CanView { get; private set; }
 
-    /// <summary>Configure the fiscal year and the leave cycle: Super Admin only.</summary>
+    /// <summary>Configure the fiscal year and the leave cycle: Super Admin, or any role with Edit on this module.</summary>
     public bool CanEdit { get; private set; }
 
     /// <summary>Generate year-end balances: Super Admin, or whoever has Edit on this module.</summary>

@@ -79,7 +79,7 @@
                         <div class="carry-election-options">
                             <label class="module-check">
                                 <input type="radio" name="choice" value="Carry" checked="@(c.Choice == "Carry")" required />
-                                <span>@L["Carry forward {0} day(s)", c.WouldCarry.ToString("0.##")]@(c.WouldForfeit > 0 ? " · "                   + L["{0} forfeited", c.WouldForfeit.ToString("0.##")].Value : "")</span>
+                                <span>@L["Carry forward {0} day(s)", c.WouldCarry.ToString("0.##")]@(c.WouldForfeit > 0 ? " · "                            + L["{0} forfeited", c.WouldForfeit.ToString("0.##")].Value : "")</span>
                             </label>
                             <label class="module-check">
                                 <input type="radio" name="choice" value="Forfeit" checked="@(c.Choice == "Forfeit")" />
@@ -90,7 +90,7 @@
                             @if (c.Choice != null)
                             {
                                 <small class="module-muted">@L["Your choice: {0}", c.Choice == "Carry" ? L["Carry forward"].Value :
-                                                                                                L["Forfeit"].Value]</small>
+                                                                                                                                                                                                                                                L["Forfeit"].Value]</small>
                                 }
                                 <button type="submit" class="ms-mini-button sm primary">@L["Save choice"]
                                 </button>
@@ -145,7 +145,7 @@
                         <strong class="module-balance-value">
                             @(Math.Floor(leave.Remaining) + (leave.Remaining - Math.Floor(leave.Remaining) >= 0.5m ? 0.5m : 0m))
                             <span>/ @(Math.Floor(leave.Entitlement) + (leave.Entitlement - Math.Floor(leave.Entitlement) >= 0.5m
-                                                                                                                                                                                                                                    ? 0.5m : 0m)) d</span>
+                                                                                                                                                                                                                                                                                                                                                                    ? 0.5m : 0m)) d</span>
                             </strong>
                             <small>@L["{0} remaining", L[leave.LeaveType]]</small>
                             <div class="module-progress">
@@ -193,7 +193,7 @@
                                     @(Math.Floor(totalRemaining) +
                                         (totalRemaining - Math.Floor(totalRemaining) >= 0.5m ? 0.5m : 0m))
                                     <span>/ @(Math.Floor(totalEntitlement) + (totalEntitlement - Math.Floor(totalEntitlement) >= 0.5m ?
-                                                                                                                                                                                                                                                                                            0.5m : 0m)) d</span>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            0.5m : 0m)) d</span>
                                     </strong>
                                     <small>@L[group.Title]</small>
                                     <div class="module-progress">
@@ -234,7 +234,7 @@
                             <div><span>@L["History"]</span>
                                 <h2>@L["Leave History"]</h2>
                             </div>
-                            <small>@L["Leaves applied in {0}", DateTime.Today.Year]</small>
+                            <small>@L["Leaves applied in {0}", Model.LeaveYearLabel]</small>
                         </header>
 
                         <div class="company-table-wrap">
@@ -252,8 +252,8 @@
                                 <tbody>
                                     @{
                                         var currentYearApplications = Model.MyLeaveApplications
-                                            .Where(x => x.FromDate.Year == DateTime.Today.Year)
-                                            .ToList();
+    .Where(x => x.FromDate.Date <= Model.LeaveYearEnd && x.ToDate.Date >= Model.LeaveYearStart)
+    .ToList();
                                     }
 
                                     @if (currentYearApplications.Any())
@@ -330,7 +330,7 @@
                                         <tr>
                                             <td colspan="6">
                                                 <div class="company-empty"><span>⌕</span><strong>@L["No leave applications"]</strong><small>@L["No leave applications found for {0}.",
-                                                                                                                                                                                                DateTime.Today.Year]</small></div>
+                                                                                                                                                Model.LeaveYearLabel]</small></div>
                                                 </td>
                                             </tr>
                                         }
