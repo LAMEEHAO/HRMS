@@ -29,7 +29,7 @@
     };
     window.addEventListener("resize", repositionOpenMenu);
     function attach() {
-        const page = document.querySelector(".corporate-kpi-page:not(.site-kpi-page)");
+        const page = document.querySelector(".corporate-kpi-page");
         if (!page || page.dataset.redesignReady) return;
         page.dataset.redesignReady = "";
         let editor = page.querySelector("[data-kpi-editor]");
@@ -56,7 +56,8 @@
             const detail = link.closest(".kpi-detail-popup");
             const destination = new URL(link.href, location.href);
             const requestUrl = new URL(destination);
-            requestUrl.searchParams.set("handler", "CorporateEditor");
+            const siteEditor = page.classList.contains("site-kpi-page");
+            requestUrl.searchParams.set("handler", siteEditor ? "SiteEditor" : "CorporateEditor");
             const loading = placeholder.content.firstElementChild.cloneNode(true);
             loading.querySelector("h2").textContent = link.dataset.editorTitle || link.textContent.trim();
             const subtitle = loading.querySelector("[data-kpi-loading-subtitle]");
@@ -71,7 +72,7 @@
                 loading.remove();
                 window.hrmsSlidingTabs?.scan();
                 if (editor === loading) editor = null;
-                history.replaceState(history.state, "", returnUrl);
+                if (!siteEditor) history.replaceState(history.state, "", returnUrl);
                 if (detail) restoreDetail(detail, link);
                 else if (link.isConnected) link.focus({ preventScroll: true });
             }, { once: true });
@@ -93,7 +94,7 @@
                 const closeFocused = document.activeElement.matches("[data-kpi-edit-close]");
                 loading.classList.remove("kpi-editor-loading");
                 loading.replaceChildren(...Array.from(source.childNodes, node => document.importNode(node, true)));
-                history.replaceState(history.state, "", destination.href);
+                if (!siteEditor) history.replaceState(history.state, "", destination.href);
                 window.hrmsSlidingTabs?.scan();
                 initializeEditor(loading);
                 loading.querySelector(closeFocused ? "[data-kpi-edit-close]" : "h2").focus({ preventScroll: true });
@@ -131,7 +132,7 @@
             if (progress) {
                 const panel = document.getElementById(progress.dataset.kpiProgressOpen);
                 document.getElementById(panel.getAttribute("aria-labelledby"))?.click();
-                panel.querySelector("input[name='Input.Actual']")?.focus();
+                panel.querySelector('input:not([type=hidden])')?.focus();
             }
             const readings = event.target.closest("[data-kpi-readings-toggle]");
             if (readings) {
@@ -156,7 +157,8 @@
                 }
             }
             if (event.target.closest("[data-kpi-edit-close]")) {
-                if (editor?.dataset.dirty === "true" && !confirm("Discard unsaved KPI changes?")) return;
+                if (editor?.dataset.saving === "true" ||
+                    editor?.dataset.dirty === "true" && !confirm(t("Discard unsaved KPI changes?"))) return;
                 closeEditor();
             }
         });
@@ -169,6 +171,10 @@
         });
         if (!editor) return;
         initializeEditor(editor);
+        if (editor.dataset.siteReturn) {
+            editor.addEventListener("close", () => location.assign(editor.dataset.siteReturn), { once: true });
+            return;
+        }
         editor.addEventListener("close", () => {
             if (!editor.isConnected) return;
             const url = new URL(location.href);
@@ -199,11 +205,13 @@
         const weights = JSON.parse(editor.dataset.kpiCycleWeights || "{}");
         const dirtyLabel = editor.querySelector("[data-kpi-dirty]");
         const save = editor.querySelector("[data-kpi-save]");
+        const siteForm = form.hasAttribute("data-site-editor-form");
         function sync() {
             const changes = fields.filter(field => value(field) !== initial.get(field));
             editor.dataset.dirty = String(changes.length > 0);
             dirtyLabel.hidden = changes.length === 0;
             for (const input of fields) input.closest("label")?.classList.toggle("kpi-edited", changes.includes(input));
+            if (siteForm) return;
             editor.querySelector("[data-kpi-unit-suffix]").textContent = field("Unit").value;
             const total = (weights[field("CycleId").value] || 0) + (Number(field("Weight").value) || 0);
             editor.querySelector("[data-kpi-weight-label]").textContent = `Cycle weights total ${Number(total.toFixed(2))}% of 100%`;
@@ -239,9 +247,49 @@
                 });
             }
         }, true);
-        form.addEventListener("submit", () => { editor.dataset.dirty = "false"; if (save) save.setAttribute("aria-busy","true"); });
+        form.addEventListener("submit", async event => {
+            if (!siteForm) {
+                editor.dataset.dirty = "false";
+                save?.setAttribute("aria-busy", "true");
+                return;
+            }
+            event.preventDefault();
+            if (editor.dataset.saving === "true") return;
+            const endpoint = new URL(form.action);
+            endpoint.searchParams.set("handler", "SiteEditor");
+            const error = form.querySelector("[data-site-editor-error]");
+            error.hidden = true;
+            editor.dataset.saving = "true";
+            save.disabled = true;
+            save.setAttribute("aria-busy", "true");
+            try {
+                const response = await fetch(endpoint, { method: "POST", body: new FormData(form), credentials: "same-origin" });
+                if (response.status === 422) {
+                    const markup = new DOMParser().parseFromString(await response.text(), "text/html");
+                    const validation = markup.querySelector("[data-kpi-editor] .validation-summary-errors");
+                    if (!validation) throw new Error("Missing validation feedback");
+                    const summary = form.querySelector("[data-valmsg-summary], .validation-summary-valid, .validation-summary-errors");
+                    summary.replaceChildren(...Array.from(validation.childNodes, node => document.importNode(node, true)));
+                    summary.className = validation.className;
+                    summary.focus();
+                } else if (response.ok) {
+                    const result = await response.json();
+                    location.assign(result.redirect);
+                    return;
+                } else {
+                    throw new Error("Site objective save failed");
+                }
+            } catch {
+                error.hidden = false;
+            } finally {
+                delete editor.dataset.saving;
+                save.disabled = false;
+                save.removeAttribute("aria-busy");
+            }
+        });
         editor.addEventListener("cancel", event => {
-            if (editor.dataset.dirty === "true" && !confirm("Discard unsaved KPI changes?")) event.preventDefault();
+            if (editor.dataset.saving === "true" ||
+                editor.dataset.dirty === "true" && !confirm(t("Discard unsaved KPI changes?"))) event.preventDefault();
         });
         if (!editor.open) editor.showModal();
         editor.querySelectorAll("[data-sliding-tabs]").forEach(list => window.hrmsSlidingTabs?.measure(list));

@@ -1,0 +1,57 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var row = Model.Objectives.Single();
+    var editable = Model.Can("edit") && row.Goal.ArchivedAt == null;
+}
+<dialog class="kpi-edit-popup site-kpi-editor" data-kpi-editor data-site-return="@Model.Link()" aria-labelledby="kpi-edit-title">
+    <header class="kpi-popup-header">
+        <div>
+            <span class="corporate-kpi-modal-label">@L["Site objective"]</span>
+            <h2 id="kpi-edit-title" tabindex="-1">@(editable ? L["Edit objective"] : L["View definition"])</h2>
+            <small>@row.Version.Title · v@(row.Version.VersionNo)</small>
+        </div>
+        <button type="button" class="corporate-kpi-close" data-kpi-edit-close aria-label="@L["Close"]">@await Html.PartialAsync("_CorporateKpiIcon","clear")</button>
+    </header>
+    <form method="post" action="@Model.Link("objective", row.Goal.Id)" class="appraisal-form" data-kpi-edit-form data-site-editor-form>
+        @Html.AntiForgeryToken()
+        <div class="kpi-popup-body">
+            <div asp-validation-summary="All" class="appraisal-error" role="alert" tabindex="-1"></div>
+            <p class="appraisal-error" data-site-editor-error role="alert" hidden>@L["The server did not confirm the save. Your form is still here; check the record status before submitting again."]</p>
+            @if (editable && row.Version.IsPublished)
+            {
+                <p class="kpi-warning">@await Html.PartialAsync("_CorporateKpiIcon","alert-triangle") @L["Saving creates a new draft version; employee goals keep their agreed parent version."]</p>
+            }
+            @if (row.PublishedDefinition is { } published && published.Id != row.Version.Id)
+            {
+                <p class="appraisal-measurement-note">@L["Editing draft v{0}. Recorded progress still uses published v{1}: target {2}.", row.Version.VersionNo, published.VersionNo, CorporateKpiDisplay.Value(published.Target, published.Unit)]</p>
+            }
+            @await Html.PartialAsync("_AppraisalObjectiveFields", Model)
+            @if (Model.ObjectiveHistory.Count > 0)
+            {
+                <details class="kpi-information site-definition-history">
+                    <summary>@L["Objective definition history"]</summary>
+                    <div class="company-table-wrap">
+                        <table class="company-table">
+                            <thead><tr><th>@L["Version"]</th><th>@L["Definition"]</th><th>@L["Target"]</th><th>@L["Status"]</th></tr></thead>
+                            <tbody>
+                                @foreach (var version in Model.ObjectiveHistory)
+                                {
+                                    <tr><td>@version.VersionNo</td><td><strong>@version.Title</strong><small>@version.Description</small></td>
+                                        <td>@CorporateKpiDisplay.Value(version.Target, version.Unit)</td><td>@(version.IsPublished ? L["Published definition"] : L["Draft"])</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            }
+        </div>
+        <footer class="kpi-edit-footer">
+            <span data-kpi-dirty hidden>● @L["Unsaved changes"]</span>
+            <div>
+                <button type="button" class="dashboard-button company-cancel-button" data-kpi-edit-close>@(editable ? L["Cancel"] : L["Close"])</button>
+                @if (editable) { <button type="submit" name="operation" value="save-objective" class="dashboard-button company-primary-button" data-kpi-save>@L["Save draft"]</button> }
+            </div>
+        </footer>
+    </form>
+</dialog>

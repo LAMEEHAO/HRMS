@@ -279,3 +279,12 @@
 
 .feedback-table-hint { display: none; font-size: 12px; color: var(--fb-muted); margin: 12px 0 0; }
 @media(max-width:640px) { .feedback-table-hint { display: block; } }
+.feedback-detail [data-feedback-cycle-preview] {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+}
+.feedback-detail [data-feedback-cycle-preview] > span { grid-area: 1 / 2; }
+.feedback-detail [data-feedback-cycle-preview]:not([aria-busy="true"]) [data-cycle-link-loading],
+.feedback-detail [data-feedback-cycle-preview][aria-busy="true"] [data-cycle-link-label] { visibility: hidden; }
+.feedback-detail [data-feedback-cycle-preview][aria-busy="true"] { cursor: progress; }

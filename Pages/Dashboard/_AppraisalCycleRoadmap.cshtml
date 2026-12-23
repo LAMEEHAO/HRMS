@@ -159,3 +159,7 @@
     }
     @if (Model.Pages > 1) { @await Html.PartialAsync("_AppraisalPagination", Model) }
 </section>
+@if (Model.FocusedCycleOutsideRegister is { } focused)
+{
+    @await Html.PartialAsync("_AppraisalCycleDrawer", (Model, focused, $"cycle-roadmap-{focused.Cycle.Id}"))
+}

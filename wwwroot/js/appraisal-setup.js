@@ -954,9 +954,14 @@
         const focusCycleId = new URLSearchParams(location.search).get('FocusCycleId');
         if (/^\d+$/.test(focusCycleId || '')) {
             const dialog = page.querySelector(`#cycle-roadmap-${focusCycleId}`);
-            if (dialog) {
+            if (typeof dialog?.showModal === 'function' && !dialog.open) {
                 const link = page.querySelector(`[data-cycle-drawer="cycle-roadmap-${focusCycleId}"]`);
-                link?.click();
+                if (link) {
+                    link.click();
+                } else {
+                    dialog.showModal();
+                    dialog.querySelector('h2')?.focus();
+                }
             }
         }
     }
