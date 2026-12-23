@@ -418,10 +418,11 @@ public sealed partial class AppraisalService
         return versions.ToDictionary(v => v.Id, v => (v.Sections, v.Weight, v.Cycles));
     }
 
-    public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default)
+    public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default, long? cycleId = null)
     {
         var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
         var query = Cycles(actor.CompanyId).AsNoTracking();
+        if (cycleId.HasValue) query = query.Where(c => c.Id == cycleId.Value);
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(c => c.CycleName.Contains(search) || c.CycleCode.Contains(search));
         if (!string.IsNullOrWhiteSpace(state)) query = query.Where(c => c.WorkflowState == state);
         var total = await query.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25));

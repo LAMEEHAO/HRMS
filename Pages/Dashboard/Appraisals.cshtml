@@ -234,6 +234,7 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
     @if (Model.ShowAssignmentDialog) { @await Html.PartialAsync("_IndividualAppraisalAssignmentDialog", Model) }
 </div>
 @section Scripts {
+    <script src="~/js/appraisal-cycle-drawer.js" asp-append-version="true" defer></script>
     @if (Model.IsObjective)
     {
         <script src="~/js/sliding-tabs.js" asp-append-version="true" defer></script>

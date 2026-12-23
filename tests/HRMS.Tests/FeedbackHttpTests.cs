@@ -54,6 +54,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         var bridge = WebUtility.HtmlDecode(await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?FocusCycleId={cycle}"));
         Assert.Contains("360° feedback", bridge);
         Assert.Contains("/feedback/appraisal-360", bridge);
+        var roundDetails = WebUtility.HtmlDecode(await Get(path+$"appraisal-360?Id={round}"));
+        Assert.Contains($"/appraisal/appraisal-cycles?FocusCycleId={cycle}", roundDetails);
+        var preview = await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?handler=CyclePreview&FocusCycleId={cycle}");
+        Assert.Contains($"id=\"feedback-cycle-{cycle}\"", preview);
+        Assert.DoesNotContain("dashboard-page-content", preview);
+        var filteredBridge = await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?Search=no-matching-cycle&FocusCycleId={cycle}");
+        Assert.Contains($"id=\"cycle-roadmap-{cycle}\"", filteredBridge);
         var prefilled=await Get(path+$"appraisal-360?CycleFilter={cycle}&Create=true");
         Assert.Contains("Appraisal participant",prefilled);Assert.Contains("A formal appraisal is optional",prefilled);
         Assert.Contains("data-feedback-auto=\"true\"",prefilled);
