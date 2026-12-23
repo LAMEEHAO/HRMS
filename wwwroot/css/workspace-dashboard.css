@@ -676,6 +676,7 @@ body.workspace-drawer-open { overflow: hidden; }
 .workspace-cal-dots i.is-holiday { background: var(--chart-red); }
 .workspace-cal-dots i.is-holiday-work { background: var(--chart-amber); }
 .workspace-cal-dots i.is-leave { background: var(--chart-green); }
+.workspace-cal-dots i.is-interview { background: light-dark(#7c3aed, #a78bfa); }
 .workspace-cal-detail {
     display: grid;
     gap: 3px;
@@ -700,6 +701,44 @@ body.workspace-drawer-open { overflow: hidden; }
     font-size: 12px;
     color: var(--dash-muted);
     line-height: 1.35;
+}
+.workspace-cal-detail-interviews {
+    display: grid;
+    gap: 5px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--dash-border);
+}
+.workspace-cal-interview-item {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--dash-ink);
+}
+.workspace-cal-interview-item b {
+    font-weight: 700;
+    white-space: nowrap;
+    color: light-dark(#6d28d9, #c4b5fd);
+}
+.workspace-cal-interview-item span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--dash-ink);
+}
+.workspace-cal-interview-link {
+    justify-self: start;
+    font-size: 11.5px;
+    font-weight: 650;
+    color: light-dark(#6d28d9, #c4b5fd);
+    text-decoration: none;
+    margin-top: 2px;
+}
+.workspace-cal-interview-link:hover {
+    text-decoration: underline;
 }
 .workspace-cal-badge {
     display: inline-flex;
@@ -727,7 +766,8 @@ body.workspace-drawer-open { overflow: hidden; }
     background: light-dark(#e2f5eb, #244439);
     color: light-dark(#126744, #a5ebcd);
 }
-.workspace-cal-holidays-wrap {
+.workspace-cal-holidays-wrap,
+.workspace-cal-interviews-wrap {
     display: grid;
     gap: 6px;
 }
@@ -777,6 +817,36 @@ body.workspace-drawer-open { overflow: hidden; }
     border-color: var(--dash-blue);
     background: var(--dash-blue-soft);
 }
+.workspace-cal-interview-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 9px;
+    border: 1px solid light-dark(#ddd6fe, #4c1d95);
+    border-radius: 8px;
+    background: light-dark(#f5f3ff, #2e1065);
+    color: var(--dash-ink);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+.workspace-cal-interview-chip b {
+    color: light-dark(#6d28d9, #c4b5fd);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.workspace-cal-interview-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.workspace-cal-interview-chip:hover,
+.workspace-cal-interview-chip.is-selected {
+    border-color: light-dark(#7c3aed, #a78bfa);
+    background: light-dark(#ede9fe, #3b0764);
+}
 .workspace-cal-legend {
     display: flex;
     flex-wrap: wrap;
@@ -810,6 +880,9 @@ body.workspace-drawer-open { overflow: hidden; }
 }
 .workspace-cal-legend i.is-leave {
     background: light-dark(#6ee7b7, #10b981);
+}
+.workspace-cal-legend i.is-interview {
+    background: light-dark(#a78bfa, #8b5cf6);
 }
 
 /* Dashboard Hero Carousel (Admin-Managed via Dashboard Carousel Setup) */

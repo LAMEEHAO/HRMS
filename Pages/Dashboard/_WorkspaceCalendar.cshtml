@@ -12,7 +12,12 @@
      data-label-holiday="@L["Holiday (day off)"]"
      data-label-holiday-working="@L["Public holiday (working shift)"]"
      data-label-leave="@L["Approved leave"]"
+     data-label-interview="@L["Booked interview"]"
+     data-label-interviews="@L["Booked interviews"]"
+     data-label-round="@L["Round"]"
+     data-label-open-interviews="@L["Open My Interviews"]"
      data-label-no-holidays="@L["No public holidays this month"]"
+     data-label-no-interviews="@L["No booked interviews this month"]"
      data-label-today="@L["Today"]">
     <div class="workspace-cal-main">
         <div class="workspace-cal-toolbar">
@@ -41,6 +46,10 @@
             {
                 <span><i class="is-leave"></i>@L["Approved leave"]</span>
             }
+            @if (Model.BookedInterviews is { Count: > 0 })
+            {
+                <span><i class="is-interview"></i>@L["Booked interview"]</span>
+            }
         </div>
     </div>
 
@@ -66,5 +75,13 @@
             <span class="workspace-cal-subhead">@L["Public holidays this month"]</span>
             <div class="workspace-cal-holidays" data-cal-holidays></div>
         </div>
+
+        @if (Model.BookedInterviews is { Count: > 0 })
+        {
+            <div class="workspace-cal-interviews-wrap">
+                <span class="workspace-cal-subhead">@L["Interviews this month"]</span>
+                <div class="workspace-cal-holidays" data-cal-interviews></div>
+            </div>
+        }
     </div>
 </div>
