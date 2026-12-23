@@ -92,11 +92,13 @@
     });
 
     const canvas = workspace.querySelector('.reporting-chart-scroll');
+    const signalChartReady = () => window.frameElement?.dispatchEvent(new Event('reporting-chart-ready'));
     if (!canvas) {
         if (viewState) {
             viewState.reconnect?.cancel();
             search.focus({ preventScroll: true });
         }
+        if (!viewState) signalChartReady();
         return;
     }
     const tree = canvas.querySelector('.reporting-tree');
@@ -406,7 +408,8 @@
         const reconnect = !scheduled && source && window.hrmsReportingReconnect?.start(page,
             source.closest('.reporting-person'), nodeById.get(previousId)?.closest('.reporting-person'),
             branches.get(rows.find(row => row.dataset.personId === previousId && row.dataset.reportCount === '1'))?.toggle,
-            destinationId ? copy('moving', supervisorName(destinationId)) : '');
+            destinationId ? copy('moving', supervisorName(destinationId)) : '',
+            nodeById.get(destinationId)?.closest('.reporting-person'));
         try {
             const destinationBranch = branches.get(rows.find(row => row.dataset.personId === destinationId));
             if (reconnect && destinationBranch?.list.inert) setBranch(destinationBranch.list.parentElement, destinationBranch, true);
@@ -837,5 +840,6 @@
                 canvas.scrollTo(Math.max(0, (canvas.scrollWidth - canvas.clientWidth) / 2), 0);
             }
         }
+        if (!viewState) signalChartReady();
     });
 })();

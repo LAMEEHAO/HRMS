@@ -5,6 +5,7 @@
     button.dataset.ready = 'true';
 
     const stylesheetUrl = document.querySelector('[data-reporting-print-stylesheet]')?.href;
+    const rendererUrl = new URL('../vendor/html2canvas/html2canvas-1.4.1.min.js', document.currentScript.src);
     const status = page.querySelector('[data-reporting-print-status]');
     const cardWidth = 240;
     const minScale = .5;
@@ -48,9 +49,21 @@
         return card;
     }
 
+    function loadRenderer() {
+        if (window.html2canvas) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = rendererUrl.href;
+            script.onload = resolve;
+            script.onerror = () => { script.remove(); reject(new Error('renderer-unavailable')); };
+            document.head.append(script);
+        });
+    }
+
     async function loadImage(image, avatar = false) {
         let timer;
         try {
+            image.loading = 'eager';
             await Promise.race([
                 image.decode(),
                 new Promise((_, reject) => { timer = setTimeout(reject, 5000); })
@@ -450,7 +463,7 @@
             const source = page.querySelector('.reporting-tree, .reporting-position-chart') || page.querySelector('.company-table');
             if (!source) throw new Error('no-data');
             frame = makeFrame();
-            const doc = await prepareDocument(frame);
+            const [doc] = await Promise.all([prepareDocument(frame), loadRenderer()]);
             const position = source.matches('.reporting-position-chart');
             const table = source.matches('table');
             // Ignore branch collapse state, while retaining the server-filtered employees only.

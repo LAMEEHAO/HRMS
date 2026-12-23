@@ -13,14 +13,25 @@
         });
     }
 
-    function connector(layer, parent, child, draw, signal) {
-        if (!parent || !child) return Promise.resolve();
+    function connector(layer, card, draw, signal) {
+        const row = card?.closest('li');
+        const branch = row?.parentElement;
+        if (!branch?.classList.contains('reporting-children')) return Promise.resolve();
+        const child = card.getBoundingClientRect();
+        const junction = row.getBoundingClientRect().top;
+        const center = bounds => bounds.left + bounds.width / 2;
+        const x = center(child);
+        const previous = row.previousElementSibling;
+        const next = row.nextElementSibling;
+        // Siblings already share the branch. Draw only the part added for this report.
+        const neighbor = previous && next ? null : previous ?? next;
+        const route = neighbor
+            ? `M ${center(neighbor.getBoundingClientRect())} ${junction} H ${x} V ${child.top}`
+            : `M ${x} ${previous ? junction : branch.getBoundingClientRect().top} V ${child.top}`;
+        row.setAttribute('data-reconnect-link', '');
+        signal.addEventListener('abort', () => row.removeAttribute('data-reconnect-link'), { once: true });
         const svg = document.createElementNS(svgNamespace, 'svg');
         const path = document.createElementNS(svgNamespace, 'path');
-        const x = parent.left + parent.width / 2;
-        const toX = child.left + child.width / 2;
-        const elbow = (parent.bottom + child.top) / 2;
-        const route = `M ${x} ${parent.bottom} V ${elbow} H ${toX} V ${child.top}`;
         path.setAttribute('d', route);
         svg.append(path);
         layer.prepend(svg);
@@ -38,7 +49,7 @@
         return line.finally(() => { if (!draw) svg.remove(); });
     }
 
-    function start(page, card, parent, chip, label) {
+    function start(page, card, parent, chip, label, destination) {
         active?.abort();
         const controller = new AbortController();
         active = controller;
@@ -49,7 +60,6 @@
         layer.className = 'reporting-reconnect-layer';
         layer.inert = true;
         const clone = card?.cloneNode(true);
-        const parentBounds = parent?.getBoundingClientRect();
         const tag = document.createElement('span');
         tag.className = 'reporting-moving-tag';
         tag.textContent = label;
@@ -68,6 +78,14 @@
                 if (reduced || !clone || !from) return;
                 await animation(layer, { opacity: [0, 1] }, { duration: 450 }, signal);
                 if (signal.aborted) return;
+                // The clone leaves its branch, so carry over its contextual level color.
+                clone.style.setProperty('--level-dot', getComputedStyle(card).getPropertyValue('--level-dot'));
+                const supervisorLevel = Number(destination?.dataset.reportingLevel);
+                if (supervisorLevel > 0) {
+                    const newLevel = supervisorLevel + 1;
+                    const color = newLevel <= 3 ? `--reporting-level-${newLevel}` : '--reporting-level-other';
+                    clone.style.setProperty('--reconnect-target-color', `var(${color})`);
+                }
                 Object.assign(clone.style, {
                     left: `${from.left}px`, top: `${from.top}px`,
                     width: `${card.offsetWidth}px`, transform: `scale(${from.width / card.offsetWidth})`
@@ -78,7 +96,7 @@
                 card.setAttribute('data-reconnect-source', '');
                 await animation(clone, { opacity: [.7, 1] }, { duration: 600 }, signal);
                 await Promise.all([
-                    connector(layer, parentBounds, from, false, signal),
+                    connector(layer, card, false, signal),
                     animation(chip, { opacity: [1, 0] }, { duration: 550 }, signal)
                 ]);
             },
@@ -94,7 +112,7 @@
                         await Promise.all([
                             animation(clone, { transform: [clone.style.transform,
                                 `translate(${to.left - from.left}px,${to.top - from.top}px) scale(${zoom})`] }, options, signal),
-                            connector(layer, parent?.getBoundingClientRect(), to, true, signal),
+                            connector(layer, card, true, signal),
                             ...siblings.map(({ element, before }) => {
                                 const after = element.getBoundingClientRect();
                                 return animation(element, { transform: [
@@ -103,6 +121,7 @@
                             })
                         ]);
                         layer.remove();
+                        card.closest('li')?.removeAttribute('data-reconnect-link');
                         card.removeAttribute('data-reconnect-source');
                     }
                     card.setAttribute('data-reconnect-settled', '');
