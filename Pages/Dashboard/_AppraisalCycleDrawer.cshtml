@@ -111,7 +111,7 @@
             {
                 <div class="cycle-detail-template">
                     @if (setup.CycleTemplateCodes.TryGetValue(templateId, out var code)) { <code class="cycle-detail-chip">@code</code> }
-                    <a class="cycle-detail-ghost" href="@setup.Link("template", templateId)" data-appraisal-create="template-detail" aria-haspopup="dialog">@L["View template"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")</a>
+                    <a class="cycle-detail-ghost" href="@setup.Link("template", templateId)" data-appraisal-create="template-detail" aria-haspopup="dialog">@L["View Individual Appraisal template"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")</a>
                 </div>
             }
             <ol class="cycle-detail-phases" role="list">

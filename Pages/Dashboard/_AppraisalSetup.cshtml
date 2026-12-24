@@ -46,7 +46,7 @@
         <header class="appraisal-setup-heading">
             <div>
 
-                <h2>@(Model.Template == null ? L["New template"].Value : (Model.Template.ScoringVersion == 1 ? L["Historical template · "] : editable ? L["Edit template · "] : L["Template preview · "]) + Model.Template.VersionName)</h2>
+                <h2>@(Model.Template == null ? L["New appraisal template"].Value : (Model.Template.ScoringVersion == 1 ? L["Historical template · "] : editable ? L["Edit template · "] : L["Template preview · "]) + Model.Template.VersionName)</h2>
                 <p>@instruction</p>
             </div>
         </header>
@@ -118,7 +118,7 @@
         @if(Model.Template!=null)
         {
             @if(!Model.Template.IsImmutable&&Model.Can("edit","template.publish")){<form method="post" class="appraisal-action-form"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><button name="operation" value="publish-template" class="dashboard-button company-primary-button">@L["Publish template"]</button></form>}
-            @if(Model.Template.IsImmutable&&Model.Can("create","template.manage")){<form method="post" id="template-revision" class="appraisal-action-form"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><p>@L["Create an editable draft from this version."]</p><button name="operation" value="revise-template" class="dashboard-button company-primary-button">@L["Create new version"]</button></form>}
+            @if(Model.Template.IsImmutable&&Model.Can("create","template.manage")){<form method="post" id="template-revision" class="appraisal-action-form"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><p>@L["Create an editable draft from this version. Existing appraisals keep their current scoring rules."]</p><button name="operation" value="revise-template" class="dashboard-button company-primary-button">@L["Create new version"]</button></form>}
             @if(Model.Template.IsImmutable&&!Model.Template.IsRetired&&Model.Can("edit","template.publish")){<form method="post" id="template-retirement" class="appraisal-action-form" data-confirm="@L["Retire this template for new cycle selection? Existing reviews keep their version."]"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><label><span>@L["Retirement reason"]</span><input name="Input.Reason" required maxlength="1000"/></label><button name="operation" value="retire-template" class="dashboard-button company-cancel-button">@L["Retire version"]</button></form>}
         }
     }
@@ -214,7 +214,8 @@ else if(Model.Mode=="cycle")
                 </div></div>
             </section>
             <section class="appraisal-setup-fields" data-cycle-step>
-                <h3>@L["Published template"]</h3>
+                <h3>@L["Individual Appraisal template"]</h3>
+                <small class="appraisal-muted">@L["This template is used for Individual Appraisals only. Set 360° feedback questions in the feedback round."]</small>
                 @if (Model.Input.Id == 0 && editable)
                 {
                     <label class="cycle-template-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")
@@ -271,7 +272,7 @@ else if(Model.Mode=="cycle")
                 }
                 else
                 {
-                    <label><span>@L["Template version"]</span><select asp-for="Input.TemplateVersionId" required><option value="">@L["Select a published template"]</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label>
+                    <label><span>@L["Published version"]</span><select asp-for="Input.TemplateVersionId" required><option value="">@L["Select a published template"]</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label>
                 }
             </section>
             <section class="appraisal-setup-fields" data-cycle-step>
@@ -394,7 +395,7 @@ else if(Model.Mode=="templates")
 {
     <section class="content-card appraisal-register appraisal-template-library">
         <header class="appraisal-setup-heading">
-            <h2>@L["Versioned templates"]</h2><span class="appraisal-badge">@L["{0} records", Model.Total]</span>
+            <h2>@L["Individual Appraisal templates"]</h2><span class="appraisal-badge">@L["{0} records", Model.Total]</span>
         </header>
         <form method="get" class="appraisal-filters template-library-filters" data-template-filters>
             <input name="Mode" value="templates" type="hidden"/>

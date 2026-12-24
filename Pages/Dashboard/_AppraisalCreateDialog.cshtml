@@ -2,7 +2,10 @@
         data-loading="@L["Loading form…"]" data-load-error="@L["Could not load the form."]"
         data-discard="@L["Discard your unsaved changes?"]" data-retry-label="@L["Try again"]">
     <header>
-        <div data-create-heading><h2 id="appraisal-create-modal-title" tabindex="-1"></h2></div>
+        <div data-create-heading>
+            <h2 id="appraisal-create-modal-title" tabindex="-1" data-template-title="@L["New appraisal template"]"></h2>
+            <p id="appraisal-template-create-note" class="appraisal-template-create-note" hidden>@L["Used for Individual Appraisal scoring."]</p>
+        </div>
         <button type="button" class="appraisal-icon-button" data-create-close aria-label="@L["Close"]">
             @await Html.PartialAsync("_CorporateKpiIcon", "clear")
         </button>

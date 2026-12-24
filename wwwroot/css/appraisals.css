@@ -3790,6 +3790,7 @@ html[data-theme="custom"] .kpi-appraisal-page .add-cycle-editor {
 }
 .kpi-appraisal-page.appraisal-cycles-page .add-cycle-editor .company-primary-button:hover { background: var(--wizard-ink); }
 .kpi-appraisal-page.appraisal-cycles-page .add-cycle-editor .company-cancel-button { color: var(--wizard-ink); }
+.kpi-appraisal-page .appraisal-template-create-note { margin: 4px 0 0; font-size: 14px; color: var(--dash-muted); }
 .kpi-appraisal-page .appraisal-create-modal > header .editor-step-caption { margin: 4px 0 0; font-size: 12px; color: var(--dash-muted); }
 .add-cycle-editor .cycle-wizard-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,340px); align-items: start; gap: 24px; }
 .add-cycle-editor .cycle-details-layout { display: block; }

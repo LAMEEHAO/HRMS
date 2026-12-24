@@ -763,6 +763,7 @@
         dialog.dataset.createReady = 'true';
         const fromFeedback = page.matches('[data-feedback-detail]');
         const heading = dialog.querySelector('h2');
+        const templateNote = dialog.querySelector('#appraisal-template-create-note');
         const content = dialog.querySelector('[data-create-content]');
         const fallback = dialog.querySelector('[data-create-fallback]');
         const requests = new Map();
@@ -924,7 +925,11 @@
             if (menu) menu.open = false;
             dialog.dataset.createKind = link.dataset.appraisalCreate;
             const opening = ++revision;
-            heading.textContent = link.dataset.editorTitle || link.textContent.trim();
+            const isNewTemplate = link.dataset.appraisalCreate === 'template';
+            heading.textContent = isNewTemplate ? heading.dataset.templateTitle : (link.dataset.editorTitle || link.textContent.trim());
+            templateNote.hidden = !isNewTemplate;
+            if (isNewTemplate) dialog.setAttribute('aria-describedby', templateNote.id);
+            else dialog.removeAttribute('aria-describedby');
             fallback.href = link.href;
             fallback.hidden = true;
             const loading = document.createElement('p');

@@ -82,7 +82,8 @@
                         }
                     </section>
                     <section>
-                        <h3>@L["Template and deadlines"]</h3>
+                        <h3>@L["Individual Appraisal template"]</h3>
+                        <small>@L["This template is used for Individual Appraisals only. Set 360° feedback questions in the feedback round."]</small>
                         @if (Model.EditCycleTemplateLocked)
                         {
                             <input type="hidden" name="Input.TemplateVersionId" value="@cycle.TemplateVersionId" />
@@ -103,9 +104,9 @@
                             }
                         </div>
                         <small>@(Model.EditCycleTemplateLocked ? L["The template is locked because participants have been assigned."] : L["Changing the template updates the scoring sections used by this cycle."])</small>
-                        <dialog class="cycle-edit-template-picker" data-edit-template-picker aria-label="@L["Choose a template"]">
+                        <dialog class="cycle-edit-template-picker" data-edit-template-picker aria-label="@L["Choose an Individual Appraisal template"]">
                             <div class="cycle-edit-template-heading">
-                                <h3>@L["Choose a template"]</h3>
+                                <h3>@L["Choose an Individual Appraisal template"]</h3>
                                 <button class="cycle-modal-close" data-edit-template-close type="button" aria-label="@L["Close template picker"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
                             </div>
                             @foreach (var choice in Model.Templates.Where(t => t.Version.Id == cycle.TemplateVersionId || (t.Version.IsImmutable && !t.Version.IsRetired && t.Version.ScoringVersion == 2)))
@@ -117,6 +118,9 @@
                                 </button>
                             }
                         </dialog>
+                    </section>
+                    <section>
+                        <h3>@L["Stage deadlines"]</h3>
                         <div class="cycle-edit-deadlines">
                             <div>
                                 @foreach (var (field, title, helper, icon, date) in dates)
