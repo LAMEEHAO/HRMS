@@ -168,6 +168,11 @@ public class LeaveApprovalsModel : PageModel
     [BindProperty(SupportsGet = true)]
     public long? SelectedBranchId { get; set; }
 
+    public sealed record LeaveYearTag(int Label, string Relation, DateTime From, DateTime To);
+
+    // Application id -> leave year(s) its dates fall in.
+    public Dictionary<int, List<LeaveYearTag>> LeaveYearTags { get; } = new();
+    public int CurrentLeaveLabel { get; private set; }
     public string SelectedBranchName =>
         SelectedBranchId.HasValue
             ? Branches.FirstOrDefault(b => b.Id == SelectedBranchId.Value)?.SiteName
@@ -251,6 +256,8 @@ public class LeaveApprovalsModel : PageModel
 
         await LoadFlowsAsync(companyId);
 
+        await LoadLeaveYearTagsAsync(companyId);
+
         await LoadBalanceAfter(companyId);
         return Page();
     }
@@ -304,6 +311,35 @@ public class LeaveApprovalsModel : PageModel
             where employee.CompanyId == companyId && employee.DeletedAt == null
             select account.Id.ToString()
         ).ToListAsync();
+    }
+
+    private async Task LoadLeaveYearTagsAsync(long companyId)
+    {
+        var ct = HttpContext.RequestAborted;
+        var current = await _years.GetPeriodAsync(companyId, DateTime.Today, ct);
+        CurrentLeaveLabel = current.Label;
+        var nextStart = current.End.Date.AddDays(1);
+
+        foreach (var application in LeaveApplications)
+        {
+            var parts = await _years.SplitAsync(
+                companyId,
+                application.FromDate,
+                application.ToDate,
+                ct
+            );
+            LeaveYearTags[application.Id] = parts
+                .Select(p => new LeaveYearTag(
+                    p.Period.Label,
+                    p.Period.End.Date < current.Start.Date ? "Previous"
+                        : p.Period.Start.Date == nextStart ? "Next"
+                        : p.Period.Start.Date > nextStart ? "Later"
+                        : "Current",
+                    p.From,
+                    p.To
+                ))
+                .ToList();
+        }
     }
 
     private async Task LoadBalanceAfter(long companyId)
