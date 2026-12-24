@@ -30,5 +30,8 @@
   "{0} unused day(s), up to {1} can be carried": "剩余 {0} 天，最多可结转 {1} 天",
   "Minimise": "最小化",
   "Please select your carry-forward preference for each leave type.": "请选择每种假期类型的结转选项。",
-  "You have saved your carry-forward choice(s). Expand to review or change them.": "您的结转选项已保存。展开此区域即可查看或修改。"
+  "You have saved your carry-forward choice(s). Expand to review or change them.": "您的结转选项已保存。展开此区域即可查看或修改。",
+  "Current leave year {0}": "当前休假年度 {0}",
+  "Next leave year {0}": "下一休假年度 {0}",
+  "Previous leave year {0}": "上一休假年度 {0}"
 }
