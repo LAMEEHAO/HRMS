@@ -53,420 +53,472 @@
     @if (Model.CarryWindow != null && Model.CarryWindow.Open && Model.CarryWindow.Cards.Any())
     {
         var cw = Model.CarryWindow;
-        <section class="content-card company-list-card carry-election-card">
-            <header class="company-card-header">
-                <div><span>@L["Year end"]</span>
-                    <h2>@L["Carry forward or forfeit your unused leave"]</h2>
-                </div>
-                <small>@L["Choose by {0}", cw.End.ToString("dd MMM yyyy")]</small>
-            </header>
-            <div class="module-card-body">
-                <p class="module-note">
-                    @L["Unused days can be carried into {0}, up to the limit for each leave type. Anything above the limit, or everything if you forfeit, is lost. You can change your choice until {1}.", cw.NextLabel,
-                    cw.End.ToString("dd MMM yyyy")]
-                    @L["If you do not choose, the default is: {0}.", cw.DefaultChoice == "Carry" ? L["carry forward"].Value
-                    : L["forfeit"].Value]
-                </p>
+        var hasSavedCarryChoices = cw.Cards.Any(c => c.Choice != null);
+        var initiallyExpanded = !hasSavedCarryChoices;
 
-                @foreach (var c in cw.Cards)
-                {
-                    <form method="post" asp-page-handler="ElectCarry" class="carry-election-row">
-                        <input type="hidden" name="leaveTypeId" value="@c.LeaveTypeId" />
-                        <div class="carry-election-info">
-                            <strong>@L[c.LeaveType]</strong>
-                            <small>@L["{0} unused day(s), up to {1} can be carried", c.Unused.ToString("0.##"), c.Cap]</small>
-                        </div>
-                        <div class="carry-election-options">
-                            <label class="module-check">
-                                <input type="radio" name="choice" value="Carry" checked="@(c.Choice == "Carry")" required />
-                                <span>@L["Carry forward {0} day(s)", c.WouldCarry.ToString("0.##")]@(c.WouldForfeit > 0 ? " · "                            + L["{0} forfeited", c.WouldForfeit.ToString("0.##")].Value : "")</span>
-                            </label>
-                            <label class="module-check">
-                                <input type="radio" name="choice" value="Forfeit" checked="@(c.Choice == "Forfeit")" />
-                                <span>@L["Forfeit all {0} day(s)", c.Unused.ToString("0.##")]</span>
-                            </label>
-                        </div>
-                        <div class="carry-election-action">
-                            @if (c.Choice != null)
-                            {
-                                <small class="module-muted">@L["Your choice: {0}", c.Choice == "Carry" ? L["Carry forward"].Value :
-                                                                                                                                                                                                                                                L["Forfeit"].Value]</small>
+        <section class="content-card company-list-card carry-election-card">
+            <header class="company-card-header carry-election-header" role="button" tabindex="0"
+                    aria-expanded="@(initiallyExpanded ? "true" : "false")" aria-controls="carryElectionBody"
+                    onclick="toggleCarryElection(this)" onkeydown="handleCarryElectionKey(event, this)">
+                <div>
+                    <span>@L["Year end"]</span>
+                    <h2>@L["Carry forward or forfeit your unused leave"]</h2>
+                    <small>@L["Choose by {0}", cw.End.ToString("dd MMM yyyy")]</small>
+
+                    @if (hasSavedCarryChoices)
+                    {
+                        <p class="carry-election-saved-note">
+                            ✓ @L["You have saved your carry-forward choice(s). Expand to review or change them."]
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="carry-election-saved-note">
+                            @L["Please select your carry-forward preference for each leave type."]
+                        </p>
+                    }
+                </div>
+
+                <button type="button" class="carry-election-toggle" aria-expanded="@(initiallyExpanded ? "true" : "false")"
+                        aria-label="@(initiallyExpanded ? L["Minimise"].Value : L["Expand"].Value)"
+                        onclick="event.stopPropagation(); toggleCarryElection(this.closest('.carry-election-header'))">
+                    <span class="carry-toggle-icon" aria-hidden="true">⌄</span>
+                </button>
+            </header>
+            <div id="carryElectionBody" class="carry-election-body"
+                 style="display: @(initiallyExpanded ? "block" : "none");">
+
+                <div class="module-card-body">
+                    <p class="module-note">
+                        @L["Unused days can be carried into {0}, up to the limit for each leave type. Anything above the limit, or everything if you forfeit, is lost. You can change your choice until {1}.",
+                            cw.NextLabel, cw.End.ToString("dd MMM yyyy")]
+
+                        @L["If you do not choose, the default is: {0}.",
+                            cw.DefaultChoice == "Carry" ? L["carry forward"].Value : L["forfeit"].Value]
+                    </p>
+
+                    @foreach (var c in cw.Cards)
+                    {
+                        <form method="post" asp-page-handler="ElectCarry" class="carry-election-row">
+                            <input type="hidden" name="leaveTypeId" value="@c.LeaveTypeId" />
+
+                            <div class="carry-election-info">
+                                <strong>@L[c.LeaveType]</strong>
+                                <small>
+                                    @L["{0} unused day(s), up to {1} can be carried",
+                                        c.Unused.ToString("0.##"), c.Cap]
+                                </small>
+                            </div>
+
+                            <div class="carry-election-options">
+                                <label class="module-check">
+                                    <input type="radio" name="choice" value="Carry" checked="@(c.Choice == "Carry")" required />
+
+                                    <span>
+                                        @L["Carry forward {0} day(s)", c.WouldCarry.ToString("0.##")]
+                                        @(c.WouldForfeit > 0
+                                            ? " · " + L["{0} forfeited", c.WouldForfeit.ToString("0.##")].Value
+                                            : "")
+                                    </span>
+                                </label>
+
+                                <label class="module-check">
+                                    <input type="radio" name="choice" value="Forfeit" checked="@(c.Choice == "Forfeit")" />
+
+                                    <span>
+                                        @L["Forfeit all {0} day(s)", c.Unused.ToString("0.##")]
+                                    </span>
+                                </label>
+                            </div>
+
+                            <div class="carry-election-action">
+                                @if (c.Choice != null)
+                                {
+                                    <small class="module-muted">
+                                        @L["Your choice: {0}",
+                                            c.Choice == "Carry"
+                                                ? L["Carry forward"].Value
+                                                : L["Forfeit"].Value]
+                                    </small>
                                 }
-                                <button type="submit" class="ms-mini-button sm primary">@L["Save choice"]
+
+                                <button type="submit" class="ms-mini-button sm primary">
+                                    @L["Save choice"]
                                 </button>
                             </div>
                         </form>
                     }
                 </div>
-            </section>
-        }
+            </div>
+        </section>
+    }
 
-        <!-- SUMMARY CARDS OF REMAINING LEAVES -->
-        <section class="module-balance-grid" aria-label="@L["Leave balances"]">
-            @{
-                const string unpaidLeaveColor = "#DC2626";
-                const string otherLeaveColor = "#2563EB";
+    <!-- SUMMARY CARDS OF REMAINING LEAVES -->
+    <section class="module-balance-grid" aria-label="@L["Leave balances"]">
+        @{
+            const string unpaidLeaveColor = "#DC2626";
+            const string otherLeaveColor = "#2563EB";
 
-                var standardLeaves = Model.LeaveSummaries
-                    .Where(x => x.IsStandardLeave)
-                    .ToList();
+            var standardLeaves = Model.LeaveSummaries
+                .Where(x => x.IsStandardLeave)
+                .ToList();
 
-                var unpaidLeaves = Model.UnpaidLeaveSummaries ?? new();
-                var otherPaidLeaves = Model.OtherLeaveSummaries ?? new();
+            var unpaidLeaves = Model.UnpaidLeaveSummaries ?? new();
+            var otherPaidLeaves = Model.OtherLeaveSummaries ?? new();
 
-                var groupedCards = new List<(string Title, List<LeaveSummary> Leaves)>
+            var groupedCards = new List<(string Title, List<LeaveSummary> Leaves)>
             {
                 ("Unpaid Leave", unpaidLeaves),
                 ("Other Leaves", otherPaidLeaves)
             };
+        }
+
+        @* Standard leave cards *@
+        @foreach (var leave in standardLeaves)
+        {
+            var percentage = leave.Entitlement > 0
+                ? (leave.Remaining / leave.Entitlement) * 100m
+                : 0m;
+
+            percentage = Math.Min(100m, Math.Max(0m, percentage));
+
+            <article class="module-balance-card">
+                <span class="company-metric-icon"
+                      style="color: @(leave.ColorCode ?? "#7C3AED"); background-color: @(leave.ColorCode ?? "#7C3AED")20;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                </span>
+                <div class="module-balance-body">
+                    <strong class="module-balance-value">
+                        @(Math.Floor(leave.Remaining) + (leave.Remaining - Math.Floor(leave.Remaining) >= 0.5m ? 0.5m : 0m))
+                        <span>/ @(Math.Floor(leave.Entitlement) + (leave.Entitlement - Math.Floor(leave.Entitlement) >= 0.5m
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ? 0.5m : 0m)) d</span>
+                        </strong>
+                        <small>@L["{0} remaining", L[leave.LeaveType]]</small>
+                        <div class="module-progress">
+                            <div class="module-progress-bar">
+                                <div class="module-progress-fill"
+                                     style="width: @percentage.ToString("0.#")%; background-color: @(leave.ColorCode ?? "#7C3AED");">
+                                </div>
+                            </div>
+                            <span>@percentage.ToString("0.#")%</span>
+                        </div>
+                    </div>
+                </article>
             }
 
-            @* Standard leave cards *@
-            @foreach (var leave in standardLeaves)
+            @* Grouped cards: Unpaid Leave and Other Leaves *@
+            @foreach (var group in groupedCards)
             {
-                var percentage = leave.Entitlement > 0
-                    ? (leave.Remaining / leave.Entitlement) * 100m
-                    : 0m;
+                if (group.Leaves.Any())
+                {
+                    var totalEntitlement = group.Leaves.Sum(x => x.Entitlement);
+                    var totalRemaining = group.Leaves.Sum(x => x.Remaining);
 
-                percentage = Math.Min(100m, Math.Max(0m, percentage));
+                    var percentage = totalEntitlement > 0
+                        ? (totalRemaining / totalEntitlement) * 100m
+                        : 0m;
 
-                <article class="module-balance-card">
-                    <span class="company-metric-icon"
-                          style="color: @(leave.ColorCode ?? "#7C3AED"); background-color: @(leave.ColorCode ?? "#7C3AED")20;">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                             aria-hidden="true">
-                            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
-                        </svg>
-                    </span>
-                    <div class="module-balance-body">
-                        <strong class="module-balance-value">
-                            @(Math.Floor(leave.Remaining) + (leave.Remaining - Math.Floor(leave.Remaining) >= 0.5m ? 0.5m : 0m))
-                            <span>/ @(Math.Floor(leave.Entitlement) + (leave.Entitlement - Math.Floor(leave.Entitlement) >= 0.5m
-                                                                                                                                                                                                                                                                                                                                                                    ? 0.5m : 0m)) d</span>
-                            </strong>
-                            <small>@L["{0} remaining", L[leave.LeaveType]]</small>
-                            <div class="module-progress">
-                                <div class="module-progress-bar">
-                                    <div class="module-progress-fill"
-                                         style="width: @percentage.ToString("0.#")%; background-color: @(leave.ColorCode ?? "#7C3AED");">
+                    percentage = Math.Min(100m, Math.Max(0m, percentage));
+
+                    var groupColor = group.Title == "Unpaid Leave"
+                        ? unpaidLeaveColor
+                        : otherLeaveColor;
+
+                    <article class="module-balance-card">
+                        <span class="company-metric-icon" style="color: @groupColor; background-color: @(groupColor)20;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                 aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                            </svg>
+                        </span>
+                        <div class="module-balance-body">
+                            <strong class="module-balance-value">
+                                @(Math.Floor(totalRemaining) +
+                                    (totalRemaining - Math.Floor(totalRemaining) >= 0.5m ? 0.5m : 0m))
+                                <span>/ @(Math.Floor(totalEntitlement) + (totalEntitlement - Math.Floor(totalEntitlement) >= 0.5m ?
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            0.5m : 0m)) d</span>
+                                </strong>
+                                <small>@L[group.Title]</small>
+                                <div class="module-progress">
+                                    <div class="module-progress-bar">
+                                        <div class="module-progress-fill"
+                                             style="width: @percentage.ToString("0.#")%; background-color: @groupColor;"></div>
                                     </div>
+                                    <span>@percentage.ToString("0.#")%</span>
                                 </div>
-                                <span>@percentage.ToString("0.#")%</span>
+                                <div class="module-balance-details">
+                                    @foreach (var item in group.Leaves)
+                                    {
+                                        <div>
+                                            <span>@L[item.LeaveType]</span>
+                                            <span>@L["{0} / {1} days", item.Remaining, item.Entitlement]</span>
+                                        </div>
+                                    }
+                                </div>
                             </div>
-                        </div>
-                    </article>
+                        </article>
+                    }
                 }
 
-                @* Grouped cards: Unpaid Leave and Other Leaves *@
-                @foreach (var group in groupedCards)
+                @if (!standardLeaves.Any()
+                    && !unpaidLeaves.Any()
+                    && !otherPaidLeaves.Any())
                 {
-                    if (group.Leaves.Any())
-                    {
-                        var totalEntitlement = group.Leaves.Sum(x => x.Entitlement);
-                        var totalRemaining = group.Leaves.Sum(x => x.Remaining);
+                    <div class="company-empty module-balance-empty">
+                        <span>▤</span><strong>@L["No leave balances"]</strong><small>@L["No leave balances available for the current year."]</small>
+                    </div>
+                }
+            </section>
 
-                        var percentage = totalEntitlement > 0
-                            ? (totalRemaining / totalEntitlement) * 100m
-                            : 0m;
-
-                        percentage = Math.Min(100m, Math.Max(0m, percentage));
-
-                        var groupColor = group.Title == "Unpaid Leave"
-                            ? unpaidLeaveColor
-                            : otherLeaveColor;
-
-                        <article class="module-balance-card">
-                            <span class="company-metric-icon" style="color: @groupColor; background-color: @(groupColor)20;">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                     aria-hidden="true">
-                                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                                </svg>
-                            </span>
-                            <div class="module-balance-body">
-                                <strong class="module-balance-value">
-                                    @(Math.Floor(totalRemaining) +
-                                        (totalRemaining - Math.Floor(totalRemaining) >= 0.5m ? 0.5m : 0m))
-                                    <span>/ @(Math.Floor(totalEntitlement) + (totalEntitlement - Math.Floor(totalEntitlement) >= 0.5m ?
-                                                                                                                                                                                                                                                                                                                                                                                                                                                            0.5m : 0m)) d</span>
-                                    </strong>
-                                    <small>@L[group.Title]</small>
-                                    <div class="module-progress">
-                                        <div class="module-progress-bar">
-                                            <div class="module-progress-fill"
-                                                 style="width: @percentage.ToString("0.#")%; background-color: @groupColor;"></div>
-                                        </div>
-                                        <span>@percentage.ToString("0.#")%</span>
-                                    </div>
-                                    <div class="module-balance-details">
-                                        @foreach (var item in group.Leaves)
-                                        {
-                                            <div>
-                                                <span>@L[item.LeaveType]</span>
-                                                <span>@L["{0} / {1} days", item.Remaining, item.Entitlement]</span>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            </article>
-                        }
-                    }
-
-                    @if (!standardLeaves.Any()
-                        && !unpaidLeaves.Any()
-                        && !otherPaidLeaves.Any())
-                    {
-                        <div class="company-empty module-balance-empty">
-                            <span>▤</span><strong>@L["No leave balances"]</strong><small>@L["No leave balances available for the current year."]</small>
+            <div class="company-workspace panel-wide">
+                <!-- LEAVE HISTORY -->
+                <section class="content-cards company-list-card">
+                    <header class="company-card-header">
+                        <div><span>@L["History"]</span>
+                            <h2>@L["Leave History"]</h2>
                         </div>
-                    }
-                </section>
+                        <small>@L["Leaves applied in {0}", Model.LeaveYearLabel]</small>
+                    </header>
 
-                <div class="company-workspace panel-wide">
-                    <!-- LEAVE HISTORY -->
-                    <section class="content-cards company-list-card">
-                        <header class="company-card-header">
-                            <div><span>@L["History"]</span>
-                                <h2>@L["Leave History"]</h2>
-                            </div>
-                            <small>@L["Leaves applied in {0}", Model.LeaveYearLabel]</small>
-                        </header>
+                    <div class="company-table-wrap">
+                        <table class="company-table">
+                            <thead>
+                                <tr>
+                                    <th>@L["Dates"]</th>
+                                    <th>@L["Type"]</th>
+                                    <th class="num">@L["Days"]</th>
+                                    <th>@L["Reason"]</th>
+                                    <th>@L["Status"]</th>
+                                    <th>@L["Approver Note"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{
+                                    var currentYearApplications = Model.MyLeaveApplications
+.Where(x => x.FromDate.Date <= Model.LeaveYearEnd && x.ToDate.Date >= Model.LeaveYearStart)
+.ToList();
+                                }
 
-                        <div class="company-table-wrap">
-                            <table class="company-table">
-                                <thead>
-                                    <tr>
-                                        <th>@L["Dates"]</th>
-                                        <th>@L["Type"]</th>
-                                        <th class="num">@L["Days"]</th>
-                                        <th>@L["Reason"]</th>
-                                        <th>@L["Status"]</th>
-                                        <th>@L["Approver Note"]</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @{
-                                        var currentYearApplications = Model.MyLeaveApplications
-    .Where(x => x.FromDate.Date <= Model.LeaveYearEnd && x.ToDate.Date >= Model.LeaveYearStart)
-    .ToList();
-                                    }
-
-                                    @if (currentYearApplications.Any())
-                                    {
-                                        @foreach (var application in currentYearApplications)
-                                        {
-                                            <tr>
-                                                <!-- DATES -->
-                                                <td class="approval-dates nowrap">
-                                                    @if (application.FromDate.Date == application.ToDate.Date)
-                                                    {
-                                                        @application.FromDate.ToString("dd MMM yyyy")
-                                                    }
-                                                    else
-                                                    {
-                                                        @application.FromDate.ToString("dd")
-                                                        <span> – </span>
-                                                        @application.ToDate.ToString("dd MMM yyyy")
-                                                    }
-                                                </td>
-
-                                                <!-- TYPE -->
-                                                <td>
-                                                    @{
-                                                        var typeClass = application.LeaveType switch
-                                                        {
-                                                            "Annual Leave" => "type-annual",
-                                                            "Medical Leave" => "type-medical",
-                                                            "Emergency Leave" => "type-emergency",
-                                                            _ => "type-annual"
-                                                        };
-                                                    }
-                                                    <span class="company-status info @typeClass"><i></i>@L[application.LeaveType]</span>
-                                                </td>
-
-                                                <!-- DAYS -->
-                                                <td class="approval-day num">@application.Days</td>
-
-                                                <!-- REASON -->
-                                                <td class="approval-reason">@application.Reason</td>
-
-                                                <!-- STATUS -->
-                                                <td>
-                                                    @if (application.Status == "Approved")
-                                                    {
-                                                        <span class="company-status approved"><i></i>@L["Approved"]</span>
-                                                    }
-                                                    else if (application.Status == "Rejected")
-                                                    {
-                                                        <span class="company-status rejected"><i></i>@L["Rejected"]</span>
-                                                    }
-                                                    else
-                                                    {
-                                                        <span class="company-status pending"><i></i>@L["Pending"]</span>
-                                                    }
-                                                </td>
-
-                                                <!-- APPROVER NOTE -->
-                                                <td class="approver">
-                                                    @if (application.Status == "Pending")
-                                                    {
-                                                        <span>@L["Pending approval"]</span>
-                                                    }
-                                                    else
-                                                    {
-                                                        <p>@(application.ApproverComment ?? "-")</p>
-                                                    }
-                                                </td>
-                                            </tr>
-                                        }
-                                    }
-                                    else
+                                @if (currentYearApplications.Any())
+                                {
+                                    @foreach (var application in currentYearApplications)
                                     {
                                         <tr>
-                                            <td colspan="6">
-                                                <div class="company-empty"><span>⌕</span><strong>@L["No leave applications"]</strong><small>@L["No leave applications found for {0}.",
-                                                                                                                                                Model.LeaveYearLabel]</small></div>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                            <!-- DATES -->
+                                            <td class="approval-dates nowrap">
+                                                @if (application.FromDate.Date == application.ToDate.Date)
+                                                {
+                                                    @application.FromDate.ToString("dd MMM yyyy")
+                                                }
+                                                else
+                                                {
+                                                    @application.FromDate.ToString("dd")
+                                                    <span> – </span>
+                                                    @application.ToDate.ToString("dd MMM yyyy")
+                                                }
+                                            </td>
+
+                                            <!-- TYPE -->
+                                            <td>
+                                                @{
+                                                    var typeClass = application.LeaveType switch
+                                                    {
+                                                        "Annual Leave" => "type-annual",
+                                                        "Medical Leave" => "type-medical",
+                                                        "Emergency Leave" => "type-emergency",
+                                                        _ => "type-annual"
+                                                    };
+                                                }
+                                                <span class="company-status info @typeClass"><i></i>@L[application.LeaveType]</span>
+                                            </td>
+
+                                            <!-- DAYS -->
+                                            <td class="approval-day num">@application.Days</td>
+
+                                            <!-- REASON -->
+                                            <td class="approval-reason">@application.Reason</td>
+
+                                            <!-- STATUS -->
+                                            <td>
+                                                @if (application.Status == "Approved")
+                                                {
+                                                    <span class="company-status approved"><i></i>@L["Approved"]</span>
+                                                }
+                                                else if (application.Status == "Rejected")
+                                                {
+                                                    <span class="company-status rejected"><i></i>@L["Rejected"]</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="company-status pending"><i></i>@L["Pending"]</span>
+                                                }
+                                            </td>
+
+                                            <!-- APPROVER NOTE -->
+                                            <td class="approver">
+                                                @if (application.Status == "Pending")
+                                                {
+                                                    <span>@L["Pending approval"]</span>
+                                                }
+                                                else
+                                                {
+                                                    <p>@(application.ApproverComment ?? "-")</p>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="6">
+                                            <div class="company-empty"><span>⌕</span><strong>@L["No leave applications"]</strong><small>@L["No leave applications found for {0}.",
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        Model.LeaveYearLabel]</small></div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- LEAVE APPLICATION PANEL -->
+                    <aside id="leavePopup" class="content-cards company-editor module-panel is-toggled" data-module-panel
+                           aria-label="@L["Apply for leave"]" style="padding: 0px;">
+                        <header>
+                            <div><span>@L["Leave application"]</span>
+                                <h2>@L["Apply for Leave"]</h2>
                             </div>
-                        </section>
+                            <button type="button" onclick="closeLeavePopup()" data-module-panel-close
+                                    aria-label="@L["Close leave application"]">×</button>
+                        </header>
 
-                        <!-- LEAVE APPLICATION PANEL -->
-                        <aside id="leavePopup" class="content-cards company-editor module-panel is-toggled" data-module-panel
-                               aria-label="@L["Apply for leave"]" style="padding: 0px;">
-                            <header>
-                                <div><span>@L["Leave application"]</span>
-                                    <h2>@L["Apply for Leave"]</h2>
+                        <form method="post" enctype="multipart/form-data" id="leaveForm" class="company-form">
+                            <!-- ERROR ALERT CONTAINER -->
+                            @if (!ViewData.ModelState.IsValid)
+                            {
+                                <div class="company-alert error" role="alert">
+                                    <span>!</span>
+                                    <div>
+                                        <strong>@L["Application Error"]</strong>
+                                        <div asp-validation-summary="All" class="validation-list"></div>
+                                    </div>
                                 </div>
-                                <button type="button" onclick="closeLeavePopup()" data-module-panel-close
-                                        aria-label="@L["Close leave application"]">×</button>
-                            </header>
+                            }
+                            else if (TempData["ErrorMessage"] != null)
+                            {
+                                <div class="company-alert error" role="alert">
+                                    <span>!</span>
+                                    <p><strong>@L["Error:"]</strong> @TempData["ErrorMessage"]</p>
+                                </div>
+                            }
 
-                            <form method="post" enctype="multipart/form-data" id="leaveForm" class="company-form">
-                                <!-- ERROR ALERT CONTAINER -->
-                                @if (!ViewData.ModelState.IsValid)
-                                {
-                                    <div class="company-alert error" role="alert">
-                                        <span>!</span>
-                                        <div>
-                                            <strong>@L["Application Error"]</strong>
-                                            <div asp-validation-summary="All" class="validation-list"></div>
-                                        </div>
-                                    </div>
-                                }
-                                else if (TempData["ErrorMessage"] != null)
-                                {
-                                    <div class="company-alert error" role="alert">
-                                        <span>!</span>
-                                        <p><strong>@L["Error:"]</strong> @TempData["ErrorMessage"]</p>
-                                    </div>
-                                }
-
-                                <div class="company-form-grid">
-                                    <!-- Leave Type / Duration -->
-                                    <div class="module-field">
-                                        <label asp-for="LeaveType">@L["Leave Type"]</label>
-                                        <select asp-for="LeaveType">
-                                            @foreach (var leave in Model.LeaveTypes)
-                                            {
-                                                <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
-                                                        data-basis="@L[LeaveProrationBasis.Label(leave.ProrationBasis)]"
-                                                        data-fixed="@leave.ProrationFixedDays"
-                                                        data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
-                                                        data-notice="@leave.MinNoticeDays"
-                                                        data-attachment="@(leave.RequiresAttachment ? "true" : "false")">
-                                                    @L[leave.Name]
+                            <div class="company-form-grid">
+                                <!-- Leave Type / Duration -->
+                                <div class="module-field">
+                                    <label asp-for="LeaveType">@L["Leave Type"]</label>
+                                    <select asp-for="LeaveType">
+                                        @foreach (var leave in Model.LeaveTypes)
+                                        {
+                                            <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
+                                                    data-basis="@L[LeaveProrationBasis.Label(leave.ProrationBasis)]"
+                                                    data-fixed="@leave.ProrationFixedDays"
+                                                    data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
+                                                    data-notice="@leave.MinNoticeDays"
+                                                    data-attachment="@(leave.RequiresAttachment ? "true" : "false")">
+                                                @L[leave.Name]
                                                 
-                                                </option>
-                                            }
-                                        </select>
-                                        <div class="form-hint" id="leaveTypeNote"></div>
-                                    </div>
+                                            </option>
+                                        }
+                                    </select>
+                                    <div class="form-hint" id="leaveTypeNote"></div>
+                                </div>
 
-                                    <div class="module-field">
-                                        <label asp-for="Duration">@L["Duration"]</label>
-                                        <select asp-for="Duration">
-                                            <option value="Full day(s)">@L["Full day(s)"]</option>
-                                            <option value="Half day">@L["Half day"]</option>
-                                        </select>
-                                    </div>
+                                <div class="module-field">
+                                    <label asp-for="Duration">@L["Duration"]</label>
+                                    <select asp-for="Duration">
+                                        <option value="Full day(s)">@L["Full day(s)"]</option>
+                                        <option value="Half day">@L["Half day"]</option>
+                                    </select>
+                                </div>
 
-                                    <!-- From / To -->
-                                    <div class="module-field">
-                                        <label asp-for="FromDate">@L["From"]</label>
-                                        <input asp-for="FromDate" type="date" id="FromDate"
-                                               min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                                    </div>
+                                <!-- From / To -->
+                                <div class="module-field">
+                                    <label asp-for="FromDate">@L["From"]</label>
+                                    <input asp-for="FromDate" type="date" id="FromDate"
+                                           min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                </div>
 
-                                    <div class="module-field">
-                                        <label asp-for="ToDate">@L["To"]</label>
-                                        <input asp-for="ToDate" type="date" id="ToDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                                    </div>
+                                <div class="module-field">
+                                    <label asp-for="ToDate">@L["To"]</label>
+                                    <input asp-for="ToDate" type="date" id="ToDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                </div>
 
-                                    <!-- Days counted from the employee's shift -->
-                                    <div class="module-field span-two">
-                                        <div class="form-hint" id="leaveDaysPreview"></div>
-                                    </div>
+                                <!-- Days counted from the employee's shift -->
+                                <div class="module-field span-two">
+                                    <div class="form-hint" id="leaveDaysPreview"></div>
+                                </div>
 
-                                    <!-- Reason -->
-                                    <div class="module-field span-two">
-                                        <label asp-for="Reason">@L["Reason"]</label>
-                                        <textarea asp-for="Reason" placeholder="@L["Enter reason..."]"></textarea>
-                                    </div>
+                                <!-- Reason -->
+                                <div class="module-field span-two">
+                                    <label asp-for="Reason">@L["Reason"]</label>
+                                    <textarea asp-for="Reason" placeholder="@L["Enter reason..."]"></textarea>
+                                </div>
 
-                                    <!-- Attachment -->
-                                    <div class="module-field span-two">
-                                        <span class="module-label" id="attachmentLabel">@L["Attachment (optional)"]</span>
-                                        <div class="module-upload" id="uploadBox">
-                                            <input asp-for="Attachment" type="file" id="Attachment" accept=".pdf,.jpg,.jpeg,.png" />
+                                <!-- Attachment -->
+                                <div class="module-field span-two">
+                                    <span class="module-label" id="attachmentLabel">@L["Attachment (optional)"]</span>
+                                    <div class="module-upload" id="uploadBox">
+                                        <input asp-for="Attachment" type="file" id="Attachment" accept=".pdf,.jpg,.jpeg,.png" />
 
-                                            <div class="module-upload-content" id="uploadContent">
-                                                <span class="module-upload-icon" aria-hidden="true">↑</span>
-                                                <strong>@L["Upload supporting document"]</strong>
-                                                <small>@L["PDF, JPG or PNG"]</small>
+                                        <div class="module-upload-content" id="uploadContent">
+                                            <span class="module-upload-icon" aria-hidden="true">↑</span>
+                                            <strong>@L["Upload supporting document"]</strong>
+                                            <small>@L["PDF, JPG or PNG"]</small>
+                                        </div>
+
+                                        <div class="module-selected-file" id="selectedFile" style="display:none;">
+                                            <span class="module-upload-icon" id="fileIcon" aria-hidden="true">▤</span>
+                                            <div class="file-info">
+                                                <div class="file-name" id="fileName"></div>
+                                                <div class="file-size" id="fileSize"></div>
                                             </div>
-
-                                            <div class="module-selected-file" id="selectedFile" style="display:none;">
-                                                <span class="module-upload-icon" id="fileIcon" aria-hidden="true">▤</span>
-                                                <div class="file-info">
-                                                    <div class="file-name" id="fileName"></div>
-                                                    <div class="file-size" id="fileSize"></div>
-                                                </div>
-                                                <button type="button" class="remove-file" id="removeFile"
-                                                        aria-label="@L["Remove file"]">×</button>
-                                            </div>
+                                            <button type="button" class="remove-file" id="removeFile"
+                                                    aria-label="@L["Remove file"]">×</button>
                                         </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                <!-- Balance Message -->
-                                <div class="company-support-note balance-message">
-                                    <span aria-hidden="true">▣</span>
-                                    <p><strong>@L["Balance check"]</strong>@L["Please ensure you have sufficient remaining leave balance before submitting."]</p>
-                                </div>
+                            <!-- Balance Message -->
+                            <div class="company-support-note balance-message">
+                                <span aria-hidden="true">▣</span>
+                                <p><strong>@L["Balance check"]</strong>@L["Please ensure you have sufficient remaining leave balance before submitting."]</p>
+                            </div>
 
-                                <footer>
-                                    <button type="button" class="dashboard-button company-cancel-button"
-                                            onclick="closeLeavePopup()">@L["Cancel"]</button>
-                                    <button type="submit" class="dashboard-button company-primary-button">
-                                        <span aria-hidden="true">➤</span> @L["Submit Application"]
-                                    </button>
-                                </footer>
-                            </form>
-                        </aside>
-                    </div>
+                            <footer>
+                                <button type="button" class="dashboard-button company-cancel-button"
+                                        onclick="closeLeavePopup()">@L["Cancel"]</button>
+                                <button type="submit" class="dashboard-button company-primary-button">
+                                    <span aria-hidden="true">➤</span> @L["Submit Application"]
+                                </button>
+                            </footer>
+                        </form>
+                    </aside>
                 </div>
+            </div>
 
-                @section Scripts {
-                    <script>
+            @section Scripts {
+                <script>
                     const attachmentInput = document.getElementById("Attachment");
                     const uploadContent = document.getElementById("uploadContent");
                     const selectedFile = document.getElementById("selectedFile");
@@ -669,6 +721,33 @@
                                         openLeavePopup();
                                 </text>
                         }
-                                                                                                                                                                                                                        });
-                    </script>
-                }
+});
+
+function toggleCarryElection(header) {
+    if (!header) return;
+
+    const body = document.getElementById("carryElectionBody");
+    if (!body) return;
+
+    const isExpanded = header.getAttribute("aria-expanded") === "true";
+    const nextExpanded = !isExpanded;
+
+    body.style.display = nextExpanded ? "block" : "none";
+
+    header.setAttribute("aria-expanded", nextExpanded.toString());
+
+    const arrow = header.querySelector(".carry-election-toggle");
+    if (arrow) {
+        arrow.setAttribute("aria-expanded", nextExpanded.toString());
+        arrow.setAttribute("aria-label", nextExpanded ? "Minimise" : "Expand");
+    }
+}
+
+function handleCarryElectionKey(event, header) {
+    if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleCarryElection(header);
+    }
+}
+                </script>
+            }

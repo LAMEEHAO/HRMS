@@ -3753,3 +3753,101 @@
     opacity: .7;
     margin-left: 2px;
 }
+
+/* Compact carry-forward dropdown header */
+.carry-election-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  min-height: 0;
+}
+
+.carry-election-header > div {
+  min-width: 0;
+}
+
+.carry-election-header > div > span {
+  font-size: 11px;
+}
+
+.carry-election-header h2 {
+  margin: 2px 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.carry-election-header > div > small {
+  font-size: 11px;
+}
+
+.carry-election-saved-note {
+  margin: 3px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.carry-election-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.carry-election-toggle:hover {
+  background: #f1f5f9;
+  color: #4338ca;
+}
+
+.carry-toggle-icon {
+  display: inline-block;
+  font-size: 23px;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform 0.25s ease;
+}
+
+.carry-election-toggle[aria-expanded="true"] .carry-toggle-icon {
+  transform: rotate(180deg);
+}
+
+.carry-election-body {
+  border-top: 1px solid #e2e8f0;
+}
+
+.carry-election-body[style*="display: none"] {
+  border-top: none;
+}
+
+.carry-election-header {
+  cursor: pointer;
+  user-select: none;
+}
+
+.carry-election-header:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.carry-election-toggle {
+  pointer-events: auto;
+}
+
+.carry-toggle-icon {
+  transition: transform 0.25s ease;
+}
+
+.carry-election-header[aria-expanded="true"] .carry-toggle-icon {
+  transform: rotate(180deg);
+}
