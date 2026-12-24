@@ -719,6 +719,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                 return LocalRedirect(path + Request.QueryString);
             }
             await Load(true, ct);
+            if (IsCycleProgress && Id.HasValue && Request.Query["ParticipantProgressPopup"] == "1")
+                return Ready ? Partial("_AppraisalParticipants", this) : NotFound();
             return Page();
         }
         catch (UnauthorizedAccessException) { return Forbid(); }

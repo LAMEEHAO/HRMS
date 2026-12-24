@@ -46,6 +46,8 @@
             <span data-cycle-link-label>@L["View appraisal cycle"]</span>
             <span data-cycle-link-loading role="status">@L["Loading…"]</span>
         </a>
+        @await Html.PartialAsync("_AppraisalCreateDialog")
+        @await Html.PartialAsync("_AppraisalParticipantProgressDialog")
         <span data-feedback-cycle-error role="alert" hidden>@L["The page could not be opened. Your current page is still here."]</span>
     }
 </nav>

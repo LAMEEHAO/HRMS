@@ -25,6 +25,28 @@
         return display;
     }
 
+    function initManagerScroll(form, signal) {
+        const list = form.querySelector('.cycle-manager-list');
+        const hint = form.querySelector('[data-manager-scroll-hint]');
+        if (!list || !hint) return () => {};
+
+        const update = () => {
+            const remaining = list.scrollHeight - list.clientHeight;
+            const overflows = list.clientHeight > 0 && remaining > 1;
+            hint.hidden = !overflows;
+            if (overflows) list.tabIndex = 0;
+            else list.removeAttribute('tabindex');
+            list.classList.toggle('can-scroll-down', overflows && remaining - list.scrollTop > 1);
+        };
+
+        list.addEventListener('scroll', update, { passive: true, signal });
+        const observer = new ResizeObserver(update);
+        observer.observe(list);
+        signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
+        update();
+        return update;
+    }
+
     function initEditCycle(form, signal, baseline) {
         const body = form.querySelector('[data-cycle-body]');
         const fields = [...form.querySelectorAll('[data-edit-label]')];
@@ -32,6 +54,7 @@
         const managerRows = [...form.querySelectorAll('[data-manager-row]')];
         const managerInputs = managerRows.map(row => row.querySelector('input'));
         const search = form.querySelector('[data-manager-search]');
+        const updateManagerScroll = initManagerScroll(form, signal);
         const reason = form.elements.namedItem('Input.Reason');
         const template = form.elements.namedItem('Input.TemplateVersionId');
         const picker = form.querySelector('[data-edit-template-picker]');
@@ -159,6 +182,7 @@
             if (event.target === search) {
                 const query = search.value.trim().toLowerCase();
                 managerRows.forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(query); });
+                updateManagerScroll();
             } else refresh();
         });
         all.addEventListener('click', () => {
@@ -209,7 +233,7 @@
         const managerSearch = form.querySelector('[data-manager-search]');
         const managerRows = [...form.querySelectorAll('[data-manager-row]')];
         const managerChips = form.querySelector('[data-manager-chips]');
-        const managerList = form.querySelector('.cycle-manager-list');
+        const updateManagerScroll = initManagerScroll(form, popupSignal);
         const deadlineSummary = form.querySelector('[data-deadline-summary]');
         const warning = form.querySelector('[data-timeline-warning]');
         const reviewReady = form.querySelector('[data-cycle-ready]');
@@ -272,15 +296,10 @@
             row.append(stage, date);
             return row;
         };
-        const updateManagerFade = () => {
-            managerList.classList.toggle('can-scroll-down',
-                managerList.scrollHeight - managerList.scrollTop - managerList.clientHeight > 1);
-        };
-        managerList.addEventListener('scroll', updateManagerFade, { passive: true });
         const filterManagers = () => {
             const query = managerSearch?.value.trim().toLowerCase() || '';
             managerRows.forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(query); });
-            updateManagerFade();
+            updateManagerScroll();
         };
         const issues = () => [
             (![field('Code'), field('Name')].every(input => input.value.trim()) ||
@@ -504,7 +523,7 @@
             stepCaption.textContent = translate('Step {0} of {1}', index + 1, steps.length);
             stepCaption.hidden = false;
             deadlineSummary.hidden = index !== 2;
-            if (index === 0) updateManagerFade();
+            if (index === 0) updateManagerScroll();
             update();
             if (moveFocus) {
                 const heading = steps[index].querySelector('h3');
@@ -536,14 +555,21 @@
         });
         const panel = form.querySelector('[data-template-preview-panel]');
         if (panel) {
+            const title = panel.querySelector('[data-template-preview-title]');
+            const content = panel.querySelector('[data-template-preview-content]');
+            let opener;
             form.querySelectorAll('[data-template-preview]').forEach(button => {
                 button.addEventListener('click', () => {
-                    const template = button.closest('[data-cycle-template-card]').querySelector('template');
-                    panel.querySelector('[data-template-preview-content]').replaceChildren(template.content.cloneNode(true));
+                    const card = button.closest('[data-cycle-template-card]');
+                    opener = button;
+                    title.textContent = card.querySelector('[data-choice-title]').dataset.choiceTitle;
+                    content.replaceChildren(card.querySelector('template').content.cloneNode(true));
                     panel.showModal();
+                    title.focus({ preventScroll: true });
                 });
             });
             panel.querySelector('[data-template-preview-close]').addEventListener('click', () => panel.close());
+            panel.addEventListener('close', () => opener?.focus({ preventScroll: true }));
         }
         form.querySelector('[data-generate-cycle-code]').addEventListener('click', () => {
             const year = start.value.slice(0, 4) || new Date().getFullYear();
@@ -733,8 +759,11 @@
 
     function initCreatePopup(page) {
         const dialog = page.querySelector('[data-appraisal-create-modal]');
-        if (!dialog || typeof dialog.showModal !== 'function') return;
+        if (!dialog || dialog.dataset.createReady || typeof dialog.showModal !== 'function') return;
+        dialog.dataset.createReady = 'true';
+        const fromFeedback = page.matches('[data-feedback-detail]');
         const heading = dialog.querySelector('h2');
+        const templateNote = dialog.querySelector('#appraisal-template-create-note');
         const content = dialog.querySelector('[data-create-content]');
         const fallback = dialog.querySelector('[data-create-fallback]');
         const requests = new Map();
@@ -864,6 +893,8 @@
             }
             if (event.target.closest('[data-add-section], [data-remove-section], [data-section-action]')) dirty = true;
             const link = event.target.closest('.appraisal-setup-editor a[href]');
+            if (link?.hasAttribute('data-participant-progress-open') &&
+                typeof page.querySelector('[data-participant-progress-dialog]')?.showModal === 'function') return;
             if (link && (editDirty ? editDirty() : dirty) && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
                 !window.confirm(dialog.dataset.discard)) {
                 event.preventDefault();
@@ -886,6 +917,7 @@
             const link = event.target.closest('a[data-appraisal-create]');
             if (!link || event.defaultPrevented || event.button !== 0 ||
                 event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            if (fromFeedback && link.dataset.appraisalCreate !== 'cycle-edit') return;
             event.preventDefault();
             trigger = link;
             editBaseline = new Map();
@@ -893,7 +925,11 @@
             if (menu) menu.open = false;
             dialog.dataset.createKind = link.dataset.appraisalCreate;
             const opening = ++revision;
-            heading.textContent = link.dataset.editorTitle || link.textContent.trim();
+            const isNewTemplate = link.dataset.appraisalCreate === 'template';
+            heading.textContent = isNewTemplate ? heading.dataset.templateTitle : (link.dataset.editorTitle || link.textContent.trim());
+            templateNote.hidden = !isNewTemplate;
+            if (isNewTemplate) dialog.setAttribute('aria-describedby', templateNote.id);
+            else dialog.removeAttribute('aria-describedby');
             fallback.href = link.href;
             fallback.hidden = true;
             const loading = document.createElement('p');
@@ -913,9 +949,8 @@
                 }).catch(() => {
                     if (!dialog.open || opening !== revision) return;
                     loading.textContent = dialog.dataset.loadError;
-                    if (link.dataset.appraisalCreate === 'cycle-edit') {
-                        content.replaceChildren(loading);
-                    } else if (!preloads.includes(link.dataset.appraisalCreate)) {
+                    content.replaceChildren(loading);
+                    if (!preloads.includes(link.dataset.appraisalCreate)) {
                         const retry = document.createElement('button');
                         retry.type = 'button';
                         retry.className = 'dashboard-button company-cancel-button cycle-edit-retry';
@@ -941,6 +976,8 @@
     }
 
     function init() {
+        const feedback = document.querySelector('[data-feedback-detail]');
+        if (feedback) initCreatePopup(feedback);
         const page = document.querySelector('.appraisal-cycles-page');
         if (!page || page.dataset.setupUiReady) return;
         page.dataset.setupUiReady = 'true';

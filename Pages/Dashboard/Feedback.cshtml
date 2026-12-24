@@ -49,6 +49,7 @@
     else if (Model.Current != null) { @await Html.PartialAsync("_FeedbackReview", Model) }
     else if (Model.Round != null)
     {
+        <link rel="stylesheet" href="~/css/appraisal-cycle-progress.css" asp-append-version="true" />
         <link rel="stylesheet" href="~/css/feedback-round-detail.css" asp-append-version="true" />
         @await Html.PartialAsync("_FeedbackRound", Model)
     }
@@ -60,10 +61,19 @@
     }
 </div>
 @section Scripts {
+ @if (Model.Round != null)
+ {
+     <script src="~/js/appraisal-cycle-progress.js" asp-append-version="true" defer></script>
+     <script src="~/js/appraisal-assignment-dialog.js" asp-append-version="true" defer></script>
+     <script src="~/js/appraisal-setup.js" asp-append-version="true" defer></script>
+ }
  <script src="~/js/appraisal-cycle-drawer.js" asp-append-version="true" defer></script>
- @if (assigned)
+ @if (assigned || Model.IsHr && Model.Round == null)
  {
      <script src="~/js/sliding-tabs.js" asp-append-version="true" defer></script>
+ }
+ @if (assigned)
+ {
      <script src="~/js/assigned-reviews.js" asp-append-version="true" defer></script>
  }
  <script src="~/js/feedback.js" asp-append-version="true" defer></script> <script src="~/js/feedback-rounds.js" asp-append-version="true" defer></script> <script src="~/js/feedback-round-detail.js" asp-append-version="true" defer></script> }

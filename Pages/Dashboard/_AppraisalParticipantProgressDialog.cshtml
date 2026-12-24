@@ -1,0 +1,13 @@
+<dialog class="appraisal-create-modal participant-progress-modal" data-participant-progress-dialog aria-labelledby="participant-progress-dialog-title"
+        data-loading="@L["Loading…"]" data-load-error="@L["The page could not be opened. Your current page is still here."]" data-retry="@L["Try again"]">
+    <header>
+        <div>
+            <h2 id="participant-progress-dialog-title" tabindex="-1">@L["Participant progress"]</h2>
+            <p data-participant-progress-cycle hidden></p>
+        </div>
+        <button type="button" class="appraisal-icon-button" data-create-close aria-label="@L["Close"]">
+            @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+        </button>
+    </header>
+    <div class="participant-progress-body" data-participant-progress-body></div>
+</dialog>

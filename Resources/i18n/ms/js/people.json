@@ -37,7 +37,6 @@
   "Goal agreement": "Persetujuan matlamat",
   "HR finalization": "Pemuktamadan HR",
   "KPI goals": "Matlamat KPI",
-  "KPI sections use agreed goals. In a rating section, criterion weights must total 100%.": "Bahagian KPI menggunakan matlamat yang dipersetujui. Dalam bahagian penarafan, wajaran kriteria mesti berjumlah 100%.",
   "Kind": "Jenis",
   "Manager review": "Semakan pengurus",
   "Maximum rating": "Penarafan maksimum",
@@ -117,5 +116,16 @@
   "{0} of {1} issues shown": "{0} daripada {1} isu dipaparkan",
   "{0} of {1} objective on this page": "{0} daripada {1} objektif di halaman ini",
   "{0} of {1} objectives on this page": "{0} daripada {1} objektif di halaman ini",
-  "{0} zoom": "Zum {0}"
+  "{0} zoom": "Zum {0}",
+  "KPI goals · Measure results": "Matlamat KPI · Ukur keputusan",
+  "Rating criteria · Rate behaviours": "Kriteria penarafan · Nilai tingkah laku",
+  "e.g. Resolve 90% of tickets on time.": "Cth. Selesaikan 90% tiket tepat pada masanya.",
+  "e.g. Rate teamwork from 0 to 5.": "Cth. Nilai kerja berpasukan dari 0 hingga 5.",
+  "Criterion weights must total 100%.": "Wajaran kriteria mesti berjumlah 100%.",
+  "Scoring method": "Kaedah pemarkahan",
+  "Could not load the form.": "Borang tidak dapat dimuatkan.",
+  "Loading form…": "Memuatkan borang…",
+  "View": "Lihat",
+  "Loading…": "Memuatkan…",
+  "The page could not be opened. Your current page is still here.": "Halaman tidak dapat dibuka. Halaman semasa anda masih tersedia."
 }

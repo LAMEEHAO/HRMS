@@ -199,3 +199,45 @@
     .kpi-appraisal-page :is([data-cycle-row], [data-cycle-round], .cycle-step.is-reached .cycle-step-track, .cycle-meter progress, .cycle-empty-icon, .cycle-manage-dialog[open], .cycle-actions-menu:popover-open) { animation: none; }
     .cycle-row-saved td::after { display: none; }
 }
+
+.kpi-appraisal-page .participant-progress-modal {
+    width: min(1120px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+}
+.participant-progress-modal[open] { display: flex; flex-direction: column; }
+.participant-progress-modal > header { flex: none; align-items: flex-start; padding-block: 16px; }
+.participant-progress-modal > header > div { min-width: 0; }
+.participant-progress-modal > header p {
+    margin: 4px 0 0;
+    color: var(--ap-muted);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+/* Keep the previous dialogs mounted so their form values and scroll positions are restored. */
+.kpi-appraisal-page:has(.participant-progress-modal[open])
+    :is(.appraisal-create-modal:not(.participant-progress-modal), .cycle-detail-dialog)[open],
+.kpi-appraisal-page:has(.participant-progress-modal[open])
+    :is(.appraisal-create-modal:not(.participant-progress-modal), .cycle-detail-dialog)[open]::backdrop {
+    visibility: hidden;
+}
+.participant-progress-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.kpi-appraisal-page .participant-progress-modal .cycle-participants {
+    padding: 16px clamp(14px, 3vw, 24px) 24px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.participant-progress-modal .cycle-section-heading { gap: 16px; }
+.participant-progress-modal .cycle-heading-title { width: 100%; }
+.participant-progress-modal .cycle-heading-title > a { margin-inline-start: auto; }
+.participant-progress-modal .cycle-participant-toolbar { align-items: flex-start; }
+.participant-progress-modal .cycle-filter-chips { flex-wrap: wrap; overflow: visible; }
+.participant-progress-modal .cycle-participant-table-wrap { max-height: none; overflow: visible; }
+.participant-progress-modal .cycle-participant-table th { background: var(--ap-soft); }
+.participant-progress-notice { margin: 16px 24px; color: var(--ap-muted); }
+.participant-progress-body > button { margin: 0 24px 16px; }
+@media (max-width: 550px) {
+    .participant-progress-modal .cycle-heading-title > a { margin-inline-start: 0; }
+    .kpi-appraisal-page .participant-progress-modal label.cycle-participant-search { width: 100%; }
+}

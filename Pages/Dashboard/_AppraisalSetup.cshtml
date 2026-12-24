@@ -46,7 +46,7 @@
         <header class="appraisal-setup-heading">
             <div>
 
-                <h2>@(Model.Template == null ? L["New template"].Value : (Model.Template.ScoringVersion == 1 ? L["Historical template · "] : editable ? L["Edit template · "] : L["Template preview · "]) + Model.Template.VersionName)</h2>
+                <h2>@(Model.Template == null ? L["New appraisal template"].Value : (Model.Template.ScoringVersion == 1 ? L["Historical template · "] : editable ? L["Edit template · "] : L["Template preview · "]) + Model.Template.VersionName)</h2>
                 <p>@instruction</p>
             </div>
         </header>
@@ -62,9 +62,9 @@
                 <div data-sections>
             @for(var n=0;n<Model.Input.Sections.Count;n++)
             {
-                <section class="appraisal-section-editor" data-section-index="@n"><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-section>@L["Remove section"]</button><div class="appraisal-grid"><label><span>@L["Section name"]</span><input asp-for="Input.Sections[n].Name" required maxlength="200"/></label><label><span>@L["Kind"]</span><select asp-for="Input.Sections[n].Kind"><option value="KPI">@L["KPI goals"]</option><option value="RATING">@L["Rating criteria"]</option></select></label><label><span>@L["Section weight (%)"]</span><input asp-for="Input.Sections[n].Weight" asp-format="{0:0.##}" type="number" min="0.01" max="100" step="0.01" required /></label></div><p>@L["KPI sections use agreed goals. In a rating section, criterion weights must total 100%."]</p><div data-criteria>
+                <section class="appraisal-section-editor" data-section-index="@n"><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-section>@L["Remove section"]</button><div class="appraisal-grid"><label><span>@L["Section name"]</span><input asp-for="Input.Sections[n].Name" required maxlength="200"/></label><label><span>@L["Scoring method"]</span><select asp-for="Input.Sections[n].Kind"><option value="KPI">@L["KPI goals · Measure results"]</option><option value="RATING">@L["Rating criteria · Rate behaviours"]</option></select></label><label><span>@L["Section weight (%)"]</span><input asp-for="Input.Sections[n].Weight" asp-format="{0:0.##}" type="number" min="0.01" max="100" step="0.01" required /></label></div><p data-scoring-example aria-live="polite">@(Model.Input.Sections[n].Kind == "RATING" ? L["e.g. Rate teamwork from 0 to 5."] : L["e.g. Resolve 90% of tickets on time."])</p><div data-criteria>
                 @for(var k=0;k<Model.Input.Sections[n].Criteria.Count;k++)
-                {<div class="appraisal-criterion-editor" data-criterion><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-criterion>@L["Remove criterion"]</button><div class="appraisal-grid"><label><span>@L["Criterion name"]</span><input asp-for="Input.Sections[n].Criteria[k].Name" maxlength="200"/></label><label><span>@L["Weight (%)"]</span><input asp-for="Input.Sections[n].Criteria[k].Weight" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100"/></label><label><span>@L["Minimum rating"]</span><input asp-for="Input.Sections[n].Criteria[k].Minimum" asp-format="{0:0.##}" type="number" step="0.01" min="0" max="100"/></label><label><span>@L["Maximum rating"]</span><input asp-for="Input.Sections[n].Criteria[k].Maximum" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100"/></label></div><label><span>@L["Rating guidance"]</span><textarea asp-for="Input.Sections[n].Criteria[k].Guidance" maxlength="2000" rows="2"></textarea></label><label><span>@L["Description"]</span><textarea asp-for="Input.Sections[n].Criteria[k].Description" maxlength="1000" rows="2"></textarea></label><label class="appraisal-check"><input asp-for="Input.Sections[n].Criteria[k].IsRequired"/>@L["Required"]</label></div>}
+                {<div class="appraisal-criterion-editor" data-criterion><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-criterion>@L["Remove criterion"]</button><div class="appraisal-grid"><label><span>@L["Criterion name"]</span><input asp-for="Input.Sections[n].Criteria[k].Name" maxlength="200"/></label><label><span>@L["Weight (%)"]</span><input asp-for="Input.Sections[n].Criteria[k].Weight" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100"/><small class="appraisal-scoring-hint">@L["Criterion weights must total 100%."]</small></label><label><span>@L["Minimum rating"]</span><input asp-for="Input.Sections[n].Criteria[k].Minimum" asp-format="{0:0.##}" type="number" step="0.01" min="0" max="100"/></label><label><span>@L["Maximum rating"]</span><input asp-for="Input.Sections[n].Criteria[k].Maximum" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100"/></label></div><label><span>@L["Rating guidance"]</span><textarea asp-for="Input.Sections[n].Criteria[k].Guidance" maxlength="2000" rows="2"></textarea></label><label><span>@L["Description"]</span><textarea asp-for="Input.Sections[n].Criteria[k].Description" maxlength="1000" rows="2"></textarea></label><label class="appraisal-check"><input asp-for="Input.Sections[n].Criteria[k].IsRequired"/>@L["Required"]</label></div>}
                 </div><button type="button" class="dashboard-button company-cancel-button" data-add-criterion>@L["Add rating criterion"]</button></section>
             }
             </div>
@@ -118,7 +118,7 @@
         @if(Model.Template!=null)
         {
             @if(!Model.Template.IsImmutable&&Model.Can("edit","template.publish")){<form method="post" class="appraisal-action-form"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><button name="operation" value="publish-template" class="dashboard-button company-primary-button">@L["Publish template"]</button></form>}
-            @if(Model.Template.IsImmutable&&Model.Can("create","template.manage")){<form method="post" id="template-revision" class="appraisal-action-form"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><p>@L["Create an editable draft from this version."]</p><button name="operation" value="revise-template" class="dashboard-button company-primary-button">@L["Create new version"]</button></form>}
+            @if(Model.Template.IsImmutable&&Model.Can("create","template.manage")){<form method="post" id="template-revision" class="appraisal-action-form"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><p>@L["Create an editable draft from this version. Existing appraisals keep their current scoring rules."]</p><button name="operation" value="revise-template" class="dashboard-button company-primary-button">@L["Create new version"]</button></form>}
             @if(Model.Template.IsImmutable&&!Model.Template.IsRetired&&Model.Can("edit","template.publish")){<form method="post" id="template-retirement" class="appraisal-action-form" data-confirm="@L["Retire this template for new cycle selection? Existing reviews keep their version."]"><input name="Input.Id" value="@Model.Template.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(Model.Template.RowVersion)" type="hidden"/><label><span>@L["Retirement reason"]</span><input name="Input.Reason" required maxlength="1000"/></label><button name="operation" value="retire-template" class="dashboard-button company-cancel-button">@L["Retire version"]</button></form>}
         }
     }
@@ -190,7 +190,7 @@ else if(Model.Mode=="cycle")
                         {
                             <p>@L["No users currently have Open cycle permission."]</p>
                         }
-                        <div class="cycle-manager-list">
+                        <div class="cycle-manager-list" role="group" aria-label="@L["Cycle managers"]">
                         @foreach (var manager in Model.CycleManagerChoices)
                         {
                             var separator = manager.Value.LastIndexOf(" · ", StringComparison.Ordinal);
@@ -206,12 +206,16 @@ else if(Model.Mode=="cycle")
                             </label>
                         }
                         </div>
+                        <p class="cycle-manager-scroll-hint" data-manager-scroll-hint hidden>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down") @L["Scroll to see all managers"]
+                        </p>
                     </div>
                 }
                 </div></div>
             </section>
             <section class="appraisal-setup-fields" data-cycle-step>
-                <h3>@L["Published template"]</h3>
+                <h3>@L["Individual Appraisal template"]</h3>
+                <small class="appraisal-muted">@L["This template is used for Individual Appraisals only. Set 360° feedback questions in the feedback round."]</small>
                 @if (Model.Input.Id == 0 && editable)
                 {
                     <label class="cycle-template-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")
@@ -235,28 +239,40 @@ else if(Model.Mode=="cycle")
                                 {
                                     <span class="cycle-template-weight">@await Html.PartialAsync("_CorporateKpiIcon", "met") @L["Weights 100%"]</span>
                                 }
-                                <button type="button" class="cycle-wizard-link cycle-wizard-ghost" data-template-preview>@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Preview"]</button>
+                                <button type="button" class="cycle-wizard-link cycle-wizard-ghost" data-template-preview aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Preview"]</button>
                             </div>
                             <template>
-                                <h3>@choice.FormName</h3>
-                                <dl class="cycle-wizard-values">
-                                    @foreach (var section in Model.CycleTemplateSections[choice.Version.Id])
-                                    { <div><dt>@(section.Name)</dt><dd>@(section.Weight.ToString("0.##"))%</dd></div> }
-                                </dl>
+                                @if (Model.CycleTemplateSections.Contains(choice.Version.Id))
+                                {
+                                    <table class="cycle-template-preview-table">
+                                        <thead><tr><th scope="col">@L["Scoring sections"]</th><th scope="col">@L["Weight"]</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var section in Model.CycleTemplateSections[choice.Version.Id])
+                                            { <tr><td>@(section.Name)</td><td>@(section.Weight.ToString("0.##"))%</td></tr> }
+                                        </tbody>
+                                    </table>
+                                }
+                                else
+                                {
+                                    <p class="appraisal-muted">@L["No sections yet"]</p>
+                                }
                             </template>
                         </article>
                     }
                     </div>
-                    <dialog class="cycle-template-preview-panel" data-template-preview-panel aria-label="@L["Template preview"]">
-                        <button type="button" class="appraisal-icon-button" data-template-preview-close aria-label="@L["Close template preview"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
-                        <div data-template-preview-content></div>
+                    <dialog class="cycle-template-preview-panel" data-template-preview-panel aria-labelledby="cycle-template-preview-title">
+                        <header>
+                            <h3 id="cycle-template-preview-title" data-template-preview-title tabindex="-1"></h3>
+                            <button type="button" class="appraisal-icon-button" data-template-preview-close aria-label="@L["Close template preview"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+                        </header>
+                        <div class="cycle-template-preview-content" data-template-preview-content></div>
                     </dialog>
                     @if (!Model.Templates.Any(t => t.Version.IsImmutable && !t.Version.IsRetired && t.Version.ScoringVersion == 2))
                     { <p>@L["Publish a template before adding a cycle."] <a class="cycle-wizard-link" href="@Model.Link("templates")">@L["Templates"]</a></p> }
                 }
                 else
                 {
-                    <label><span>@L["Template version"]</span><select asp-for="Input.TemplateVersionId" required><option value="">@L["Select a published template"]</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label>
+                    <label><span>@L["Published version"]</span><select asp-for="Input.TemplateVersionId" required><option value="">@L["Select a published template"]</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label>
                 }
             </section>
             <section class="appraisal-setup-fields" data-cycle-step>
@@ -369,7 +385,7 @@ else if(Model.Mode=="cycle")
                 <span class="cycle-edit-saving-label" role="status"><i aria-hidden="true"></i>@L["Saving changes…"]</span>
             </button>
         }}
-        @if(currentCycle!=null){<a class="dashboard-button company-cancel-button" href="@Model.Link("progress",currentCycle.Id)">@L["View participant progress"]</a>}
+        @if(currentCycle!=null){<a class="dashboard-button company-cancel-button" href="@Model.Link("progress",currentCycle.Id)" data-participant-progress-open data-smooth-navigation="off" aria-haspopup="dialog">@L["View participant progress"]</a>}
         <a data-dashboard-return class="dashboard-button company-cancel-button appraisal-cycle-back" href="@Model.Link()">@(Model.Input.Id == 0 ? L["Cancel"] : L["Back to cycles"])</a>
     </footer></form>
     </section>
@@ -379,7 +395,7 @@ else if(Model.Mode=="templates")
 {
     <section class="content-card appraisal-register appraisal-template-library">
         <header class="appraisal-setup-heading">
-            <h2>@L["Versioned templates"]</h2><span class="appraisal-badge">@L["{0} records", Model.Total]</span>
+            <h2>@L["Individual Appraisal templates"]</h2><span class="appraisal-badge">@L["{0} records", Model.Total]</span>
         </header>
         <form method="get" class="appraisal-filters template-library-filters" data-template-filters>
             <input name="Mode" value="templates" type="hidden"/>

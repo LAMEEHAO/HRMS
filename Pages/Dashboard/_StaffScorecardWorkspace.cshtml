@@ -61,8 +61,8 @@
         </select>
         <a class="staff-clear" href="@Model.StaffLink(null,null,null,false,clear:true)" data-staff-link>@L["Clear filters"]</a>
         <div class="staff-views" role="group" aria-label="@L["Review view"]">
-            <a href="@Link(Model.ReviewFilter, Model.State, Model.PageNumber, "table")" role="button" data-staff-link aria-pressed="@(!cards ? "true" : "false")">@L["Table"]</a>
-            <a href="@Link(Model.ReviewFilter, Model.State, Model.PageNumber, "cards")" role="button" data-staff-link aria-pressed="@(cards ? "true" : "false")">@L["Cards"]</a>
+            <a href="@Link(Model.ReviewFilter, Model.State, Model.PageNumber, "table")" role="button" data-staff-link aria-pressed="@(!cards ? "true" : "false")">@await Html.PartialAsync("_CorporateKpiIcon", "table") @L["Table"]</a>
+            <a href="@Link(Model.ReviewFilter, Model.State, Model.PageNumber, "cards")" role="button" data-staff-link aria-pressed="@(cards ? "true" : "false")">@await Html.PartialAsync("_CorporateKpiIcon", "cards") @L["Cards"]</a>
         </div>
         @if (Model.Can("export"))
         {

@@ -1,0 +1,37 @@
+@model HrmsLogin.Pages.Dashboard.FeedbackModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var cycle = Model.AllCycles.Single(item => item.Id == Model.CycleFilter);
+}
+<section class="cycle-feedback-rounds" data-cycle-feedback-rounds aria-label="@cycle.CycleName">
+    <header>
+        <h3>@cycle.CycleName</h3>
+        <span class="feedback-count">@(Model.Rounds.Count == 1 ? L["1 round"] : L["{0} rounds", Model.Rounds.Count])</span>
+    </header>
+    @if (Model.Rounds.Count == 0)
+    {
+        <p class="feedback-muted">@L["No 360° feedback rounds yet"]</p>
+    }
+    else
+    {
+        <div class="cycle-feedback-round-list">
+            @foreach (var round in Model.Rounds)
+            {
+                var count = Model.Counts.GetValueOrDefault(round.Id);
+                var submitted = count?.Submitted ?? 0;
+                var total = count?.Total ?? 0;
+                <details class="cycle-feedback-round" data-cycle-round-preview="@Url.Page("/Dashboard/Feedback", "RoundPreview", new { roleDashboard = Model.Definition.Slug, section = Model.Section, roundId = round.Id })">
+                    <summary>
+                        <span class="cycle-feedback-round-name">
+                            <strong>@round.Name</strong>
+                            <span class="feedback-muted">@L["Due {0}", round.DueDate.ToString("dd MMM yyyy")] · @L["{0} of {1} submitted", submitted, total]</span>
+                        </span>
+                        <span class="feedback-pill" data-state="@round.State.ToLowerInvariant()">@FeedbackModel.Label(round.State)</span>
+                        <span class="cycle-feedback-round-chevron" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</span>
+                    </summary>
+                    <div class="cycle-feedback-round-body" data-cycle-round-preview-body></div>
+                </details>
+            }
+        </div>
+    }
+</section>

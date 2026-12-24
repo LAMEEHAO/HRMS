@@ -48,6 +48,38 @@
     }
     const wizard = root.querySelector('[data-feedback-wizard]');
     if (wizard) {
+        initCreateWizard(wizard);
+        if (root.querySelector('.validation-summary-errors') && !location.search.includes('Id=')) {
+            const dialog = wizard.closest('dialog');
+            if (!dialog.open) dialog.showModal();
+        }
+    }
+    const review = root.querySelector('[data-feedback-review]');
+    if (review && review.dataset.feedbackReadonly !== 'true') {
+        let dirty = !!root.querySelector('.validation-summary-errors');
+        current = { root, dirty: () => root.isConnected && dirty };
+        const progress = review.querySelector('[data-feedback-progress]');
+        const dirtyLabel = review.querySelector('[data-feedback-dirty]');
+        const update = () => {
+            dirty = true;
+            const questions = review.querySelectorAll('.feedback-question').length;
+            const answered = review.querySelectorAll('input[type=radio]:checked').length;
+            progress.textContent = t('{0} of {1} answered', answered, questions);
+            dirtyLabel.textContent = t('Unsaved changes'); dirtyLabel.dataset.feedbackDirtyState = 'unsaved';
+        };
+        review.addEventListener('input', update);
+        review.addEventListener('submit', event => {
+            if (event.submitter?.value === 'submit' && review.querySelectorAll('input[type=radio]:checked').length !== review.querySelectorAll('.feedback-question').length) {
+                event.preventDefault(); review.querySelector('dialog[open]')?.close();
+                const first = [...review.querySelectorAll('.feedback-question')].find(question => !question.querySelector('input:checked'));
+                first?.scrollIntoView({ block: 'center' }); first?.querySelector('input')?.focus();
+                dirtyLabel.textContent = t('Rate every question before submitting.'); delete dirtyLabel.dataset.feedbackDirtyState; return;
+            }
+            dirty = false;
+        });
+    }
+    }
+    function initCreateWizard(wizard, save) {
         const steps = [...wizard.querySelectorAll('[data-feedback-step]')];
         const markers = [...wizard.querySelectorAll('.feedback-steps li')];
         const previous = wizard.querySelector('[data-feedback-prev]');
@@ -239,39 +271,191 @@
                 return;
             }
             setSaving(true);
+            if (save) {
+                event.preventDefault();
+                void save(wizard).finally(() => setSaving(false));
+            }
         });
-        window.addEventListener('pageshow', () => setSaving(false));
-        // Reopen failed creation without discarding entered fields.
-        if (root.querySelector('.validation-summary-errors') && !location.search.includes('Id=')) {
-            const dialog = wizard.closest('dialog'); dialog.showModal();
-        }
+        if (!save) window.addEventListener('pageshow', () => setSaving(false));
         show();
     }
-    const review = root.querySelector('[data-feedback-review]');
-    if (review && review.dataset.feedbackReadonly !== 'true') {
-        let dirty = !!root.querySelector('.validation-summary-errors');
-        current = { root, dirty: () => root.isConnected && dirty };
-        const progress = review.querySelector('[data-feedback-progress]');
-        const dirtyLabel = review.querySelector('[data-feedback-dirty]');
-        const update = () => {
-            dirty = true;
-            const questions = review.querySelectorAll('.feedback-question').length;
-            const answered = review.querySelectorAll('input[type=radio]:checked').length;
-            progress.textContent = t('{0} of {1} answered', answered, questions);
-            dirtyLabel.textContent = t('Unsaved changes'); dirtyLabel.dataset.feedbackDirtyState = 'unsaved';
-        };
-        review.addEventListener('input', update);
-        review.addEventListener('submit', event => {
-            if (event.submitter?.value === 'submit' && review.querySelectorAll('input[type=radio]:checked').length !== review.querySelectorAll('.feedback-question').length) {
-                event.preventDefault(); review.querySelector('dialog[open]')?.close();
-                const first = [...review.querySelectorAll('.feedback-question')].find(question => !question.querySelector('input:checked'));
-                first?.scrollIntoView({ block: 'center' }); first?.querySelector('input')?.focus();
-                dirtyLabel.textContent = t('Rate every question before submitting.'); delete dirtyLabel.dataset.feedbackDirtyState; return;
+
+    document.addEventListener('click', event => {
+        const opener = event.target.closest('[data-cycle-create-feedback], [data-cycle-view-feedback]');
+        if (!opener || event.defaultPrevented || event.button !== 0 ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (typeof HTMLDialogElement.prototype.showModal !== 'function') return;
+        event.preventDefault();
+        if (opener.hasAttribute('data-cycle-view-feedback')) openCycleRounds(opener);
+        else openCycleCreate(opener);
+    });
+
+    function cycleFeedbackDialog(opener, mode) {
+        const host = opener.closest('dialog') || opener.closest('.kpi-appraisal-page');
+        if (!host || host.querySelector('.cycle-feedback-popup')) return null;
+
+        const dialog = document.createElement('dialog');
+        dialog.className = `feedback-dialog cycle-feedback-popup ${mode}`;
+        const header = document.createElement('header');
+        header.className = 'feedback-dialog-header';
+        const heading = document.createElement('h2');
+        heading.id = 'cycle-feedback-popup-heading';
+        heading.tabIndex = -1;
+        heading.textContent = opener.textContent.trim();
+        dialog.setAttribute('aria-labelledby', heading.id);
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'feedback-icon-button';
+        close.setAttribute('aria-label', t('Close'));
+        close.textContent = '×';
+        header.append(heading, close);
+        const status = document.createElement('p');
+        status.className = 'feedback-dialog-body';
+        status.setAttribute('role', 'status');
+        dialog.append(header, status);
+        host.append(dialog);
+        const request = new AbortController();
+
+        close.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => {
+            request.abort();
+            dialog.remove();
+            opener.focus({ preventScroll: true });
+        }, { once: true });
+
+        dialog.showModal();
+        heading.focus();
+        return { dialog, close, status, request };
+    }
+
+    function openCycleCreate(opener) {
+        const popup = cycleFeedbackDialog(opener, 'feedback-create');
+        if (!popup) return;
+        const { dialog, close, status, request } = popup;
+        const url = new URL(opener.href);
+        url.searchParams.set('CycleCreatePopup', '1');
+        status.textContent = t('Loading form…');
+        let saving = false;
+        dialog.addEventListener('cancel', e => { if (saving) e.preventDefault(); });
+
+        function mount(html) {
+            const source = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-feedback-wizard]');
+            if (!source) throw new Error('Create round form unavailable');
+            const wizard = document.importNode(source, true);
+            wizard.querySelector('header')?.remove();
+            const ids = new Map();
+            for (const element of wizard.querySelectorAll('[id]')) {
+                const id = element.id;
+                element.id = 'cycle-feedback-' + id;
+                ids.set(id, element.id);
             }
-            dirty = false;
+            for (const attribute of ['for', 'aria-labelledby', 'aria-describedby'])
+                wizard.querySelectorAll(`[${attribute}]`).forEach(element =>
+                    element.setAttribute(attribute, element.getAttribute(attribute).split(/\s+/).map(id => ids.get(id) || id).join(' ')));
+            const cycle = wizard.elements['Input.Cycle'];
+            const cycleId = cycle.value;
+            [...cycle.options].filter(option => option.value !== cycleId).forEach(option => option.remove());
+            cycle.value = cycleId;
+            status.remove();
+            dialog.querySelector('form')?.remove();
+            dialog.append(wizard);
+            initCreateWizard(wizard, save);
+            const error = wizard.querySelector('.validation-summary-errors');
+            if (error) { error.tabIndex = -1; error.focus(); }
+        }
+
+        async function save(wizard) {
+            saving = true;
+            close.disabled = true;
+            const endpoint = new URL(url);
+            endpoint.searchParams.set('operation', 'create');
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST', body: new FormData(wizard), credentials: 'same-origin', signal: request.signal
+                });
+                if (!response.ok) throw new Error('Create round request failed');
+                if (response.headers.get('content-type')?.includes('application/json')) {
+                    const result = await response.json();
+                    status.replaceChildren(document.createTextNode(result.message));
+                    const link = document.createElement('a');
+                    link.className = 'dashboard-button company-cancel-button';
+                    link.href = result.url;
+                    link.textContent = t('View');
+                    status.append(document.createElement('br'), link);
+                    wizard.replaceWith(status);
+                } else {
+                    mount(await response.text());
+                }
+            } catch {
+                wizard.querySelector('[data-feedback-wizard-error]').textContent =
+                    t('The server did not confirm the save. Your form is still here; check the record status before submitting again.');
+            } finally {
+                saving = false;
+                close.disabled = false;
+                if (status.isConnected) close.focus({ preventScroll: true });
+            }
+        }
+
+        fetch(url, { credentials: 'same-origin', signal: request.signal, cache: 'no-store' })
+            .then(async response => {
+                if (!response.ok) throw new Error('Create round unavailable');
+                const html = await response.text();
+                if (dialog.open) mount(html);
+            })
+            .catch(() => {
+                if (dialog.open) {
+                    status.setAttribute('role', 'alert');
+                    status.textContent = t('Could not load the form.');
+                }
+            });
+    }
+
+    function openCycleRounds(opener) {
+        const popup = cycleFeedbackDialog(opener, 'cycle-feedback-rounds-popup');
+        if (!popup) return;
+        const { dialog, status, request } = popup;
+        const url = new URL(opener.href);
+        url.searchParams.set('handler', 'CycleRounds');
+        status.textContent = t('Loading…');
+
+        async function read(url, selector) {
+            const response = await fetch(url, {
+                credentials: 'same-origin', cache: 'no-store', signal: request.signal
+            });
+            if (!response.ok) throw new Error('Feedback rounds unavailable');
+            const document = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const panel = document.querySelector(selector);
+            if (!panel) throw new Error('Feedback content missing');
+            return panel;
+        }
+
+        dialog.addEventListener('toggle', async event => {
+            const round = event.target;
+            if (!round.matches?.('[data-cycle-round-preview][open]') || round.dataset.loaded) return;
+            round.dataset.loaded = 'true';
+            const body = round.querySelector('[data-cycle-round-preview-body]');
+            body.textContent = t('Loading…');
+            body.setAttribute('aria-busy', 'true');
+            try {
+                const panel = await read(round.dataset.cycleRoundPreview, '[data-round-preview-content]');
+                if (dialog.open) body.replaceChildren(panel);
+            } catch {
+                if (dialog.open) body.textContent = t('The page could not be opened. Your current page is still here.');
+                delete round.dataset.loaded;
+            } finally {
+                body.removeAttribute('aria-busy');
+            }
+        }, true);
+
+        read(url, '[data-cycle-feedback-rounds]').then(panel => {
+            if (dialog.open) status.replaceWith(panel);
+        }).catch(() => {
+            if (!dialog.open) return;
+            status.setAttribute('role', 'alert');
+            status.textContent = t('The page could not be opened. Your current page is still here.');
         });
     }
-    }
+
     window.addEventListener('beforeunload', event => {
         if (current?.dirty()) { event.preventDefault(); event.returnValue = ''; }
     });

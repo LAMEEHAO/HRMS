@@ -52,7 +52,7 @@
   "Couldn't save changes.": "Perubahan tidak dapat disimpan.",
   "Create 360° round": "Cipta pusingan 360°",
   "Create a draft appraisal cycle before assigning appraisals.": "Cipta draf kitaran penilaian sebelum menetapkan penilaian.",
-  "Create an editable draft from this version.": "Cipta draf yang boleh diedit daripada versi ini.",
+  "Create an editable draft from this version. Existing appraisals keep their current scoring rules.": "Cipta draf yang boleh diedit daripada versi ini. Penilaian sedia ada terus menggunakan peraturan pemarkahan semasa.",
   "Cycle actions": "Tindakan kitaran",
   "Cycle lifecycle": "Peringkat kitaran",
   "Cycle managers": "Pengurus kitaran",

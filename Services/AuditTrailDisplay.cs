@@ -181,8 +181,68 @@ public static class AuditTrailDisplay
         "preAssignedEnrolledCount",
     };
 
+    private static readonly Dictionary<string, string> GoalFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["title"] = "Goal title",
+        ["description"] = "Description",
+        ["target"] = "Target",
+        ["unit"] = "Unit",
+        ["direction"] = "Measurement",
+        ["weight"] = "Weight",
+        ["dueDate"] = "Due date",
+        ["isRequired"] = "Required",
+        ["sectionId"] = "Scoring section ID",
+        ["parentVersionId"] = "Parent objective version ID",
+        ["rollupMode"] = "Rollup mode",
+        ["versionNo"] = "Version",
+        ["ownerEmployeeId"] = "Owner employee ID",
+        ["branchId"] = "Site ID",
+        ["actual"] = "Actual",
+        ["isRemoved"] = "Removed",
+        ["archivedAt"] = "Archived at",
+    };
+
+    private static readonly Dictionary<string, string> CycleFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["cycleCode"] = "Cycle code",
+        ["cycleName"] = "Cycle name",
+        ["periodStart"] = "Review period starts",
+        ["periodEnd"] = "Review period ends",
+        ["goalsDue"] = "Goal agreement deadline",
+        ["selfDue"] = "Self-assessment deadline",
+        ["managerDue"] = "Manager review deadline",
+        ["finalizationDue"] = "HR finalization deadline",
+        ["templateVersionId"] = "Template version ID",
+        ["state"] = "Status",
+    };
+
+    private static readonly Dictionary<string, string> FeedbackRoundFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Name"] = "Name", ["State"] = "Status", ["DueDate"] = "Due date",
+    };
+
+    private static Dictionary<string, string>? AppraisalFields(string entity) => entity switch
+    {
+        "AppraisalGoal" => GoalFields,
+        "AppraisalCycle" => CycleFields,
+        "FeedbackRound" => FeedbackRoundFields,
+        _ => null,
+    };
+
+    private static string FieldLabel(string entity, string field) =>
+        AppraisalFields(entity)?.TryGetValue(field, out var label) == true ? Loc.T(label) : field;
+
+    private static bool HasRecordedChange(JsonElement? previous, JsonElement current)
+    {
+        if (current.ValueKind == JsonValueKind.Null && (previous is null || previous.Value.ValueKind == JsonValueKind.Null))
+            return false;
+        return previous is null || !JsonElement.DeepEquals(previous.Value, current);
+    }
+
     private static bool Permitted(string entity, string field)
     {
+        if (AppraisalFields(entity) is { } fields)
+            return fields.ContainsKey(field);
         if (
             HrSetupAudit.Permitted(entity, field)
             || (entity == "Asset" && AssetAudit.Permitted(field))
@@ -453,6 +513,19 @@ public static class AuditTrailDisplay
                     else if (log.ActionTypeId == 158 && Get(root, "sourceVersionNo") is not null) action = Loc.T("New Draft");
                     else if (Get(root, "scope") is not null && log.ActionTypeId == 159) action = Loc.T("Audience");
                 }
+                if (log.EntityType == "AppraisalGoal" && Get(root, "operation") is { ValueKind: JsonValueKind.String } goalOperation)
+                    action = goalOperation.GetString() switch
+                    {
+                        "Create employee goal" or "Create objective draft" => Loc.T("Created"),
+                        "Save employee goal" => Loc.T("Goal updated"),
+                        "Save objective draft" => Loc.T("Draft saved"),
+                        "Publish objective" => Loc.T("Published"),
+                        "Objective progress" => Loc.T("Progress updated"),
+                        "Recalculate site rollup" => Loc.T("Site rollup recalculated"),
+                        "Remove goal from draft" => Loc.T("Removed from draft"),
+                        "Archive corporate KPI" => Loc.T("Archived"),
+                        _ => action,
+                    };
                 if (Get(root, "outcome") is { ValueKind: JsonValueKind.String } result)
                     outcome = result.GetString() switch
                     {
@@ -479,12 +552,14 @@ public static class AuditTrailDisplay
                             )
                                 changes.Add(
                                     new(
-                                        field.GetString()!,
+                                        FieldLabel(log.EntityType, field.GetString()!),
                                         Value(Get(item, "oldValue")),
                                         Value(Get(item, "newValue"))
                                     )
                                 );
-                    var before = Get(root, "before");
+                    var before = log.EntityType == "AppraisalCycle" && log.ActionTypeId == 158
+                        ? null
+                        : Get(root, "before");
                     var after = Get(root, "after");
                     if (after is { ValueKind: JsonValueKind.Object } snapshot)
                         foreach (
@@ -493,15 +568,14 @@ public static class AuditTrailDisplay
                                 .Where(p => Permitted(log.EntityType, p.Name))
                                 .Take(30)
                         )
-                            changes.Add(
-                                new(
-                                    property.Name,
-                                    before is { ValueKind: JsonValueKind.Object } b
-                                        ? Value(Get(b, property.Name))
-                                        : "—",
-                                    Value(property.Value)
-                                )
-                            );
+                        {
+                            var previous = before is { ValueKind: JsonValueKind.Object } b
+                                ? Get(b, property.Name)
+                                : null;
+                            if (AppraisalFields(log.EntityType) != null && !HasRecordedChange(previous, property.Value))
+                                continue;
+                            changes.Add(new(FieldLabel(log.EntityType, property.Name), Value(previous), Value(property.Value)));
+                        }
                     foreach (
                         var p in root.EnumerateObject()
                             .Where(p =>
