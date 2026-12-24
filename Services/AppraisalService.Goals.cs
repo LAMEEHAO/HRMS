@@ -97,6 +97,7 @@ public sealed partial class AppraisalService
                         goal.ProgressActual = null;
                 }
             }
+            var beforePublication = GoalAuditSnapshot(goal, previous, previousActual);
             current.IsPublished = true;
             Stamp(current, actor);
             goal.PublishedVersionId = current.Id;
@@ -115,8 +116,7 @@ public sealed partial class AppraisalService
                 }
             }
             Audit("AppraisalGoal", goal.Id, "Publish objective", actor,
-                before: new { versionId = previousVersionId, actual = previousActual },
-                after: new { versionId = current.Id, actual = goal.ProgressActual, reason });
+                beforePublication, GoalAuditSnapshot(goal, current, goal.ProgressActual, reason));
             return goal.Id;
         }
         if (kind == "SITE" && goal.PublishedVersionId.HasValue && (goal.OwnerEmployeeId != i.EmployeeId || goal.BranchId != i.BranchId))
@@ -124,10 +124,36 @@ public sealed partial class AppraisalService
         var previousOwnerId = goal.OwnerEmployeeId;
         if (kind == "CORPORATE" && previousOwnerId != i.EmployeeId)
             await ActiveStaff(i.EmployeeId, actor.CompanyId, ct);
-        var version = await WriteGoalVersion(goal, current, actor, i, null, cycle, ct); goal.CurrentVersionId = version.Id;
-        goal.OwnerEmployeeId = i.EmployeeId; goal.BranchId = kind == "SITE" ? i.BranchId : null;
-        Audit("AppraisalGoal", goal.Id, "Save objective draft", actor, before: new { versionId = current?.Id, target = current?.Target, ownerEmployeeId = previousOwnerId }, after: new { versionId = version.Id, goal.Kind, target = version.Target, ownerEmployeeId = goal.OwnerEmployeeId }); return goal.Id;
+        var beforeDraft = GoalAuditSnapshot(goal, current);
+        var version = await WriteGoalVersion(goal, current, actor, i, null, cycle, ct);
+        goal.CurrentVersionId = version.Id;
+        goal.OwnerEmployeeId = i.EmployeeId;
+        goal.BranchId = kind == "SITE" ? i.BranchId : null;
+        Audit("AppraisalGoal", goal.Id, i.Id == 0 ? "Create objective draft" : "Save objective draft",
+            actor, beforeDraft, GoalAuditSnapshot(goal, version));
+        return goal.Id;
     }
+    private static object? GoalAuditSnapshot(AppraisalGoal goal, AppraisalGoalVersion? version, decimal? actual = null, string? reason = null)
+        => version == null ? null : new
+        {
+            version.Title,
+            version.Description,
+            version.Target,
+            version.Unit,
+            version.Direction,
+            version.Weight,
+            version.DueDate,
+            version.IsRequired,
+            version.SectionId,
+            version.ParentVersionId,
+            version.RollupMode,
+            version.VersionNo,
+            goal.OwnerEmployeeId,
+            goal.BranchId,
+            actual,
+            reason
+        };
+
     private async Task<AppraisalGoalVersion> WriteGoalVersion(AppraisalGoal goal, AppraisalGoalVersion? current, AppraisalActor actor, AppraisalEdit i, long? agreement, AppraisalCycle cycle, CancellationToken ct)
     {
         if (i.Direction is not ("HIGHER" or "LOWER" or "MILESTONE") || i.Target <= 0 || i.Target > 1000000000m || i.Weight <= 0 || i.Weight > 100 || i.DueDate < cycle.PeriodStart || i.DueDate > cycle.FinalizationDue)
@@ -203,8 +229,13 @@ public sealed partial class AppraisalService
             goal = await db.Set<AppraisalGoal>().SingleOrDefaultAsync(g => g.Id == i.GoalId && g.AppraisalId == a.Id && g.CompanyId == actor.CompanyId && g.DeletedAt == null, ct) ?? throw new KeyNotFoundException(); Stamp(goal, actor);
         }
         var current = goal.CurrentVersionId.HasValue ? await db.Set<AppraisalGoalVersion>().SingleAsync(v => v.Id == goal.CurrentVersionId, ct) : null;
-        var version = await WriteGoalVersion(goal, current, actor, i, agreement.Id, cycle, ct); goal.CurrentVersionId = version.Id; Stamp(a, actor);
-        Audit("AppraisalGoal", goal.Id, "Save employee goal", actor, after: new { appraisalId = a.Id, versionId = version.Id, agreementId = agreement.Id }); return a.Id;
+        var before = GoalAuditSnapshot(goal, current);
+        var version = await WriteGoalVersion(goal, current, actor, i, agreement.Id, cycle, ct);
+        goal.CurrentVersionId = version.Id;
+        Stamp(a, actor);
+        Audit("AppraisalGoal", goal.Id, i.GoalId == 0 ? "Create employee goal" : "Save employee goal",
+            actor, before, GoalAuditSnapshot(goal, version));
+        return a.Id;
     }
     private async Task<long> RemoveGoal(AppraisalActor actor, AppraisalEdit i, CancellationToken ct)
     {
@@ -212,7 +243,15 @@ public sealed partial class AppraisalService
         if (a.WorkflowState != "GOAL_DRAFT" || (await Cycle(a.AppraisalCycleId, actor, ct)).WorkflowState != "OPEN") throw new AppraisalRuleException(Loc.T("Only goal-preparation drafts can be removed."));
         if (actor.Access.RouteSlug == "staff-scorecard") AppraisalAuthorization.Operation(actor, "edit", "goals.change");
         var version = await db.Set<AppraisalGoalVersion>().SingleOrDefaultAsync(v => v.GoalId == i.GoalId && v.AgreementId == a.GoalAgreementId && !v.IsRemoved && db.Set<AppraisalGoal>().Any(g => g.Id == v.GoalId && g.AppraisalId == a.Id && g.CompanyId == actor.CompanyId), ct) ?? throw new KeyNotFoundException();
-        version.IsRemoved = true; Stamp(version, actor); Stamp(a, actor); Audit("AppraisalGoal", i.GoalId, "Remove goal from draft", actor, after: new { appraisalId = a.Id, versionId = version.Id, reason = Required(i.Reason, Loc.T("a removal reason")) }); return a.Id;
+        var reason = Required(i.Reason, Loc.T("a removal reason"));
+        var wasRemoved = version.IsRemoved;
+        version.IsRemoved = true;
+        Stamp(version, actor);
+        Stamp(a, actor);
+        Audit("AppraisalGoal", i.GoalId, "Remove goal from draft", actor,
+            before: new { IsRemoved = wasRemoved },
+            after: new { appraisalId = a.Id, versionId = version.Id, version.IsRemoved, reason });
+        return a.Id;
     }
     private async Task<List<AppraisalGoalVersion>> AgreedGoals(Appraisal a, CancellationToken ct) => await (from v in db.Set<AppraisalGoalVersion>()
                                                                                                             join g in db.Set<AppraisalGoal>() on v.GoalId equals g.Id

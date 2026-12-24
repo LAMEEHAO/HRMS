@@ -37,15 +37,15 @@
                             <label><span>@L["Cycle name"] <span aria-hidden="true">*</span></span><input asp-for="Input.Name" required maxlength="200" data-edit-label="@L["Cycle name"]" /><small>@L["Use a name employees will recognise."]</small></label>
                         </div>
                     </section>
-                    <section>
-                        <h3>@L["Review period"]</h3>
-                        <div class="cycle-period-row">
-                            <div class="cycle-date-grid cycle-period-fields">
-                                <label><span>@L["Review period starts"]</span><input asp-for="Input.PeriodStart" type="date" required data-edit-label="@L["Review period starts"]" /></label>
-                                <span class="cycle-period-arrow">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</span>
-                                <label><span>@L["Review period ends"]</span><input asp-for="Input.PeriodEnd" type="date" required data-edit-label="@L["Review period ends"]" aria-describedby="edit-period-error" /></label>
-                            </div>
+                    <section class="cycle-edit-period">
+                        <div class="cycle-edit-period-heading">
+                            <h3>@L["Review period"]</h3>
                             <output class="cycle-length-chip" data-edit-cycle-length></output>
+                        </div>
+                        <div class="cycle-edit-period-dates">
+                            <label><span>@L["Review period starts"]</span><input asp-for="Input.PeriodStart" type="date" required data-edit-label="@L["Review period starts"]" /></label>
+                            <span class="cycle-period-arrow" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</span>
+                            <label><span>@L["Review period ends"]</span><input asp-for="Input.PeriodEnd" type="date" required data-edit-label="@L["Review period ends"]" aria-describedby="edit-period-error" /></label>
                         </div>
                         <p class="cycle-field-error" id="edit-period-error" data-edit-period-error hidden role="status"></p>
                     </section>
@@ -58,7 +58,7 @@
                                 <small data-edit-manager-hint role="status">@L["Select at least one manager."]</small>
                                 <div class="cycle-manager-chips" data-manager-chips aria-label="@L["Selected managers"]"></div>
                                 <input type="search" data-manager-search placeholder="@L["Search managers"]" aria-label="@L["Search managers"]" />
-                                <div class="cycle-manager-list">
+                                <div class="cycle-manager-list" role="group" aria-label="@L["Cycle managers"]">
                                     @foreach (var manager in Model.CycleManagerChoices)
                                     {
                                         var parts = manager.Value.Split(" · ", 2, StringSplitOptions.None);
@@ -71,6 +71,9 @@
                                         </label>
                                     }
                                 </div>
+                                <p class="cycle-manager-scroll-hint" data-manager-scroll-hint hidden>
+                                    @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down") @L["Scroll to see all managers"]
+                                </p>
                             </div>
                         }
                         else
@@ -146,7 +149,7 @@
         <footer class="appraisal-actions appraisal-cycle-actions cycle-edit-footer">
             <a data-dashboard-return class="cycle-wizard-link" href="@Model.Link()">@L["Back to cycles"]</a>
             <div class="cycle-edit-footer-actions">
-                <a class="cycle-wizard-link cycle-wizard-ghost" href="@Model.Link("progress", cycle.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "user-check") @L["View participant progress"]</a>
+                <a class="cycle-wizard-link cycle-wizard-ghost" href="@Model.Link("progress", cycle.Id)" data-participant-progress-open data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "user-check") @L["View participant progress"]</a>
                 <button type="button" class="dashboard-button company-cancel-button" data-create-cancel>@L["Cancel"]</button>
                 <span data-editor-tooltip title="@L["No changes yet"]"><button name="operation" value="save-cycle" class="dashboard-button company-primary-button" data-edit-save disabled>
                     <span class="cycle-edit-save-label">@L["Save changes"]</span><span class="cycle-edit-saving-label" role="status"><i aria-hidden="true"></i>@L["Saving changes…"]</span>

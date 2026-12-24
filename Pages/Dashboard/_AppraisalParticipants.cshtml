@@ -27,7 +27,7 @@
     var canReassign = Model.IsAssignmentWorkspace && Model.CanManageAssignment("reassign");
     var canCancel = Model.IsAssignmentWorkspace && Model.CanManageAssignment("cancel");
 }
-<section class="content-card appraisal-panel cycle-participants" data-cycle-participants aria-labelledby="cycle-participants-title">
+<section class="content-card appraisal-panel cycle-participants" data-cycle-participants data-cycle-name="@cycle?.CycleName" aria-labelledby="cycle-participants-title">
     <header class="cycle-section-heading">
         <div class="cycle-heading-title">
             <h2 id="cycle-participants-title">@L["Participant progress"]</h2>

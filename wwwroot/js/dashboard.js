@@ -753,6 +753,7 @@
 
         const currentScroll = captureScrollState();
         const preserveContext = form.matches("[data-requisition-form]") || form.matches("[data-interview-form]");
+        const keepCyclePreview = form.dataset.appraisalCreateForm === "cycle-edit" && form.closest("[data-feedback-detail]");
         // Anchor the unchanged request fields, even when a new status row is inserted.
         const anchorTop = preserveContext ? form.querySelector(".company-form-grid")?.getBoundingClientRect().top : null;
         const focusedName = preserveContext ? document.activeElement?.getAttribute("name") : null;
@@ -768,7 +769,7 @@
         clearNavigationNotice();
         form.dataset.smoothSubmitting = "true";
         if (submitter) submitter.disabled = true;
-        if (!preserveContext) dashboardMain?.classList.add("is-navigating");
+        if (!preserveContext && !keepCyclePreview) dashboardMain?.classList.add("is-navigating");
         pageContent.setAttribute("aria-busy", "true");
 
         try {
@@ -806,6 +807,11 @@
 
             if (!response.redirected && form.hasAttribute("data-appraisal-create-form") &&
                 !form.dispatchEvent(new CustomEvent("hrms:appraisal-create-invalid", {
+                    bubbles: true, cancelable: true, detail: { content: nextContent }
+                }))) return;
+
+            if (response.redirected && keepCyclePreview &&
+                !form.dispatchEvent(new CustomEvent("hrms:cycle-edit-saved", {
                     bubbles: true, cancelable: true, detail: { content: nextContent }
                 }))) return;
 

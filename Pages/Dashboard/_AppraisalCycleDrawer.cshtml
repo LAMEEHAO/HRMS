@@ -24,7 +24,7 @@
     var canAssign = !legacy && (stage is "DRAFT" or "OPEN") && row.Participants == 0
         && setup.Can("edit", "assign") && setup.CanViewIndividualRegister;
     var assignLink = Url.Page("/Dashboard/Appraisals", new { roleDashboard = setup.Definition.Slug,
-        section = "staff-scorecard", Mode = "assign", Id = cycle.Id, AssignmentWizard = true });
+        section = "staff-scorecard", Mode = "assign", Id = cycle.Id, ManageAssignmentsPopup = "assign" });
     var primaryOpen = canOpen && row.Participants > 0;
     var menuTransition = operation.Item1.Length > 0 && !primaryOpen;
     var phases = new (string Field, string Label, DateOnly? Date)[] {
@@ -151,29 +151,50 @@
                         <div>
                             <span class="cycle-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
                             <dt title="@(icon == "missing" ? L["Awaiting acknowledgement"] : null)">@(icon == "missing" ? L["Awaiting ack."] : L[label])</dt>
-                            <dd>@value</dd>
+                            <dd data-cycle-inline-participant-count="@(icon == "user-check" ? "" : null)">@value</dd>
                         </div>
                     }
                 </dl>
-                <p class="cycle-detail-progress-label">@L["{0} of {1} finalized", row.Finalized, row.Participants]</p>
-                <progress value="@row.Finalized" max="@Math.Max(1, row.Participants)" aria-label="@L["Finalized appraisals"]"></progress>
+                <p class="cycle-detail-progress-label" data-cycle-inline-progress="@L["{0} of {1} finalized", row.Finalized, "{count}"]">@L["{0} of {1} finalized", row.Finalized, row.Participants]</p>
+                <progress data-cycle-inline-meter value="@row.Finalized" max="@Math.Max(1, row.Participants)" aria-label="@L["Finalized appraisals"]"></progress>
                 @if (row.Participants == 0)
                 {
-                    <div class="cycle-detail-empty">
+                    <div class="cycle-detail-empty" data-cycle-inline-empty>
                         <span class="cycle-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user-check")</span>
                         <div>
                             <strong>@L["No participants yet"]</strong>
                             @if (canAssign)
                             {
                                 <p>@L["Assign employees to start this cycle."]</p>
-                                <a class="dashboard-button company-primary-button" href="@assignLink">@L["Assign employees"]</a>
                             }
                         </div>
                     </div>
+                    @if (canAssign)
+                    {
+                        <button type="button" class="dashboard-button company-primary-button" data-cycle-assignment-open
+                                aria-haspopup="dialog" aria-controls="@Model.DrawerId-assignment">@L["Assign employees"]</button>
+                        <dialog id="@Model.DrawerId-assignment" class="appraisal-create-modal cycle-assignment-popup"
+                                data-cycle-assignment-popup data-assignment-url="@assignLink"
+                                aria-labelledby="@Model.DrawerId-assignment-title"
+                                data-loading="@L["Loading form…"]" data-load-error="@L["Could not load the form."]"
+                                data-save-error="@L["The server did not confirm the save. Your form is still here; check the record status before submitting again."]"
+                                data-retry="@L["Try again"]" data-cancel="@L["Cancel"]">
+                            <header>
+                                <div>
+                                    <h2 id="@Model.DrawerId-assignment-title" tabindex="-1">@L["Assign employees"]</h2>
+                                    <p>@cycle.CycleName</p>
+                                </div>
+                                <button type="button" class="appraisal-icon-button" data-create-close aria-label="@L["Close"]">
+                                    @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+                                </button>
+                            </header>
+                            <div class="cycle-assignment-popup-body" data-cycle-assignment-body></div>
+                        </dialog>
+                    }
                 }
-                else if (!legacy)
+                @if (!legacy && (row.Participants > 0 || canAssign))
                 {
-                    <a class="dashboard-button company-cancel-button" href="@setup.Link("progress", cycle.Id)">@L["View participant progress"]</a>
+                    <a class="dashboard-button company-cancel-button" href="@setup.Link("progress", cycle.Id)" data-participant-progress-open data-smooth-navigation="off" aria-haspopup="dialog" hidden="@(row.Participants == 0)">@L["View participant progress"]</a>
                 }
                 @if (!legacy && setup.RoadmapFeedbackTotals is { } totals)
                 {
@@ -182,7 +203,7 @@
                     <section class="cycle-detail-feedback" aria-label="@L["360° feedback"]">
                         <div class="cycle-detail-feedback-heading">
                             <h4 class="cycle-detail-progress-heading">@L["360° feedback"]</h4>
-                            <a class="cycle-detail-ghost" href="@setup.FeedbackLink(cycle: cycle.Id)">@L["View 360° feedback"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+                            <a class="cycle-detail-ghost" href="@setup.FeedbackLink(cycle: cycle.Id)" data-cycle-view-feedback data-smooth-navigation="off" aria-haspopup="dialog">@L["View 360° feedback"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
                         </div>
                         @if (feedback.Rounds == 0)
                         {
@@ -193,7 +214,7 @@
                                     @if (canCreateRound)
                                     {
                                         <p>@L["Choose reviewees and reviewers for this cycle."]</p>
-                                        <a class="dashboard-button company-primary-button" href="@setup.FeedbackLink(create: true, cycle: cycle.Id)"><span class="appraisal-action-plus">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Create 360° round"]</a>
+                                        <a class="dashboard-button company-primary-button" href="@setup.FeedbackLink(create: true, cycle: cycle.Id)" data-cycle-create-feedback data-smooth-navigation="off" aria-haspopup="dialog"><span class="appraisal-action-plus">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Create 360° round"]</a>
                                     }
                                 </div>
                             </div>
@@ -223,7 +244,7 @@
                         @if (feedback.Rounds > 0 && canCreateRound)
                         {
                             <a class="dashboard-button company-cancel-button cycle-detail-create-feedback"
-                               href="@setup.FeedbackLink(create: true, cycle: cycle.Id)"><span class="appraisal-action-plus">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Create 360° round"]</a>
+                               href="@setup.FeedbackLink(create: true, cycle: cycle.Id)" data-cycle-create-feedback data-smooth-navigation="off" aria-haspopup="dialog"><span class="appraisal-action-plus">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Create 360° round"]</a>
                         }
                     </section>
                 }

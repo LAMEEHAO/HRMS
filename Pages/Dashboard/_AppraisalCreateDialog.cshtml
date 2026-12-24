@@ -1,0 +1,12 @@
+<dialog class="appraisal-create-modal" data-appraisal-create-modal aria-labelledby="appraisal-create-modal-title"
+        data-loading="@L["Loading form…"]" data-load-error="@L["Could not load the form."]"
+        data-discard="@L["Discard your unsaved changes?"]" data-retry-label="@L["Try again"]">
+    <header>
+        <div data-create-heading><h2 id="appraisal-create-modal-title" tabindex="-1"></h2></div>
+        <button type="button" class="appraisal-icon-button" data-create-close aria-label="@L["Close"]">
+            @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+        </button>
+    </header>
+    <div class="appraisal-create-content" data-create-content></div>
+    <a class="appraisal-create-fallback" data-create-fallback hidden>@L["Open the full form"]</a>
+</dialog>

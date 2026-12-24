@@ -46,25 +46,59 @@
 .rounds-ring svg { width: 38px; height: 38px; fill: none; stroke-width: 4; transform: rotate(-90deg); }
 .rounds-ring circle:first-child { stroke: var(--fb-line); }
 .rounds-ring circle:last-child { stroke: currentColor; }
-.rounds-toolbar, .rounds-toolbar-options, .rounds-chips, .rounds-view { display: flex; align-items: center; gap: 8px; }
-.rounds-toolbar { flex-wrap: wrap; gap: 12px; margin-block: 0 14px; }
-.rounds-toolbar-options, .rounds-chips { flex-wrap: wrap; min-width: 0; }
-.rounds-toolbar-options { margin-inline-start: auto; }
-.rounds-search { position: relative; flex: 1 1 170px; max-width: 310px; min-width: min(170px, 100%); }
+.rounds-toolbar {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) minmax(0, max-content) minmax(0, 460px);
+    align-items: center;
+    gap: 10px 12px;
+    margin-block: 0 14px;
+}
+.rounds-toolbar-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.rounds-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.rounds-search { position: relative; min-width: 0; }
 .rounds-search > span { display: grid; place-items: center; position: absolute; z-index: 1; inset-block: 0; inset-inline-start: 12px; color: var(--fb-muted); pointer-events: none; }
 .rounds-search svg { width: 16px; height: 16px; }
 .feedback-page .rounds-toolbar .rounds-search input[data-rounds-search] { padding-inline: 38px 12px; width: 100%; font-weight: 400; }
 .feedback-page .rounds-toolbar .rounds-search input::placeholder { color: var(--fb-muted); opacity: 1; }
-.feedback-page .rounds-toolbar :is(input, select) { background: var(--rounds-surface); border-color: var(--fb-line); min-height: 38px; font-size: 13px; padding-block: 7px; }
-.feedback-page .rounds-toolbar .rounds-toolbar-options select { width: auto; max-width: 100%; padding-inline-end: 24px; }
-.rounds-chips button, .rounds-view button {
+.feedback-page .rounds-toolbar :is(input, select) { background: var(--rounds-surface); border-color: var(--fb-line); height: 40px; min-height: 40px; font-size: 13px; padding-block: 7px; }
+.feedback-page .rounds-toolbar .rounds-toolbar-options > select {
+    width: 100%; min-width: 0; padding-inline-end: 28px; text-overflow: ellipsis;
+}
+.rounds-chips button {
     min-height: 36px; border: 1px solid var(--fb-line); color: var(--fb-muted); background: var(--rounds-surface);
     border-radius: 9px; padding: 5px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .rounds-chips button { border-radius: 99px; }
-.rounds-view { border: 1px solid var(--fb-line); border-radius: 11px; padding: 3px; gap: 2px; background: var(--rounds-base); }
-.rounds-view button { border-color: transparent; background: transparent; min-height: 30px; padding-block: 3px; }
-.rounds-toolbar button:hover, .rounds-toolbar button[aria-pressed=true] { background: var(--fb-soft); color: var(--fb-accent); border-color: color-mix(in srgb, var(--fb-accent) 30%, var(--fb-line)); }
+.rounds-view {
+    position: relative; isolation: isolate; display: inline-grid; grid-template-columns: 1fr 1fr;
+    gap: 2px; padding: 3px; border: 1px solid var(--fb-line); border-radius: 11px;
+    background: var(--rounds-base);
+}
+.rounds-view button {
+    position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--fb-muted); font: inherit; font-size: 13px;
+    font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.rounds-view button svg { width: 15px; height: 15px; flex: none; }
+.rounds-view button:is(:hover, [aria-selected="true"]) { color: var(--fb-accent); }
+.rounds-view:not([data-tab-ready]) button[aria-selected="true"] { background: var(--rounds-surface); }
+.rounds-view .sliding-tab-indicator {
+    position: absolute; inset: 0 auto auto 0; pointer-events: none;
+    width: var(--tab-width, 0px); height: var(--tab-height, 0px);
+    transform: translate(var(--tab-offset, 0px), var(--tab-top, 0px));
+    border-radius: 8px; background: var(--rounds-surface); box-shadow: 0 1px 4px rgb(20 32 60 / 14%);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .rounds-view[data-tab-ready] .sliding-tab-indicator { transition: transform 180ms ease, width 180ms ease; }
+}
+.rounds-chips button:is(:hover, [aria-pressed="true"]) { background: var(--fb-soft); color: var(--fb-accent); border-color: color-mix(in srgb, var(--fb-accent) 30%, var(--fb-line)); }
 .rounds-confidential {
     display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; margin-bottom: 16px;
     background: var(--fb-soft); color: var(--dash-ink); border-radius: 10px; font-size: 13px; line-height: 1.45;
@@ -159,15 +193,25 @@
 .rounds-skeleton span { height: 56px; background: var(--fb-line); border-radius: 10px; animation: rounds-skeleton 1s ease-in-out infinite alternate; }
 .rounds-skeleton span:last-child { width: 70%; }
 @keyframes rounds-skeleton { to { opacity: .5; } }
+@container (max-width: 980px) {
+    .rounds-toolbar { grid-template-columns: minmax(0, 1fr) max-content; }
+    .rounds-toolbar-options { grid-column: 1 / -1; grid-template-columns: minmax(0, 190px) minmax(0, 150px) max-content; }
+}
+@container (max-width: 580px) {
+    .rounds-toolbar { grid-template-columns: minmax(0, 1fr); }
+    .rounds-toolbar-options { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) max-content; }
+}
+@container (max-width: 430px) {
+    .rounds-toolbar-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .rounds-view { grid-column: 1 / -1; justify-self: end; }
+}
 @container (max-width: 850px) {
     .rounds-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .rounds-toolbar-options { margin-inline-start: 0; }
 }
 @container (max-width: 480px) {
     .rounds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .rounds-metric { gap: 7px; padding: 10px; min-height: 70px; }
     .rounds-metric:last-child { grid-column: 1 / -1; }
-    .rounds-search { max-width: none; flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
     .rounds-workspace *, .rounds-workspace *::before, .rounds-workspace *::after { animation: none !important; transition: none !important; }

@@ -124,16 +124,19 @@ public sealed class FeedbackService(
                       select new FeedbackRoundParticipant(round.Id, employee.Id, employee.FullName ?? employee.EmployeeNo ?? ""))
                      .Distinct().ToListAsync(ct);
     }
-    public async Task<List<FeedbackRound>> ListRounds(CancellationToken ct)
+    public async Task<List<FeedbackRound>> ListRounds(CancellationToken ct, long? cycleId = null)
     {
         var actor = await Hr("view", ct);
-        return await VisibleRounds(actor).AsNoTracking().OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
+        return await VisibleRounds(actor).AsNoTracking()
+            .Where(round => !cycleId.HasValue || round.CycleId == cycleId)
+            .OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
     }
-    public async Task<Dictionary<long, FeedbackRoundCount>> Counts(CancellationToken ct)
+    public async Task<Dictionary<long, FeedbackRoundCount>> Counts(CancellationToken ct, long? cycleId = null)
     {
         var actor = await Hr("view", ct);
         return await (from assignment in db.Set<FeedbackAssignment>()
                       join round in Rounds(actor.CompanyId) on assignment.RoundId equals round.Id
+                      where !cycleId.HasValue || round.CycleId == cycleId
                       group assignment by round.Id into assignments
                       select new FeedbackRoundCount(assignments.Key, assignments.Count(), assignments.Count(a => a.SubmittedAt != null))).ToDictionaryAsync(c => c.Id, ct);
     }
@@ -203,9 +206,9 @@ public sealed class FeedbackService(
         catch (DbUpdateConcurrencyException) { db.ChangeTracker.Clear(); throw new AppraisalRuleException(Loc.T("This record changed. Reload before saving.")); }
 
     }
-    private void Log(AppraisalActor actor, long id, string operation, object? values = null) =>
+    private void Log(AppraisalActor actor, long id, string operation, object? values = null, object? before = null, object? after = null) =>
         audit.Record("FeedbackRound", operation == "Create" ? AuditAction.Create : AuditAction.Update, id, "Feedback: " + operation,
-            new { companyId = actor.CompanyId, actorEmployeeId = actor.EmployeeId, operation, values });
+            new { companyId = actor.CompanyId, actorEmployeeId = actor.EmployeeId, operation, values, before, after });
     public async Task<long> Create(string name, long cycle, DateOnly due, string kind, string questions,
         long[] employees, long[] reviewers, string perspective, CancellationToken ct, bool standalone = true)
     {
@@ -327,6 +330,7 @@ public sealed class FeedbackService(
             Version(round.RowVersion, version);
             var assignments = await db.Set<FeedbackAssignment>().Where(a => a.RoundId == id).ToListAsync(ct);
             if (round.State is "RELEASED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Released rounds are locked."));
+            var before = new { round.State, round.DueDate };
             if (operation == "open")
             {
                 var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
@@ -415,7 +419,8 @@ public sealed class FeedbackService(
             else throw new AppraisalRuleException(Loc.T("Unknown feedback action."));
             // Update the round for concurrency checks even when its assignments change.
             db.Entry(round).Property(r => r.State).IsModified = true;
-            Log(actor, id, operation, new { reason, employee, reviewer, previousReviewer, perspective, due });
+            Log(actor, id, operation, new { reason, employee, reviewer, previousReviewer, perspective, due },
+                before, new { round.State, round.DueDate });
         }, ct);
     }
     public static List<FeedbackRating> Aggregate(IEnumerable<FeedbackAssignment> assignments) =>

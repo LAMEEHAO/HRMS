@@ -30,7 +30,9 @@
                     const dialog = document.importNode(preview, true);
                     root.append(dialog);
                     window.hrmsCycleDrawer?.attach(dialog);
-                    dialog.querySelector('[data-close-cycle-drawer]').addEventListener('click', () => dialog.close());
+                    dialog.addEventListener('click', event => {
+                        if (event.target.closest('[data-close-cycle-drawer]')) dialog.close();
+                    });
                     dialog.addEventListener('close', () => {
                         dialog.remove();
                         cycleLink.focus({ preventScroll: true });
@@ -44,6 +46,28 @@
                 }
             });
         }
+
+        root.addEventListener('hrms:cycle-edit-saved', event => {
+            const editor = event.target.closest('[data-appraisal-create-modal][open]');
+            const preview = root.querySelector('.cycle-detail-dialog[open]');
+            if (!editor || !preview) return;
+
+            event.preventDefault();
+            const savedPage = event.detail.content;
+            const cycleId = event.target.elements.namedItem('Input.Id')?.value;
+            const updated = savedPage.querySelector(`#cycle-roadmap-${CSS.escape(cycleId || '')}.cycle-detail-dialog`);
+            editor.close();
+            if (updated) {
+                preview.setAttribute('aria-labelledby', updated.getAttribute('aria-labelledby'));
+                preview.replaceChildren(...Array.from(updated.childNodes, node => document.importNode(node, true)));
+                window.hrmsCycleDrawer?.attach(preview);
+                preview.querySelector('h2')?.focus({ preventScroll: true });
+            } else {
+                preview.close();
+            }
+            const message = savedPage.querySelector('[data-appraisal-message][data-toast]')?.textContent.trim();
+            if (message) window.hrmsToast?.show({ message, type: 'success' });
+        });
 
         function show(dialog, opener) {
             if (!dialog || dialog.open) return;
