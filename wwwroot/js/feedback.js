@@ -1,6 +1,9 @@
 (() => {
     if (window.hrmsFeedback) { window.hrmsFeedback.attach(); return; }
     let current = null;
+    const shareManager = (reviewee, reviewer) =>
+        Boolean(reviewee?.dataset.feedbackSuperior) &&
+        reviewee.dataset.feedbackSuperior === reviewer.dataset.feedbackSuperior;
     function attach() {
     const root = document.querySelector('.feedback-page');
     if (!root) { current = null; return; }
@@ -22,9 +25,6 @@
         // Outside clicks never close a dialog containing entered text.
     });
     root.querySelectorAll('[data-feedback-filter]').forEach(select => select.addEventListener('change', () => select.form.requestSubmit()));
-    const shareManager = (reviewee, reviewer) =>
-        Boolean(reviewee?.dataset.feedbackSuperior) &&
-        reviewee.dataset.feedbackSuperior === reviewer.dataset.feedbackSuperior;
     const addReviewer = root.querySelector('#feedback-add-reviewer form');
     if (addReviewer) {
         const reviewee = addReviewer.elements['Input.Employee'];
@@ -79,6 +79,113 @@
         });
     }
     }
+    const questionLines = text => text.split(/\r\n|[\r\n]/).map(line => line.trim()).filter(Boolean);
+
+    function initQuestionEditor(wizard) {
+        const editor = wizard.querySelector('[data-feedback-question-editor]');
+        if (!editor) return null;
+        const source = wizard.elements['Input.Questions'];
+        const rows = editor.querySelector('[data-feedback-question-rows]');
+        const template = editor.querySelector('[data-feedback-question-row]');
+        const add = editor.querySelector('[data-feedback-question-add]');
+        const error = editor.querySelector('[data-feedback-question-error]');
+        const paste = editor.querySelector('[data-feedback-paste-questions]');
+        const pasteToggle = editor.querySelector('[data-feedback-paste-toggle]');
+        const pastedText = paste.querySelector('textarea');
+        const inputs = () => [...rows.querySelectorAll('[data-feedback-question-input]')];
+        const questions = () => inputs().map(input => input.value.trim()).filter(Boolean);
+
+        function sync() {
+            inputs().forEach((input, index) => {
+                const number = index + 1;
+                input.setAttribute('aria-label', editor.dataset.questionLabel.replace('{0}', number));
+                input.previousElementSibling.textContent = number;
+            });
+            add.disabled = rows.children.length >= 30;
+            source.value = questions().join('\n');
+            error.textContent = '';
+        }
+
+        function addRow(value = '') {
+            const fragment = template.content.cloneNode(true);
+            const input = fragment.querySelector('input');
+            input.value = value;
+            rows.append(fragment);
+            return input;
+        }
+
+        function appendQuestions(lines) {
+            const empty = inputs().filter(input => !input.value.trim());
+            if (!lines.length || rows.children.length - empty.length + lines.length > 30 ||
+                lines.some(line => line.length > 300)) {
+                error.textContent = editor.dataset.questionError;
+                return false;
+            }
+            let first;
+            for (const line of lines) {
+                const input = empty.shift() ?? addRow();
+                input.value = line;
+                first ??= input;
+            }
+            sync();
+            first.focus();
+            return true;
+        }
+
+        const initial = questionLines(source.value);
+        for (const line of initial.length ? initial : ['']) addRow(line);
+        sync();
+        source.required = false;
+        wizard.querySelector('[data-feedback-question-fallback]').hidden = true;
+        editor.hidden = false;
+
+        rows.addEventListener('input', sync);
+        rows.addEventListener('click', event => {
+            const remove = event.target.closest('[data-feedback-question-remove]');
+            if (!remove) return;
+            const row = remove.closest('li');
+            const neighbour = row.nextElementSibling ?? row.previousElementSibling;
+            row.remove();
+            const focus = neighbour?.querySelector('input') ?? addRow();
+            sync();
+            focus.focus();
+        });
+        add.addEventListener('click', () => {
+            const input = addRow();
+            sync();
+            input.focus();
+        });
+        editor.querySelector('[data-feedback-question-samples]').addEventListener('click', () => {
+            const existing = new Set(questions());
+            const samples = questionLines(editor.dataset.samples).filter(line => !existing.has(line));
+            if (samples.length) appendQuestions(samples);
+            else inputs()[0]?.focus();
+        });
+        function setPasteVisible(visible) {
+            paste.hidden = !visible;
+            pasteToggle.setAttribute('aria-expanded', String(visible));
+            if (visible) pastedText.focus();
+        }
+
+        pasteToggle.addEventListener('click', () => setPasteVisible(paste.hidden));
+        editor.querySelector('[data-feedback-question-import]').addEventListener('click', () => {
+            if (!appendQuestions(questionLines(pastedText.value))) return;
+            pastedText.value = '';
+            setPasteVisible(false);
+        });
+
+        return {
+            validate() {
+                const lines = questions();
+                if (lines.length && lines.length <= 30 && lines.every(line => line.length <= 300)) return true;
+                error.textContent = editor.dataset.questionError;
+                (inputs().find(input => input.value.trim().length > 300) ?? inputs()[0])?.focus();
+                return false;
+            },
+            focus: () => inputs()[0]?.focus()
+        };
+    }
+
     function initCreateWizard(wizard, save) {
         const steps = [...wizard.querySelectorAll('[data-feedback-step]')];
         const markers = [...wizard.querySelectorAll('.feedback-steps li')];
@@ -87,6 +194,7 @@
         const submit = wizard.querySelector('[data-feedback-create-submit]');
         const error = wizard.querySelector('[data-feedback-wizard-error]');
         let step = 0;
+        const questionEditor = initQuestionEditor(wizard);
         const cycle = wizard.elements['Input.Cycle'];
         const updateParticipantBadges = () => {
             for (const badge of wizard.querySelectorAll('[data-feedback-participant-badge]')) {
@@ -97,8 +205,16 @@
         cycle.addEventListener('change', updateParticipantBadges);
         updateParticipantBadges();
         const selected = name => [...wizard.querySelectorAll(`input[name="Input.${name}"]:checked`)];
-        const perspective = wizard.elements['Input.Perspective'];
+        const relationshipFilter = wizard.querySelector('[data-feedback-relationship]');
+        const relationshipLabels = new Map([...relationshipFilter.options].map(option => [option.value, option.textContent]));
+        const reviewerInputs = [...wizard.querySelectorAll('input[name="Input.Reviewers"]')];
+        const reviewerCounts = wizard.querySelector('[data-feedback-reviewer-counts]');
         const canReview = (reviewee, reviewer) => reviewee.value !== reviewer.value;
+        const relationship = (reviewee, reviewer) => {
+            if (reviewee.dataset.feedbackSuperior === reviewer.value) return 'MANAGER';
+            if (reviewer.dataset.feedbackSuperior === reviewee.value) return 'DIRECT_REPORT';
+            return shareManager(reviewee, reviewer) ? 'PEER' : 'COLLABORATOR';
+        };
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const localNumber = new Intl.NumberFormat(document.documentElement.lang || undefined);
         const localDate = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
@@ -112,11 +228,18 @@
             const employees = selected('Employees');
             const reviewers = selected('Reviewers');
             const counts = employees.map(employee => reviewers.filter(reviewer => canReview(employee, reviewer)).length);
+            const questions = questionLines(wizard.elements['Input.Questions'].value);
+            const questionList = wizard.querySelector('[data-feedback-review-question-list]');
+            questionList?.replaceChildren(...questions.map(question => {
+                const item = document.createElement('li');
+                item.textContent = question;
+                return item;
+            }));
             const totals = {
                 reviewees: employees.length,
                 reviewers: reviewers.length,
                 assignments: counts.reduce((total, count) => total + count, 0),
-                questions: wizard.elements['Input.Questions'].value.split('\n').filter(question => question.trim()).length
+                questions: questions.length
             };
             if (!hasReviewTiles) {
                 // A running development server can serve an older Razor view with current static files.
@@ -168,9 +291,8 @@
                 ? new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, { numeric: 'auto' }).format(days, 'day')
                 : '';
             const readiness = {
-                coverage: counts.length > 0 && counts.every(count => count > 0),
-                distinct: new Set(reviewers.map(reviewer => reviewer.value)).size === reviewers.length,
-                perspective: counts.length > 0 && counts.every(count => count >= 3)
+                coverage: counts.length > 0 && counts.every(count => count >= 3),
+                distinct: new Set(reviewers.map(reviewer => reviewer.value)).size === reviewers.length
             };
             for (const [key, ready] of Object.entries(readiness)) {
                 const check = wizard.querySelector(`[data-feedback-check="${key}"]`);
@@ -192,43 +314,50 @@
             if (step === 3) renderSummary();
             error.textContent = '';
         };
-        const updateReviewerChoices = () => {
+        function updateReviewerCounts() {
+            const reviewers = selected('Reviewers');
+            reviewerCounts.replaceChildren(...selected('Employees').map(reviewee => {
+                const item = document.createElement('li');
+                const count = reviewers.filter(reviewer => canReview(reviewee, reviewer)).length;
+                item.textContent = t('{0}: {1} selected', reviewee.dataset.feedbackName, localNumber.format(count));
+                item.dataset.ready = String(count >= 3);
+                return item;
+            }));
+        }
+
+        function updateReviewerChoices() {
             const reviewees = selected('Employees');
-            const names = people => people.map(person => person.dataset.feedbackName).join(', ');
-            for (const reviewer of wizard.querySelectorAll('input[name="Input.Reviewers"]')) {
+            let visibleCount = 0;
+            for (const reviewer of reviewerInputs) {
                 const matches = reviewees.filter(reviewee => canReview(reviewee, reviewer));
-                reviewer.disabled = matches.length === 0;
+                const filter = relationshipFilter.value;
                 const row = reviewer.closest('label');
-                row.hidden = reviewer.disabled;
-                const assignment = row.querySelector('[data-feedback-reviewee-matches]');
-                assignment.hidden = reviewer.disabled;
-                assignment.querySelector('span').textContent = reviewer.disabled ? '' :
-                    t('Reviews {0}', names(matches));
-
-                const reporting = row.querySelector('[data-feedback-reporting-matches]');
-                const reportingMatches = perspective.value === 'MANAGER'
-                    ? matches.filter(reviewee => reviewee.dataset.feedbackSuperior === reviewer.value)
-                    : perspective.value === 'DIRECT_REPORT'
-                        ? matches.filter(reviewee => reviewer.dataset.feedbackSuperior === reviewee.value)
-                        : [];
-                reporting.hidden = reportingMatches.length === 0;
-                reporting.querySelector('span').textContent = reporting.hidden ? '' :
-                    t(perspective.value === 'MANAGER' ? 'Direct manager of {0}' : 'Reports directly to {0}', names(reportingMatches));
-
+                reviewer.disabled = matches.length === 0;
                 if (reviewer.disabled) reviewer.checked = false;
+                row.hidden = reviewer.disabled || (filter !== '' &&
+                    !matches.some(reviewee => relationship(reviewee, reviewer) === filter));
+                if (!row.hidden) visibleCount++;
+                const assignment = row.querySelector('[data-feedback-reviewee-matches]');
+                assignment.textContent = matches.map(reviewee =>
+                    t('{0} · {1}', reviewee.dataset.feedbackName, relationshipLabels.get(relationship(reviewee, reviewer))))
+                    .join(' • ');
             }
-        };
-        perspective.addEventListener('change', updateReviewerChoices);
+            wizard.querySelector('[data-feedback-no-reviewers]').hidden = visibleCount !== 0;
+            updateReviewerCounts();
+        }
+        relationshipFilter.addEventListener('change', updateReviewerChoices);
+        for (const reviewer of reviewerInputs) reviewer.addEventListener('change', updateReviewerCounts);
         next.addEventListener('click', () => {
             const invalid = [...steps[step].querySelectorAll('input,select,textarea')].find(control => !control.checkValidity());
             if (invalid) { invalid.reportValidity(); return; }
+            if (step === 0 && questionEditor && !questionEditor.validate()) return;
             if (step === 1 && !selected('Employees').length) { error.textContent = t('Choose at least one employee receiving feedback.'); return; }
             if (step === 2) {
                 const reviewers = selected('Reviewers');
                 const missing = selected('Employees').filter(employee =>
                     reviewers.filter(reviewer => canReview(employee, reviewer)).length < 3);
                 if (missing.length) {
-                    error.textContent = t('These employees need at least 3 eligible reviewers: {0}.',
+                    error.textContent = t('Add reviewers for: {0}.',
                         missing.map(employee => employee.dataset.feedbackName).join(', '));
                     return;
                 }
@@ -249,7 +378,8 @@
                 if (target >= step) return;
                 step = target;
                 show();
-                if (edit.dataset.feedbackEditField) wizard.elements[edit.dataset.feedbackEditField]?.focus();
+                if (edit.dataset.feedbackEditField === 'Input.Questions' && questionEditor) questionEditor.focus();
+                else if (edit.dataset.feedbackEditField) wizard.elements[edit.dataset.feedbackEditField]?.focus();
                 else focusStep();
             });
         }
@@ -349,7 +479,7 @@
                 element.id = 'cycle-feedback-' + id;
                 ids.set(id, element.id);
             }
-            for (const attribute of ['for', 'aria-labelledby', 'aria-describedby'])
+            for (const attribute of ['for', 'aria-labelledby', 'aria-describedby', 'aria-controls', 'popovertarget'])
                 wizard.querySelectorAll(`[${attribute}]`).forEach(element =>
                     element.setAttribute(attribute, element.getAttribute(attribute).split(/\s+/).map(id => ids.get(id) || id).join(' ')));
             const cycle = wizard.elements['Input.Cycle'];

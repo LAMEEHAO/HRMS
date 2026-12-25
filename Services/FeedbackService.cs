@@ -109,6 +109,18 @@ public sealed class FeedbackService(
     private static bool ArePeers(FeedbackPerson reviewee, FeedbackPerson reviewer) =>
         reviewee.Id != reviewer.Id && reviewee.SuperiorId.HasValue && reviewee.SuperiorId == reviewer.SuperiorId;
 
+    internal const string ReportingRelationships = "AUTO";
+
+    internal Task<HashSet<long>> Feedback360ReviewerIdsAsync(long company, CancellationToken ct) =>
+        authorization.Feedback360ReviewerIdsAsync(company, ct);
+
+    internal static string Relationship(FeedbackPerson reviewee, FeedbackPerson reviewer)
+    {
+        if (reviewee.SuperiorId == reviewer.Id) return "MANAGER";
+        if (reviewer.SuperiorId == reviewee.Id) return "DIRECT_REPORT";
+        return ArePeers(reviewee, reviewer) ? "PEER" : "COLLABORATOR";
+    }
+
     private IQueryable<FeedbackRound> Rounds(long company) => db.Set<FeedbackRound>().Where(r => r.CompanyId == company);
     private IQueryable<FeedbackRound> VisibleRounds(AppraisalActor actor) =>
         Rounds(actor.CompanyId).Where(r => !db.Set<FeedbackAssignment>().Any(a => a.RoundId == r.Id && a.EmployeeId == actor.EmployeeId));
@@ -218,9 +230,10 @@ public sealed class FeedbackService(
             var actor = await Hr("create", ct);
             var today = await time.GetTodayAsync(ct);
             var questionnaire = questions.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var useReportingRelationships = kind == "360" && perspective == ReportingRelationships;
             if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || JsonSerializer.Serialize(questionnaire).Length > 60000 || questionnaire.Length is < 1 or > 30 ||
                 questionnaire.Any(q => q.Length > 300) || due < today || kind is not ("PEER" or "360") ||
-                !Perspectives.Contains(perspective) || kind == "PEER" && perspective != "PEER")
+                (!useReportingRelationships && !Perspectives.Contains(perspective)) || kind == "PEER" && perspective != "PEER")
                 throw new AppraisalRuleException(Loc.T("Enter a name, future deadline, review type and 1–30 questions (up to 300 characters each)."));
             if (!await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == cycle && c.CompanyId == actor.CompanyId &&
                 c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2 && c.WorkflowState != "CLOSED", ct))
@@ -232,6 +245,12 @@ public sealed class FeedbackService(
             if (employees.Contains(actor.EmployeeId ?? 0)) throw new AppraisalRuleException(Loc.T("Ask a different HR administrator to manage a round about you."));
             if (employees.Length == 0 || reviewers.Length == 0 || employees.Concat(reviewers).Any(id => !eligible.ContainsKey(id)))
                 throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
+            if (useReportingRelationships)
+            {
+                var allowedReviewers = await Feedback360ReviewerIdsAsync(actor.CompanyId, ct);
+                if (reviewers.Any(reviewer => !allowedReviewers.Contains(reviewer)))
+                    throw new AppraisalRuleException(Loc.T("Choose reviewers with 360° feedback access."));
+            }
             if (kind == "PEER" && reviewers.Any(reviewer =>
                 !employees.Any(employee => ArePeers(eligible[employee], eligible[reviewer]))))
                 throw new AppraisalRuleException(Loc.T("Peer reviewers must share the reviewee’s direct manager."));
@@ -254,7 +273,8 @@ public sealed class FeedbackService(
             db.Add(round); await db.SaveChangesAsync(ct); id = round.Id;
             foreach (var (employee, matchedReviewers) in reviewersByEmployee)
                 foreach (var reviewer in matchedReviewers)
-                    db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });
+                    db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer,
+                        Perspective = useReportingRelationships ? Relationship(eligible[employee], eligible[reviewer]) : perspective });
             Log(actor, id, "Create", new { name, cycle, due, kind, employees, reviewers, perspective });
         }, ct);
         return id;

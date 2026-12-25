@@ -127,5 +127,8 @@
   "Loading form…": "正在加载表单…",
   "View": "查看",
   "Loading…": "正在加载…",
-  "The page could not be opened. Your current page is still here.": "无法打开页面。您当前的页面仍然保留。"
+  "The page could not be opened. Your current page is still here.": "无法打开页面。您当前的页面仍然保留。",
+  "Add reviewers for: {0}.": "请为以下人员添加评估人：{0}。",
+  "{0} · {1}": "{0} · {1}",
+  "{0}: {1} selected": "{0}：已选 {1} 人"
 }

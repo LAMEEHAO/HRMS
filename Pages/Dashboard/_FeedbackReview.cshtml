@@ -6,7 +6,7 @@
     var questions = FeedbackService.Read<string[]>(task.Round.QuestionsJson);
     var readOnly = task.Assignment.SubmittedAt != null || task.Round.State != "OPEN" || !Model.Can("edit");
     var answered = Model.Input.Answers.Count(a => a.Rating.HasValue);
-    string[] labels = [L["Rarely"].Value, L["Sometimes"].Value, L["Usually"].Value, L["Consistently"].Value, L["Exceptionally"].Value];
+    var labels = FeedbackModel.RatingLabels;
 }
 <a data-dashboard-return class="feedback-back" href="@Model.Link(tab: task.Assignment.SubmittedAt != null ? "submitted" : null)">@L["Back to Assigned to Me"]</a>
 <div class="feedback-notice"><strong>@L["Confidential feedback"]</strong><span>@L["Your answers are visible to authorized HR only. Colleagues receive an HR-written summary and grouped ratings, never reviewer names or raw comments."]</span></div>
@@ -19,7 +19,7 @@
     {
         var answer = Model.Input.Answers.ElementAtOrDefault(i);
         <fieldset class="feedback-card feedback-question" disabled="@readOnly"><legend><span class="feedback-question-number">@(i + 1)</span>@questions[i]</legend><span class="feedback-rating-label">@L["Choose the rating that best reflects your experience"]</span><div class="feedback-rating-options">
-        @for (var rating = 1; rating <= 5; rating++) { <label><input type="radio" name="Input.Answers[@i].Rating" value="@rating" checked="@(answer?.Rating == rating)" /><span><strong>@rating</strong>@labels[rating - 1]</span></label> }
+        @for (var rating = 1; rating <= labels.Count; rating++) { <label><input type="radio" name="Input.Answers[@i].Rating" value="@rating" checked="@(answer?.Rating == rating)" /><span><strong>@rating</strong>@L[labels[rating - 1]]</span></label> }
         </div><label class="feedback-comment-label" for="feedback-comment-@i">@L["Comment"] <span>@L["Optional · constructive examples help HR"]</span></label><textarea id="feedback-comment-@i" name="Input.Answers[@i].Comment" rows="3" maxlength="4000" placeholder="@L["What works well? What could improve?"]">@answer?.Comment</textarea></fieldset>
     }
     </div>

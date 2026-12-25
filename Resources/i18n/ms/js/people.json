@@ -127,5 +127,8 @@
   "Loading form…": "Memuatkan borang…",
   "View": "Lihat",
   "Loading…": "Memuatkan…",
-  "The page could not be opened. Your current page is still here.": "Halaman tidak dapat dibuka. Halaman semasa anda masih tersedia."
+  "The page could not be opened. Your current page is still here.": "Halaman tidak dapat dibuka. Halaman semasa anda masih tersedia.",
+  "Add reviewers for: {0}.": "Tambah penilai untuk: {0}.",
+  "{0} · {1}": "{0} · {1}",
+  "{0}: {1} selected": "{0}: {1} dipilih"
 }

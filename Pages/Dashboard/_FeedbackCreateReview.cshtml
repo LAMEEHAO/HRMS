@@ -1,10 +1,10 @@
 @model HrmsLogin.Pages.Dashboard.FeedbackModel
+@using HrmsLogin.Pages.Dashboard
 @{
     var stats = new[] { ("reviewees", "Reviewees", "user-check"), ("reviewers", "Reviewers", "messages"), ("assignments", "Assignments", "target"), ("questions", "Questions", "info") };
     var checks = new[] {
-        ("coverage", "Every reviewee has reviewers", "Select reviewers for each reviewee."),
-        ("distinct", "No self-reviews or duplicates", "Use distinct reviewers and exclude self-reviews."),
-        ("perspective", "Each perspective can reach 3 responses", "Some reviewees have fewer than 3 reviewers in this perspective.")
+        ("coverage", "Each reviewee has at least 3 reviewers", "Add reviewers where needed."),
+        ("distinct", "No self-reviews or duplicates", "Use distinct reviewers and exclude self-reviews.")
     };
 }
 <fieldset class="feedback-step feedback-create-review" data-feedback-step hidden>
@@ -35,6 +35,22 @@
             <div class="feedback-review-detail-value"><strong data-feedback-date></strong><span class="feedback-pill" data-feedback-countdown></span></div>
         </section>
     </div>
+    <section class="feedback-review-questions">
+        <div class="feedback-review-detail-heading">
+            <h3>@L["Questions"]</h3>
+            <button type="button" class="feedback-text-button" data-feedback-edit="0" data-feedback-edit-field="Input.Questions" aria-label="@L["Edit questions"]">@L["Edit"]</button>
+        </div>
+        <ol class="feedback-question-preview" data-feedback-review-question-list></ol>
+        <div class="feedback-review-scale">
+            <h3>@L["Rating scale"]</h3>
+            <ol>
+                @foreach (var (label, index) in FeedbackModel.RatingLabels.Select((label, index) => (label, index)))
+                {
+                    <li><strong>@(index + 1)</strong> @L[label]</li>
+                }
+            </ol>
+        </div>
+    </section>
     <section class="feedback-review-readiness">
         <h3>@L["Readiness checklist"]</h3>
         <ul>
