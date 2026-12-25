@@ -520,7 +520,7 @@ public sealed partial class RoleModel
                 Metric("My pending requests", Number(pending), $"{recent.Select(x => x.Row.Module).Distinct().Count()} request types with recent activity", pendingModule, "clock", pending > 0 ? "Pending" : "", "my-space", priority: 41);
                 Panels.Add(new("My requests", pendingModule, recent.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(5).Select(x => x.Row).ToArray(), Section: "my-space"));
             }
-            if (await Access("my-payslip") is not null)
+            if (await Access("my-payslip") is { } payslipAccess)
             {
                 Actions.Add(new("View payslip", "", "", "my-payslip", "download", Section: "my-space"));
                 var pay = await (from p in db.Payslips.AsNoTracking()
@@ -528,8 +528,8 @@ public sealed partial class RoleModel
                                  where p.EmployeeID == me.Id && r.CompanyId == companyId &&
                                      (r.Status == "Approved" || r.Status == "Paid" || r.Status == "Bank File Sent" || r.Status == "Bank File Generated")
                                  orderby r.PayDate descending, r.PayrollRunID descending
-                                 select new { p.NetPay, r.PayPeriod }).FirstOrDefaultAsync(ct);
-                Metric("Latest payslip", pay is null ? "—" : Money(pay.NetPay), pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space", priority: 42);
+                                 select new { NetPay = payslipAccess.CanViewSensitive ? (decimal?)p.NetPay : null, r.PayPeriod }).FirstOrDefaultAsync(ct);
+                Metric("Latest payslip", pay?.NetPay is decimal netPay ? Money(netPay) : "—", pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space", priority: 42);
             }
             if (await Access("company-calendar") is not null)
             {

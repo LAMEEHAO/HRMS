@@ -1318,7 +1318,7 @@ namespace HrmsLogin.Pages.Payroll
         // STEP 6: MARK PAID + CREATE PAYSLIPS
         // ============================================================
 
-        public async Task<IActionResult> OnPostMarkPaidAsync(int batchId)
+        public async Task<IActionResult> OnPostMarkPaidAsync(int batchId, CancellationToken ct)
         {
             if (!IsHrOrAdmin())
             {
@@ -1326,72 +1326,78 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            var batch = await CompanyPayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == batchId
-            );
-
-            if (batch == null)
+            if (!await CompanyPayrollRuns.AnyAsync(run => run.PayrollRunID == batchId, ct))
                 return RedirectToPage();
 
-            if (batch.Status != "Bank File Sent")
-                return RedirectToPage();
-
-            // Create/update payslips from the final payroll items
-            await PublishPayslipsAsync(batch.PayrollRunID);
-
-            batch.Status = "Paid";
-            batch.PayDate = DateTime.Now;
-
-            var excludedEmployees = await CompanyPayrollItems
-                .Where(item => item.PayrollRunId == batch.PayrollRunID && item.IsExcluded)
-                .Select(item => item.EmployeeId)
-                .ToListAsync();
-            var bonuses = await _context
-                .EmployeeBonuses.Where(x =>
-                    x.CompanyId == batch.CompanyId && x.PayrollRunID == batch.PayrollRunID
-                )
-                .ToListAsync();
-            foreach (var bonus in bonuses)
+            return await PayslipWriteLock.RunAsync<IActionResult>(_context, batchId, async token =>
             {
-                if (excludedEmployees.Contains(bonus.EmployeeId))
-                    bonus.PayrollRunID = null;
-                else if (bonus.ApprovedAt != null && bonus.RejectedAt == null)
-                    bonus.PaidAt = DateTime.Now;
-            }
+                var batch = await CompanyPayrollRuns.FirstOrDefaultAsync(x =>
+                    x.PayrollRunID == batchId, token
+                );
 
-            if (excludedEmployees.Count != 0)
-            {
-                var overtime = await _context
-                    .EmployeeOvertimePay.Where(x =>
-                        x.PayrollRunID == batch.PayrollRunID
-                        && excludedEmployees.Contains(x.EmployeeID)
-                    )
-                    .ToListAsync();
-                foreach (var claim in overtime)
-                    claim.PayrollRunID = null;
+                if (batch == null)
+                    return RedirectToPage();
 
-                var carryOvers = await _context
-                    .PayrollCarryOverItems.Where(x =>
-                        x.TargetRunId == batch.PayrollRunID
-                        && x.Status == "Applied"
-                        && excludedEmployees.Contains(x.EmployeeId)
+                if (batch.Status != "Bank File Sent")
+                    return RedirectToPage();
+
+                // Create/update payslips from the final payroll items
+                await PublishPayslipsAsync(batch.PayrollRunID, token);
+
+                batch.Status = "Paid";
+                batch.PayDate = DateTime.Now;
+
+                var excludedEmployees = await CompanyPayrollItems
+                    .Where(item => item.PayrollRunId == batch.PayrollRunID && item.IsExcluded)
+                    .Select(item => item.EmployeeId)
+                    .ToListAsync(token);
+                var bonuses = await _context
+                    .EmployeeBonuses.Where(x =>
+                        x.CompanyId == batch.CompanyId && x.PayrollRunID == batch.PayrollRunID
                     )
-                    .ToListAsync();
-                foreach (var item in carryOvers)
+                    .ToListAsync(token);
+                foreach (var bonus in bonuses)
                 {
-                    item.TargetRunId = null;
-                    item.AppliedAt = null;
-                    item.Status = "Pending";
+                    if (excludedEmployees.Contains(bonus.EmployeeId))
+                        bonus.PayrollRunID = null;
+                    else if (bonus.ApprovedAt != null && bonus.RejectedAt == null)
+                        bonus.PaidAt = DateTime.Now;
                 }
-            }
 
-            await _context.SaveChangesAsync();
+                if (excludedEmployees.Count != 0)
+                {
+                    var overtime = await _context
+                        .EmployeeOvertimePay.Where(x =>
+                            x.PayrollRunID == batch.PayrollRunID
+                            && excludedEmployees.Contains(x.EmployeeID)
+                        )
+                        .ToListAsync(token);
+                    foreach (var claim in overtime)
+                        claim.PayrollRunID = null;
 
-            TempData["Toast"] = Loc.T(
-                "Payroll finalized! Funds marked as Paid and payslips published."
-            );
+                    var carryOvers = await _context
+                        .PayrollCarryOverItems.Where(x =>
+                            x.TargetRunId == batch.PayrollRunID
+                            && x.Status == "Applied"
+                            && excludedEmployees.Contains(x.EmployeeId)
+                        )
+                        .ToListAsync(token);
+                    foreach (var item in carryOvers)
+                    {
+                        item.TargetRunId = null;
+                        item.AppliedAt = null;
+                        item.Status = "Pending";
+                    }
+                }
 
-            return RedirectToPage();
+                await _context.SaveChangesAsync(token);
+
+                TempData["Toast"] = Loc.T(
+                    "Payroll finalized! Funds marked as Paid and payslips published."
+                );
+
+                return RedirectToPage();
+            }, ct) ?? StatusCode(StatusCodes.Status409Conflict);
         }
 
         // ============================================================
@@ -1749,16 +1755,17 @@ namespace HrmsLogin.Pages.Payroll
         // CREATE / UPDATE PAYSLIPS
         // ============================================================
 
-        private async Task PublishPayslipsAsync(int payrollRunId)
+        private async Task PublishPayslipsAsync(int payrollRunId, CancellationToken ct)
         {
             var items = await CompanyPayrollItems
                 .Where(x => x.PayrollRunId == payrollRunId && !x.IsExcluded)
-                .ToListAsync();
+                .ToListAsync(ct);
 
             var existingPayslips = (
                 await _context.Payslips
                     .Where(x => x.PayrollRunID == payrollRunId && x.EmployeeID.HasValue)
-                    .ToListAsync()
+                    .OrderBy(x => x.PayslipID)
+                    .ToListAsync(ct)
             )
                 .GroupBy(x => x.EmployeeID!.Value)
                 .ToDictionary(g => g.Key, g => g.First());
