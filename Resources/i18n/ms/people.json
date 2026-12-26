@@ -2346,5 +2346,7 @@
   "The person the reviewee reports to.": "Individu yang menyelia pekerja yang dinilai.",
   "Someone who reports to the reviewee.": "Pekerja di bawah penyeliaan individu yang dinilai.",
   "Someone who shares the reviewee’s manager.": "Individu yang mempunyai penyelia yang sama dengan pekerja yang dinilai.",
-  "Someone else who has worked with the reviewee.": "Individu lain yang pernah bekerja dengan pekerja yang dinilai."
+  "Someone else who has worked with the reviewee.": "Individu lain yang pernah bekerja dengan pekerja yang dinilai.",
+  "No pending assignments.": "Tiada tugasan belum selesai.",
+  "Task": "Tugasan"
 }

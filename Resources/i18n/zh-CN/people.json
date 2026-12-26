@@ -2346,5 +2346,7 @@
   "The person the reviewee reports to.": "被评估者的直属上级。",
   "Someone who reports to the reviewee.": "直接向被评估者汇报的人。",
   "Someone who shares the reviewee’s manager.": "与被评估者有相同直属上级的人。",
-  "Someone else who has worked with the reviewee.": "曾与被评估者共事的其他人。"
+  "Someone else who has worked with the reviewee.": "曾与被评估者共事的其他人。",
+  "No pending assignments.": "没有待处理的任务。",
+  "Task": "任务"
 }

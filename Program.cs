@@ -503,6 +503,7 @@ builder.Services.AddScoped<AppraisalTaskService>();
 builder.Services.AddScoped<TaskAttachmentService>();
 builder.Services.AddScoped<TaskAttachmentLinks>();
 builder.Services.AddScoped<FeedbackService>();
+builder.Services.AddScoped<IAssignedWorkService, AssignedWorkService>();
 builder.Services.AddScoped<CompensationReviewService>();
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<AssetExitClearanceService>();

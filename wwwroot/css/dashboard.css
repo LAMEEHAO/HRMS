@@ -15521,3 +15521,8 @@ body.modal-open {
     padding: 12px 14px 20px;
   }
 }
+
+.sidebar-navigation [data-assigned-empty="true"],
+.sidebar-navigation [data-sidebar-administration]:not(:has(~ .nav-group:not([data-assigned-empty="true"]))) {
+  display: none !important;
+}

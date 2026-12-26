@@ -74,25 +74,12 @@
             ?? DashboardCatalog.FindByRoleCode(roleCode);
         var feedback = Context.RequestServices.GetService<FeedbackService>();
         var hasFeedbackMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => AppraisalAuthorization.FeedbackSlugs.Contains(i.Slug)) == true;
-        var hasAssignedReviews = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug is "assigned-peer-reviews" or "assigned-360-reviews") == true;
         var isEmployeeRole = string.Equals(roleCode, "EMPLOYEE", StringComparison.OrdinalIgnoreCase);
-        var hasAssignedQueue = definition is not null && definition.Groups.SelectMany(group => group.Items)
+        var hasAssignedQueue = definition is not null && definition.Groups.SelectMany(g => g.Items)
             .Concat(definition.TopLevelItems).Any(item => AppraisalAuthorization.IsAssignedQueue(item.Slug));
         var feedbackReady = hasFeedbackMenu && PictureDb.CompanyAuthorizationEnabled && feedback != null && await feedback.Ready(Context.RequestAborted);
-        var feedbackPending = feedbackReady && hasAssignedReviews ? await feedback!.Pending(Context.RequestAborted, skipReadyCheck: true) : 0;
-        var showAssignedQueue = true;
-        if (isEmployeeRole && hasAssignedQueue)
-        {
-            // The merged sidebar entry can use an appraisal route even when feedback tasks are available.
-            if (!(feedbackReady && hasAssignedReviews) && feedback is not null)
-                feedbackPending = await feedback.Pending(Context.RequestAborted);
-
-            var appraisal = Context.RequestServices.GetService<AppraisalService>();
-            var pendingAppraisals = appraisal is not null && feedbackPending == 0
-                ? (await appraisal.AssignedAppraisalQueueAsync(Context.RequestAborted)).Pending
-                : 0;
-            showAssignedQueue = pendingAppraisals > 0 || feedbackPending > 0;
-        }
+        var pendingCount = hasAssignedQueue && Context.RequestServices.GetService<IAssignedWorkService>() is { } assignedWork
+            ? (await assignedWork.PendingAsync(Context.RequestAborted)).Count : 0;
         var hasAnnouncementsMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug == CommunicationsService.Announcements) == true;
         var commsService = hasAnnouncementsMenu ? Context.RequestServices.GetService<CommunicationsService>() : null;
         var unreadAnnouncements = commsService is not null ? await commsService.UnreadAnnouncementCountAsync(User, Context.RequestAborted) : 0;
@@ -113,7 +100,9 @@
             "team-employee-list" => "team",
             _ => null
         };
-        static string SidebarPage(string slug) => EmployeeDirectoryScope(slug) is not null
+        static string SidebarPage(string slug) => AppraisalAuthorization.IsAssignedQueue(slug)
+            ? "/Dashboard/AssignedWork"
+            : EmployeeDirectoryScope(slug) is not null
             ? "/Dashboard/EmployeeList"
             : slug switch
             {
@@ -213,8 +202,6 @@
                     report.Id != employeeId && report.IsActive && report.DeletedAt == null, Context.RequestAborted);
         }
 
-        bool ShowSidebarItem(DashboardNavItem item) => showAssignedQueue || !AppraisalAuthorization.IsAssignedQueue(item.Slug);
-
         var isUnassigned = string.IsNullOrWhiteSpace(roleCode) || string.Equals(roleCode, "UNASSIGNED", StringComparison.OrdinalIgnoreCase);
         var logoCache = Context.RequestServices.GetService<IMemoryCache>();
         var logoNavOptions = Context.RequestServices.GetService<IOptions<NavigationOptions>>();
@@ -306,10 +293,11 @@
                 </div>
 
                 <span class="navigation-label">@L["Workspace"]</span>
-                @foreach (var item in definition.TopLevelItems.Where(ShowSidebarItem).Select(WithSidebarTitle))
+                @foreach (var item in definition.TopLevelItems.Select(WithSidebarTitle))
                 {
-                    <div class="nav-menu-row nav-top-page-row">
-                        <a class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
+                    var isAssignedQueue = AppraisalAuthorization.IsAssignedQueue(item.Slug);
+                    <div class="nav-menu-row nav-top-page-row" data-assigned-empty="@(isAssignedQueue ? (pendingCount == 0 ? "true" : "false") : null)">
+                        <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
                            asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug"
                            asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)"
                            asp-route-scope="@EmployeeDirectoryScope(item.Slug)" data-nav-search="@L["Workspace"] @L[item.Title] @L[item.AccessNote] Workspace @item.Title @item.AccessNote">
@@ -327,17 +315,18 @@
                 @foreach (var group in definition.Groups.OrderBy(g => g.IsWorkspace ? 0 : 1))
                 {
                     if (!showMyTeam && group.ModuleCode == "MY_TEAM") continue;
-                    var sidebarItems = group.Items.Where(ShowSidebarItem).ToArray();
+                    var sidebarItems = group.Items;
                     if (!sidebarItems.Any(item => !item.IsSection)) continue;
 
                     if (!group.IsWorkspace && !administrationHeadingShown)
                     {
                         administrationHeadingShown = true;
-                        <span class="navigation-label">@L["Administration"]</span>
+                        <span class="navigation-label" data-sidebar-administration>@L["Administration"]</span>
                     }
+                    var assignedOnly = sidebarItems.Where(item => !item.IsSection).All(item => AppraisalAuthorization.IsAssignedQueue(item.Slug));
                     var groupActive = sidebarItems.Any(x => x.Slug == currentModule || (currentModule ==
             RecruitmentModuleSlugs.MyInterviews && x.Slug == RecruitmentModuleSlugs.Canonical));
-                    <details class="nav-group" data-nav-group-code="@group.ModuleCode" open="@(groupActive || group.ModuleCode == "MY_SPACE" ? "open" : null)">
+                    <details class="nav-group" data-nav-group-code="@group.ModuleCode" data-assigned-only="@(assignedOnly ? "true" : null)" data-assigned-empty="@(assignedOnly ? (pendingCount == 0 ? "true" : "false") : null)" open="@(groupActive || group.ModuleCode == "MY_SPACE" ? "open" : null)">
                         <template data-nav-group-icon>@await Html.PartialAsync("_DashboardIcon", group.Icon)</template>
                         <summary class="nav-group-summary @(groupActive ? "active" : "")">
                             <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
@@ -369,8 +358,9 @@
                                 }
                                 else
                                 {
-                                        <div class="nav-menu-row" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
-                                            <a class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@L["{0} pending reviews", feedbackPending]">@feedbackPending</span> } }@if (item.Slug == CommunicationsService.Announcements && unreadAnnouncements > 0) { <span class="feedback-nav-count" data-announcement-unread-badge aria-label="@L["{0} unread announcements", unreadAnnouncements]">@unreadAnnouncements</span> }</a>
+                                        var isAssignedQueue = AppraisalAuthorization.IsAssignedQueue(item.Slug);
+                                        <div class="nav-menu-row" data-assigned-empty="@(isAssignedQueue ? (pendingCount == 0 ? "true" : "false") : null)" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
+                                            <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (isAssignedQueue) { <span class="feedback-nav-count" data-assigned-count aria-label="@L["{0} pending reviews", pendingCount]">@pendingCount</span> } else if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug) && !feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> }@if (item.Slug == CommunicationsService.Announcements && unreadAnnouncements > 0) { <span class="feedback-nav-count" data-announcement-unread-badge aria-label="@L["{0} unread announcements", unreadAnnouncements]">@unreadAnnouncements</span> }</a>
                                             @await Html.PartialAsync("_SidebarPageInformation", item)
                                         </div>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>

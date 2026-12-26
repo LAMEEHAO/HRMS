@@ -53,15 +53,29 @@ public sealed class FeedbackService(
 
     public async Task<int> Pending(CancellationToken ct, bool skipReadyCheck)
     {
-        if (!db.CompanyAuthorizationEnabled || (!skipReadyCheck && !await Ready(ct))) return 0;
+        var tasks = await PendingFeedbackQueryAsync(ct, skipReadyCheck);
+        return tasks is null ? 0 : await tasks.CountAsync(ct);
+    }
+
+    internal async Task<IReadOnlyList<AssignedWorkItem>> AssignedFeedbackTasksAsync(CancellationToken ct)
+    {
+        var tasks = await PendingFeedbackQueryAsync(ct, skipReadyCheck: false);
+        return tasks is null ? [] : await tasks.ToListAsync(ct);
+    }
+
+    private async Task<IQueryable<AssignedWorkItem>?> PendingFeedbackQueryAsync(CancellationToken ct, bool skipReadyCheck)
+    {
+        if (!db.CompanyAuthorizationEnabled || (!skipReadyCheck && !await Ready(ct))) return null;
         var access = await authorization.PendingFeedbackAccessAsync(ct);
-        if (access is not { } actor || actor.Kinds.Length == 0) return 0;
-        return await (from assignment in db.Set<FeedbackAssignment>()
-                      join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
-                      where round.CompanyId == actor.CompanyId && actor.Kinds.Contains(round.Kind)
-                          && round.State == "OPEN" && assignment.ReviewerId == actor.EmployeeId
-                          && assignment.SubmittedAt == null
-                      select assignment.Id).CountAsync(ct);
+        if (access is not { } actor || actor.Kinds.Length == 0) return null;
+        return from assignment in db.Set<FeedbackAssignment>()
+               join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
+               join employee in db.Employees on assignment.EmployeeId equals employee.Id
+               where round.CompanyId == actor.CompanyId && employee.CompanyId == actor.CompanyId && actor.Kinds.Contains(round.Kind)
+                   && round.State == "OPEN" && assignment.ReviewerId == actor.EmployeeId && assignment.SubmittedAt == null
+               select new AssignedWorkItem(assignment.Id,
+                   round.Kind == "PEER" ? "assigned-peer-reviews" : "assigned-360-reviews",
+                   employee.FullName, round.Name, round.DueDate, round.Kind == "PEER" ? "Peer feedback" : "360° Feedback");
     }
     public async Task Denied(long id, string operation, CancellationToken ct)
     {
