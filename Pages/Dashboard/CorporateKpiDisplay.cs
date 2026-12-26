@@ -27,12 +27,12 @@ public static class CorporateKpiDisplay
 
     public static IReadOnlyList<(string Code, string Label, string Icon, string Meaning)> Legend =>
     [
-        ("met", Loc.T("Target met"), "✓", Loc.T("Green · actual meets the target")),
-        ("behind", Loc.T("Target not met"), "↘", Loc.T("Amber · actual falls short before the due date")),
-        ("overdue", Loc.T("Overdue"), "!", Loc.T("Red · due today or earlier without meeting the target")),
-        ("missing", Loc.T("No actual yet"), "◷", Loc.T("Blue-gray · no result recorded (Due soon within 7 days)")),
-        ("draft", Loc.T("Draft"), "✎", Loc.T("Neutral dashed outline · not published")),
-        ("archived", Loc.T("Archived"), "▤", Loc.T("Slate gray · excluded from active scoring"))
+        ("met", Loc.T("Target met"), "✓", Loc.T("The recorded result meets the target.")),
+        ("behind", Loc.T("Target not met"), "↘", Loc.T("The result falls short and the due date is still ahead.")),
+        ("overdue", Loc.T("Overdue"), "!", Loc.T("Due today or earlier, with the target still unmet.")),
+        ("missing", Loc.T("No actual yet"), "◷", Loc.T("No result recorded. Shows as Due soon within 7 days of the due date.")),
+        ("draft", Loc.T("Draft"), "✎", Loc.T("The KPI has yet to be published.")),
+        ("archived", Loc.T("Archived"), "▤", Loc.T("The KPI no longer counts toward active scoring."))
     ];
 
     public static (string Code, string Label, string Icon) Status(AppraisalObjectiveRow row, DateOnly today)
