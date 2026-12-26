@@ -858,7 +858,8 @@ public sealed partial class MyProfileModel(
             UpdatedBy = userId
         };
         db.EmployeeDocuments.Add(record);
-        audit.Record("EmployeeDocument", AuditAction.Create, record.Id, "Employee uploaded a document to their own profile.", new { employeeId = Employee.Id, originalName });
+        audit.Record("EmployeeDocument", AuditAction.Create, record.Id, "Employee uploaded a document to their own profile.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, after = new { record.DocumentTypeId, record.IssueDate, record.ExpiryDate } });
 
         try
         {
@@ -891,12 +892,14 @@ public sealed partial class MyProfileModel(
             cancellationToken);
         if (record is null) return NotFound();
 
+        var before = new { record.DocumentTypeId, record.IssueDate, record.ExpiryDate };
         record.DocumentTypeId = document.DocumentTypeId;
         record.IssueDate = document.IssueDate;
         record.ExpiryDate = document.ExpiryDate;
         record.UpdatedAt = DateTimeOffset.UtcNow;
         record.UpdatedBy = CurrentUserId();
-        audit.Record("EmployeeDocument", AuditAction.Update, record.Id, "Employee updated document metadata on their own profile.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeDocument", AuditAction.Update, record.Id, "Employee updated document metadata on their own profile.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, before, after = new { record.DocumentTypeId, record.IssueDate, record.ExpiryDate } });
         await db.SaveChangesAsync(cancellationToken);
 
         SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Document details saved.");
@@ -920,7 +923,13 @@ public sealed partial class MyProfileModel(
         record.DeletedAt = DateTimeOffset.UtcNow;
         record.UpdatedAt = DateTimeOffset.UtcNow;
         record.UpdatedBy = CurrentUserId();
-        audit.Record("EmployeeDocument", AuditAction.Delete, record.Id, "Employee removed a document from their own profile.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeDocument", AuditAction.Delete, record.Id, "Employee removed a document from their own profile.",
+            new
+            {
+                employeeId = Employee.Id, companyId = Employee.CompanyId,
+                before = new { Removed = false },
+                after = new { Removed = true }
+            });
         await db.SaveChangesAsync(cancellationToken);
 
         SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Document removed from your profile.");

@@ -363,13 +363,21 @@ public sealed class EmployeeListModel(
                 if (!e.IsActive || oldStatus == "NOTICE") throw new EmployeeRuleException(Loc.T("Use the Reactivate action before editing this employee."));
                 if (oldStatus == "CONFIRMED" && status.ValueCode == "PROBATION") throw new EmployeeRuleException(Loc.T("Confirmed employment cannot return to probation through Edit."));
                 var changeType = await lifecycle.ReferenceAsync("EMPLOYEE_CHANGE_TYPE", "EMPLOYMENT_UPDATE", cancellationToken);
+                var changes = new List<AuditChange>();
                 void Track(string field, object? oldValue, object? newValue)
                 {
                     var before = Convert.ToString(oldValue, System.Globalization.CultureInfo.InvariantCulture);
                     var after = Convert.ToString(newValue, System.Globalization.CultureInfo.InvariantCulture);
-                    if (before != after) db.EmployeeChangeHistories.Add(new EmployeeChangeHistory {
+                    if (before == after) return;
+                    db.EmployeeChangeHistories.Add(new EmployeeChangeHistory {
                         EmployeeId = e.Id, ChangeTypeId = changeType, FieldName = field, OldValue = before,
                         NewValue = after, ChangedBy = CurrentUserId(), ChangedAt = now });
+                    changes.Add(new AuditChange
+                    {
+                        Field = field,
+                        OldValue = field == "status_id" ? oldStatus : oldValue,
+                        NewValue = field == "status_id" ? status.ValueCode : newValue
+                    });
                 }
                 if (!EmployeeFieldValidation.IsValidPersonName(Input.FullName))
                     throw new EmployeeRuleException(Loc.T("Enter a valid full name using letters and Malaysian name punctuation only."));
@@ -393,8 +401,9 @@ public sealed class EmployeeListModel(
                 e.StatusId = status.Id; e.IsActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode);
                 e.ConfirmationDate = Input.ConfirmationDate; e.ProbationEndDate = Input.ProbationEndDate; lifecycle.Touch(e);
                 await db.SaveChangesAsync(cancellationToken);
-                audit.Record("Employee", AuditAction.Update, e.Id,
-                    "Employee information updated.", new { e.EmployeeNo, companyId = _companyId });
+                if (changes.Count > 0)
+                    audit.Record("Employee", AuditAction.Update, e.Id,
+                        "Employee information updated.", new { companyId = _companyId, changes });
                 return e;
             }, cancellationToken);
             if (courseAccess is not null && employee.IsActive)

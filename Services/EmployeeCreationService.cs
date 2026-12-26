@@ -247,7 +247,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 emergencyContacts = plan.Emergency.Count, dependants = plan.Dependants.Count, education = plan.Education.Count,
                 employmentHistory = plan.History.Count, hasStatutory = plan.HasStatutory, hasBank = plan.BankDigits != null,
                 hasProfilePicture = options?.ProfilePicture != null,
-                duplicateIdentityAcknowledged = duplicate
+                duplicateIdentityAcknowledged = duplicate,
+                after = new { e.EmployeeNo, e.DateOfJoining, e.EmploymentTypeId, e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId, e.IsActive }
             });
 
             UserAccount? account = null;
@@ -306,7 +307,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         audit.Record("UserAccount", AuditAction.Create, account.Id, $"Login account created from {source}.", new
         {
             userId = account.Id, employeeId = employee.Id, roleId = group.Id, companyId = lifecycle.CompanyId,
-            email = account.Email, mustChangePassword = true, source
+            email = account.Email, mustChangePassword = true, source,
+            after = new { account.IsActive, RoleId = group.Id }
         });
         // Membership is read live (not cached) by NavigationPermissionService, and this user
         // has no cached menu yet, so the navigation cache signal does not need a bump.

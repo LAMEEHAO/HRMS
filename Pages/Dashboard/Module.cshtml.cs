@@ -70,7 +70,8 @@ public sealed class ModuleModel(
         // The former promotion, transfer, department/position and history links all
         // opened this same workflow. Canonicalize old bookmarks before looking up
         // their now-inactive module rows.
-        if (RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
+        if (moduleSlug.Equals(RetiredModuleSlugs.EmploymentManagementSlug, StringComparison.OrdinalIgnoreCase)
+            || RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
             return RedirectToPage(
                 "/Dashboard/EmployeeLifecycle",
                 new

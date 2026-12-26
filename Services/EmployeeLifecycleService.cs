@@ -211,12 +211,13 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
             if (!employee.IsActive || !employee.ConfirmationDate.HasValue)
                 throw new EmployeeRuleException(Loc.T("Open Edit employee and choose the correct status manually; this record cannot be confirmed automatically."));
 
+            var before = new { Status = oldCode, employee.ProbationEndDate };
             employee.StatusId = await ReferenceAsync("EMPLOYMENT_STATUS", "CONFIRMED", ct);
             employee.ProbationEndDate = null;
             Touch(employee);
             audit.Record("Employee", AuditAction.Update, employee.Id,
                 "Legacy employment status reconciled to Confirmed.",
-                new { companyId = CompanyId, employee.EmployeeNo, previousStatus = oldCode, status = "CONFIRMED" });
+                new { companyId = CompanyId, before, after = new { Status = "CONFIRMED", employee.ProbationEndDate } });
             return employee;
         }, ct);
 
@@ -433,9 +434,10 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
 
             audit.Record("EmployeeAssignment", AuditAction.Update, e.Id, "Employee assignment changed.", new
             {
-                input.EffectiveDate, reason.Id, companyId = CompanyId,
+                companyId = CompanyId,
                 before,
-                after = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId }
+                after = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId },
+                input.EffectiveDate
             });
 
             return (e.Id, e.CompanyId, before.DepartmentId != e.DepartmentId, false);
@@ -473,7 +475,17 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
             throw new EmployeeRuleException(Loc.T("Enter a notice date from hire date through today and a last working date on or after notice."));
         var type = await ValidateReferenceAsync(input.ExitTypeId, "EXIT_TYPE", ct);
         await ValidateReferenceAsync(input.ReasonId, "EXIT_REASON", ct);
-        var statusCode = type.ValueCode switch { "RESIGNATION" => "RESIGNED", "TERMINATION" => "TERMINATED", _ => "ENDED" };
+        var statusCode = noticeOnly ? "NOTICE" : type.ValueCode switch
+        {
+            "RESIGNATION" => "RESIGNED",
+            "TERMINATION" => "TERMINATED",
+            _ => "ENDED"
+        };
+        var previousStatus = await db.ReferenceValues.Where(r => r.Id == e.StatusId)
+            .Select(r => r.ValueCode).SingleOrDefaultAsync(ct);
+        var previousNotice = e.ResignationDate;
+        var previousLastDay = e.LastWorkingDate;
+        var wasActive = e.IsActive;
         if (!noticeOnly)
         {
             if (input.LastWorkingDate > today)
@@ -491,13 +503,25 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
         var pendingExits = await db.EmployeeExits.Where(x => x.EmployeeId == e.Id && x.CompletedAt == null && x.DeletedAt == null).Take(2).ToListAsync(ct);
         if (pendingExits.Count > 1) throw new EmployeeRuleException(Loc.T("This employee has multiple unfinished exit records. Ask HR to reconcile them before continuing."));
         var pending = pendingExits.SingleOrDefault();
+        var before = new
+        {
+            Status = previousStatus, IsActive = wasActive,
+            NoticeDate = previousNotice, LastWorkingDate = previousLastDay,
+            ExitTypeId = pending?.ExitTypeId, ExitReasonId = pending?.ExitReasonId
+        };
         if (pending == null) { pending = new EmployeeExit { EmployeeId = e.Id, CreatedAt = DateTimeOffset.UtcNow, CreatedBy = Actor }; db.EmployeeExits.Add(pending); }
         pending.ExitTypeId = type.Id; pending.ExitReasonId = input.ReasonId; pending.NoticeDate = input.NoticeDate; pending.LastWorkingDate = input.LastWorkingDate;
         pending.InterviewNotes = input.Remarks; pending.UpdatedAt = DateTimeOffset.UtcNow; pending.UpdatedBy = Actor;
         pending.CompletedAt = noticeOnly ? null : DateTimeOffset.UtcNow;
         if (!noticeOnly)
             await AssetExitClearanceService.OpenForFinalizedExitAsync(db, audit, e, pending, Actor, ct);
-        audit.Record("EmployeeExit", AuditAction.Update, e.Id, noticeOnly ? "Employee notice recorded." : "Employee exit finalized and linked logins disabled.", new { input.NoticeDate, input.LastWorkingDate, input.ExitTypeId });
+        audit.Record("EmployeeExit", AuditAction.Update, e.Id,
+            noticeOnly ? "Employee notice recorded." : "Employee exit finalized and linked logins disabled.",
+            new
+            {
+                companyId = CompanyId, before,
+                after = new { Status = statusCode, e.IsActive, pending.NoticeDate, pending.LastWorkingDate, pending.ExitTypeId, pending.ExitReasonId }
+            });
         return true;
     }, ct);
 
@@ -511,7 +535,7 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
             Touch(report);
             await SyncAssignmentSuperiorAsync(report, null, today, $"Supervisor {employee.EmployeeNo} exited.", ct);
             audit.Record("EmployeeAssignment", AuditAction.Update, report.Id, "Supervisor cleared after employee exit.",
-                new { previousSupervisorId = employee.Id });
+                new { companyId = CompanyId, before = new { SuperiorId = employee.Id }, after = new { report.SuperiorId } });
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -537,6 +561,9 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
         var users = await db.Users.Where(u => u.EmployeeId == employee.Id && u.DeletedAt == null).ToListAsync(ct);
         foreach (var user in users)
         {
+            if (user.IsActive)
+                audit.Record("UserAccount", AuditAction.Update, user.Id, "Login disabled after employee exit.",
+                    new { companyId = CompanyId, employeeId = employee.Id, before = new { IsActive = true }, after = new { IsActive = false } });
             user.IsActive = false;
             user.UpdatedAt = now;
             user.UpdatedBy = Actor;
@@ -583,15 +610,30 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
             var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
             if (await HeadcountWarningAsync(p.Id, e.Id, ct) is { } warning && !input.AcknowledgeWarning)
                 throw new EmployeeRuleException(warning + " " + Loc.T("Confirm the warning to continue."));
+            var before = new
+            {
+                Status = status, e.IsActive, e.ResignationDate, e.LastWorkingDate,
+                e.BranchId, e.PositionId, e.DepartmentId, e.JobGradeId, e.SuperiorId
+            };
             await CloseAssignmentAsync(e, input.EffectiveDate.AddDays(-1), ct);
             e.BranchId = input.BranchId; e.PositionId = p.Id; e.DepartmentId = p.DepartmentId; e.JobGradeId = p.JobGradeId; e.SuperiorId = input.SuperiorId;
-            e.StatusId = await ReferenceAsync("EMPLOYMENT_STATUS", e.ConfirmationDate.HasValue ? "CONFIRMED" : "PROBATION", ct);
+            var newStatus = e.ConfirmationDate.HasValue ? "CONFIRMED" : "PROBATION";
+            e.StatusId = await ReferenceAsync("EMPLOYMENT_STATUS", newStatus, ct);
             e.IsActive = true; e.ResignationDate = null; e.LastWorkingDate = null; Touch(e);
             OpenAssignment(e, input.EffectiveDate, input.ReasonId, input.Remarks);
             foreach (var pending in await db.EmployeeExits.Where(x => x.EmployeeId == e.Id && x.CompletedAt == null && x.DeletedAt == null).ToListAsync(ct))
             { pending.DeletedAt = DateTimeOffset.UtcNow; pending.UpdatedAt = DateTimeOffset.UtcNow; pending.UpdatedBy = Actor; }
             // Login re-enablement stays an explicit account administration decision.
-            audit.Record("Employee", AuditAction.Update, e.Id, "Employee reactivated; account access must be reviewed separately.", new { input.EffectiveDate, input.ReasonId });
+            audit.Record("Employee", AuditAction.Update, e.Id, "Employee reactivated; account access must be reviewed separately.",
+                new
+                {
+                    companyId = CompanyId, before, input.EffectiveDate,
+                    after = new
+                    {
+                        Status = newStatus, e.IsActive, e.ResignationDate, e.LastWorkingDate,
+                        e.BranchId, e.PositionId, e.DepartmentId, e.JobGradeId, e.SuperiorId
+                    }
+                });
 
             return (e.Id, e.CompanyId);
         }, ct);

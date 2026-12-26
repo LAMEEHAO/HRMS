@@ -230,7 +230,8 @@ public static class AuditTrailDisplay
     };
 
     private static string FieldLabel(string entity, string field) =>
-        AppraisalFields(entity)?.TryGetValue(field, out var label) == true ? Loc.T(label) : field;
+        (AppraisalFields(entity) ?? EmployeeAuditDetails.Fields(entity))?.TryGetValue(field, out var label) == true
+            ? Loc.T(label) : field;
 
     private static bool HasRecordedChange(JsonElement? previous, JsonElement current)
     {
@@ -241,18 +242,15 @@ public static class AuditTrailDisplay
 
     private static bool Permitted(string entity, string field)
     {
-        if (AppraisalFields(entity) is { } fields)
+        if ((AppraisalFields(entity) ?? EmployeeAuditDetails.Fields(entity)) is { } fields)
             return fields.ContainsKey(field);
         if (
             HrSetupAudit.Permitted(entity, field)
             || (entity == "Asset" && AssetAudit.Permitted(field))
         )
             return true;
-        if (
-            entity == "UserAccount"
-            && field.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)
-        )
-            return true;
+        if (EmployeeAuditDetails.IsEmployeeEvent(entity))
+            return false;
         if (entity == "RecruitmentFormConfig")
             return true;
         // Entity-specific schemas: a LeaveType payload cannot smuggle salary fields into a leave viewer.
@@ -557,6 +555,7 @@ public static class AuditTrailDisplay
                                         Value(Get(item, "newValue"))
                                     )
                                 );
+                    var employeeEvent = EmployeeAuditDetails.IsEmployeeEvent(log.EntityType);
                     var before = log.EntityType == "AppraisalCycle" && log.ActionTypeId == 158
                         ? null
                         : Get(root, "before");
@@ -572,18 +571,29 @@ public static class AuditTrailDisplay
                             var previous = before is { ValueKind: JsonValueKind.Object } b
                                 ? Get(b, property.Name)
                                 : null;
-                            if (AppraisalFields(log.EntityType) != null && !HasRecordedChange(previous, property.Value))
+                            if ((employeeEvent || AppraisalFields(log.EntityType) != null) && !HasRecordedChange(previous, property.Value))
                                 continue;
                             changes.Add(new(FieldLabel(log.EntityType, property.Name), Value(previous), Value(property.Value)));
                         }
-                    foreach (
-                        var p in root.EnumerateObject()
-                            .Where(p =>
-                                ScalarFields.Contains(p.Name) && Permitted(log.EntityType, p.Name)
-                            )
-                            .Take(30)
-                    )
-                        changes.Add(new(p.Name, "—", Value(p.Value)));
+                    if (employeeEvent)
+                    {
+                        // Older events may contain an after value or just the names of private fields.
+                        if (after is null && changes.Count == 0 && EmployeeAuditDetails.Fields(log.EntityType) is { } employeeFields)
+                            foreach (var property in root.EnumerateObject().Where(p => employeeFields.ContainsKey(p.Name)).Take(30))
+                                changes.Add(new(FieldLabel(log.EntityType, property.Name), "—", Value(property.Value)));
+
+                        if (Get(root, "changedFields") is { ValueKind: JsonValueKind.Array } privateFields)
+                            foreach (var field in privateFields.EnumerateArray().Take(30))
+                                if (field.ValueKind == JsonValueKind.String
+                                    && EmployeeAuditDetails.PrivateFieldLabel(field.GetString()!) is { } privateLabel)
+                                    changes.Add(new(Loc.T(privateLabel), Loc.T("Restricted"), Loc.T("Restricted")));
+                    }
+                    else
+                    {
+                        foreach (var property in root.EnumerateObject()
+                            .Where(p => ScalarFields.Contains(p.Name) && Permitted(log.EntityType, p.Name)).Take(30))
+                            changes.Add(new(property.Name, "—", Value(property.Value)));
+                    }
                     if (changes.Count > 100)
                         changes.RemoveRange(100, changes.Count - 100);
                     if (changes.Count > 0)
