@@ -119,9 +119,9 @@ public sealed class CareerPageSetupModel(
             {
                 PublicSlug = CareerSlugHelper.ToSlug(company.CompanyCode) ?? CareerSlugHelper.ToSlug(company.CompanyName) ?? "careers",
                 IsEnabled = true,
-                IntroHeadline = $"Build your career at {company.CompanyName}",
-                IntroText = "Explore open positions and submit your application online.",
-                AccentColour = "#0f766e"
+                IntroHeadline = null,
+                IntroText = null,
+                AccentColour = CareerPortalService.DefaultAccentColour
             };
         }
 
@@ -142,6 +142,10 @@ public sealed class CareerPageSetupModel(
 
         // Normalization
         Input.PublicSlug = CareerSlugHelper.ToSlug(Input.PublicSlug) ?? string.Empty;
+        Input.IntroHeadline = string.IsNullOrWhiteSpace(Input.IntroHeadline) ? null : Input.IntroHeadline.Trim();
+        Input.IntroText = string.IsNullOrWhiteSpace(Input.IntroText) ? null : Input.IntroText.Trim();
+        Input.ContactEmail = string.IsNullOrWhiteSpace(Input.ContactEmail) ? null : Input.ContactEmail.Trim();
+        Input.PrivacyNoticeUrl = string.IsNullOrWhiteSpace(Input.PrivacyNoticeUrl) ? null : Input.PrivacyNoticeUrl.Trim();
         if (!string.IsNullOrWhiteSpace(Input.AccentColour))
         {
             Input.AccentColour = Input.AccentColour.Trim();

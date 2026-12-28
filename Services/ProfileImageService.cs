@@ -84,7 +84,13 @@ public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionS
                 RequestId = http.HttpContext?.TraceIdentifier,
                 MetadataJson = System.Text.Json.JsonSerializer.Serialize(new { operation = "PictureUpdated", imageId, previousManagedImageId = IsManaged(old) ? old![15..] : null, hadPreviousPicture = !string.IsNullOrEmpty(old), Width = processed.Width, Height = processed.Height }) });
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-            if (kind == "company") settingsCacheSignal?.Invalidate();
+            if (kind == "company")
+            {
+                settingsCacheSignal?.Invalidate();
+                var careerCache = http.HttpContext?.RequestServices.GetService<Microsoft.AspNetCore.OutputCaching.IOutputCacheStore>();
+                if (careerCache is not null)
+                    await careerCache.EvictByTagAsync("careers-cache", ct);
+            }
             return new SavedPicture(url, Convert.ToBase64String(target.Employee?.RowVersion ?? target.Company!.RowVersion), kind, id);
         });
     }

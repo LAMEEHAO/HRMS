@@ -184,4 +184,21 @@ public sealed class CareerPortalVisibilityTests
     {
         Assert.Equal(expected, CareerSlugHelper.IsValidHexColour(hex));
     }
+
+    [Theory]
+    [InlineData("https://www.example.com/logo.png", "hq", "https://www.example.com/logo.png")]
+    [InlineData("/uploads/company-logos/acme.png", "hq", "/uploads/company-logos/acme.png")]
+    [InlineData("/ProfileImages/0123456789abcdef0123456789abcdef", "hq", "/careers/hq/logo.png?v=0123456789abcdef0123456789abcdef")]
+    [InlineData("/ProfileImages/0123456789abcdef0123456789abcdef", "", null)]
+    [InlineData("/uploads/private/secret.png", "hq", null)]
+    [InlineData("javascript:alert(1)", "hq", null)]
+    [InlineData("", "hq", null)]
+    [InlineData(null, "hq", null)]
+    public void CareerPortalService_ResolvePublicLogoUrl_HandlesAllLogoSourcesSafely(
+        string? rawLogoUrl,
+        string? companySlug,
+        string? expected)
+    {
+        Assert.Equal(expected, CareerPortalService.ResolvePublicLogoUrl(rawLogoUrl, companySlug));
+    }
 }
