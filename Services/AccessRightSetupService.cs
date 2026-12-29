@@ -430,6 +430,7 @@ public sealed class AccessRightSetupService(
         }
 
         var changes = new List<string>();
+        var permissionChanges = new List<AuditChange>();
         int added = 0, updated = 0, removed = 0;
 
         foreach (var (moduleId, row) in rowByModule)
@@ -438,6 +439,25 @@ public sealed class AccessRightSetupService(
 
             var before = row.Flags;
             existing.TryGetValue(moduleId, out var entity);
+
+            AddPermissionChange("View", entity?.CanView, desired.CanView);
+            AddPermissionChange("Create", entity?.CanCreate, desired.CanCreate);
+            AddPermissionChange("Edit", entity?.CanEdit, desired.CanEdit);
+            AddPermissionChange("Delete", entity?.CanDelete, desired.CanDelete);
+            AddPermissionChange("Approve", entity?.CanApprove, desired.CanApprove);
+            AddPermissionChange("Export", entity?.CanExport, desired.CanExport);
+            AddPermissionChange("View sensitive", entity?.CanViewSensitive, desired.CanViewSensitive);
+
+            void AddPermissionChange(string permission, bool? oldValue, bool newValue)
+            {
+                if ((oldValue ?? false) == newValue) return;
+                permissionChanges.Add(new AuditChange
+                {
+                    Field = $"{row.ModuleName} ({row.ModuleCode}) · {permission}",
+                    OldValue = oldValue ?? false,
+                    NewValue = newValue
+                });
+            }
 
             if (!desired.GrantsAnything)
             {
@@ -535,6 +555,7 @@ public sealed class AccessRightSetupService(
                         existingActionGrantsList.Add(newGrant);
                         added++;
                         changes.Add($"{row.ModuleCode} action {action.ActionCode}: none -> granted");
+                        RecordActionChange(null, true);
                     }
                     else if (!existingGrant.IsAllowed)
                     {
@@ -543,6 +564,7 @@ public sealed class AccessRightSetupService(
                         existingGrant.UpdatedBy = actingUserId;
                         updated++;
                         changes.Add($"{row.ModuleCode} action {action.ActionCode}: revoked -> granted");
+                        RecordActionChange(false, true);
                     }
                 }
                 else
@@ -551,6 +573,7 @@ public sealed class AccessRightSetupService(
                     {
                         foreach (var g in matchingGrants)
                         {
+                            RecordActionChange(g.IsAllowed, null);
                             db.RoleModuleActionPermissions.Remove(g);
                             existingActionGrantsList.Remove(g);
                         }
@@ -558,6 +581,14 @@ public sealed class AccessRightSetupService(
                         changes.Add($"{row.ModuleCode} action {action.ActionCode}: granted -> none");
                     }
                 }
+
+                void RecordActionChange(bool? oldValue, bool? newValue) =>
+                    permissionChanges.Add(new AuditChange
+                    {
+                        Field = $"{row.ModuleName} ({row.ModuleCode}) · {action.ActionCode}",
+                        OldValue = oldValue,
+                        NewValue = newValue
+                    });
             }
         }
 
@@ -576,10 +607,11 @@ public sealed class AccessRightSetupService(
                     groupId,
                     companyId = companyContext.CompanyId,
                     groupCode = matrix.GroupCode,
+                    groupName = matrix.GroupName,
                     added,
                     updated,
                     removed,
-                    changes = changes.Take(100).ToList()
+                    permissionChanges = permissionChanges.Take(100).ToList()
                 });
 
             await db.SaveChangesAsync(ct);

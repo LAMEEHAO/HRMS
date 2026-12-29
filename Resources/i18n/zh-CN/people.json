@@ -1,4 +1,8 @@
 {
+  "Permissions updated": "权限已更新",
+  "Granted": "已授予",
+  "Not granted": "未授予",
+  "No explicit grant": "无明确授权",
   "1 participant": "1 名参与者",
   "Search participants": "搜索参与者",
   "Needs HR Finalizer": "需要 HR 终审人",

@@ -26,6 +26,7 @@ public sealed record AuditTrailRow(
 )
 {
     public string ActorLabel { get; init; } = Actor;
+    public string? TargetLabel { get; init; }
     public string Source => "audit_logs";
     public string Key => "audit:" + Id;
 }
@@ -452,6 +453,7 @@ public static class AuditTrailDisplay
             )
             : Loc.T("Not recorded");
         var changes = new List<AuditTrailChange>();
+        string? targetLabel = null;
         var note = sensitive
             ? Loc.T("No permitted change details were recorded.")
             : Loc.T("Sensitive change details require View sensitive permission.");
@@ -543,7 +545,22 @@ public static class AuditTrailDisplay
                     outcome = Loc.T("Passed");
                 else if (Get(root, "passed") is { ValueKind: JsonValueKind.False })
                     outcome = Loc.T("Failed");
-                if (sensitive)
+                if (log.EntityType == "AccessRight")
+                {
+                    action = Loc.T("Permissions updated");
+                    if (sensitive)
+                    {
+                        var groupCode = Get(root, "groupCode");
+                        var groupName = Get(root, "groupName");
+                        if (groupCode is { ValueKind: JsonValueKind.String })
+                            targetLabel = groupName is { ValueKind: JsonValueKind.String }
+                                ? $"{Value(groupName)} ({Value(groupCode)})" : Value(groupCode);
+                        ReadPermissionChanges(root, changes);
+                        if (changes.Count > 0)
+                            note = Loc.T("Only permitted recorded fields are shown. Missing values are not reconstructed; display is limited to 100 field changes.");
+                    }
+                }
+                else if (sensitive)
                 {
                     if (Get(root, "changes") is { ValueKind: JsonValueKind.Array } list)
                         foreach (var item in list.EnumerateArray().Take(100))
@@ -628,8 +645,54 @@ public static class AuditTrailDisplay
             group,
             changes,
             note
-        ) { ActorLabel = log.UserId.HasValue && !string.IsNullOrWhiteSpace(actorName) ? Clean(actorName) : actor };
+        )
+        {
+            ActorLabel = log.UserId.HasValue && !string.IsNullOrWhiteSpace(actorName) ? Clean(actorName) : actor,
+            TargetLabel = targetLabel
+        };
     }
+
+    private static void ReadPermissionChanges(JsonElement root, List<AuditTrailChange> changes)
+    {
+        if (Get(root, "permissionChanges") is { ValueKind: JsonValueKind.Array } structured)
+        {
+            foreach (var item in structured.EnumerateArray().Take(100))
+            {
+                var before = Get(item, "oldValue");
+                var after = Get(item, "newValue");
+                if (Get(item, "field") is { ValueKind: JsonValueKind.String } field &&
+                    IsPermissionValue(before) && IsPermissionValue(after))
+                    changes.Add(new(Clean(field.GetString()), PermissionValue(before), PermissionValue(after)));
+            }
+            return;
+        }
+
+        // Older AccessRight events stored a bounded list of module/action summaries.
+        if (Get(root, "changes") is not { ValueKind: JsonValueKind.Array } legacy) return;
+        foreach (var item in legacy.EnumerateArray().Take(100))
+        {
+            if (item.ValueKind != JsonValueKind.String) continue;
+            var parts = item.GetString()!.Split(": ", 2, StringSplitOptions.None);
+            if (parts.Length != 2 || !Regex.IsMatch(parts[0], @"^[a-zA-Z0-9_.-]+(?: action [a-zA-Z0-9_.-]+)?$")) continue;
+            var values = parts[1].Split(" -> ", 2, StringSplitOptions.None);
+            if (values.Length == 2 && values.All(IsLegacyPermissionValue))
+                changes.Add(new(parts[0], values[0], values[1]));
+        }
+    }
+
+    private static bool IsLegacyPermissionValue(string value) =>
+        value is "none" or "granted" or "revoked" ||
+        value.Split('+').All(flag => flag is "view" or "create" or "edit" or "delete" or "approve" or "export" or "sensitive");
+
+    private static bool IsPermissionValue(JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Null or JsonValueKind.True or JsonValueKind.False };
+
+    private static string PermissionValue(JsonElement? value) => value?.ValueKind switch
+    {
+        JsonValueKind.True => Loc.T("Granted"),
+        JsonValueKind.False => Loc.T("Not granted"),
+        _ => Loc.T("No explicit grant")
+    };
 
     private static string Value(JsonElement? value) =>
         value is null

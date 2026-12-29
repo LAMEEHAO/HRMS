@@ -186,6 +186,19 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         Assert.True((await service.SaveAsync(s.Role, [new AccessRightPostedRow { ModuleId = s.Module, CanView = true }], s.User, true)).Succeeded);
         Assert.False(await db.RoleModuleActionPermissions.AnyAsync(p => p.RoleId == s.Role && p.ModuleActionId == action.Id && p.CompanyId == s.Company));
         Assert.Equal(2, await db.RoleModuleActionPermissions.CountAsync(p => p.RoleId == s.Role && p.ModuleActionId == action.Id));
+        var log = await db.AuditLogs.Where(a => a.CompanyId == s.Company && a.EntityType == "AccessRight" && a.EntityId == s.Role)
+            .OrderByDescending(a => a.Id).FirstAsync();
+        var entry = AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, "Permission administrator", true);
+        Assert.Equal(s.User, entry.UserId);
+        Assert.Equal("Permission administrator", entry.ActorLabel);
+        Assert.Equal(log.CreatedAt, entry.When);
+        Assert.NotNull(entry.TargetLabel);
+        Assert.Contains(entry.Changes, change => change.Field.EndsWith("fixture.perform")
+            && change.Before == "Granted" && change.After == "No explicit grant");
+        Assert.DoesNotContain(entry.Changes, change => change.Field == "companyId");
+        var restricted = AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, null, false);
+        Assert.Empty(restricted.Changes);
+        Assert.Null(restricted.TargetLabel);
     }
 
     [Fact]
@@ -512,6 +525,12 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         Assert.True(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.CompanyId == s.Company && p.ModuleId == pageA1.Id && p.CanEdit));
         Assert.True(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.CompanyId == s.Company && p.ModuleId == pageB1.Id && p.CanView));
         Assert.False(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.ModuleId == sectionA.Id));
+        var grantLog = await db.AuditLogs.Where(a => a.CompanyId == s.Company && a.EntityType == "AccessRight" && a.EntityId == s.Role)
+            .OrderByDescending(a => a.Id).FirstAsync();
+        var grantEntry = AuditTrailDisplay.Render(grantLog, TimeZoneInfo.Utc, null, true);
+        Assert.Contains(grantEntry.Changes, change => change.Field == $"Page A1 ({pageA1.ModuleCode}) · Edit"
+            && change.Before == "Not granted" && change.After == "Granted");
+        Assert.DoesNotContain(grantEntry.Changes, change => change.Field.EndsWith("· Delete"));
 
         // 3. Clearing editable Root Setup cascades THROUGH structural containers Section A & B to clear child pages
         var cascadeOk = await service.SaveAsync(s.Role,
