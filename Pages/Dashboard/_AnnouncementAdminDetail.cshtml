@@ -94,6 +94,11 @@
             }
             <div class="announcement-audience" role="region" tabindex="0" aria-label="Audience">
                 <strong>Audience</strong>
+                @foreach (var recipient in Model.TargetedRecipients)
+                {
+                    var person = Model.IndividualRecipients.FirstOrDefault(option => option.UserId == recipient.UserId);
+                    <span class="score-pill" data-tone="neutral">@(person?.Label ?? L["Unavailable"].Value)</span>
+                }
                 @foreach (var target in Model.Audience)
                 {
                     var company = Model.Companies.FirstOrDefault(c => c.Id == target.CompanyId);
@@ -123,7 +128,7 @@
             }
             <form id="announcement-commands" class="announcement-controls announcement-hero-actions" method="post" asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
                 <button type="button" class="dashboard-button announcement-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">@(item.Phase == "Draft" ? "Edit draft" : "Edit")</button>
-                @if (Model.CanAddToCarousel && status is "Active" or "Scheduled")
+                @if (Model.CanAddToCarousel && Model.TargetedRecipients.Count == 0 && status is "Active" or "Scheduled")
                 {
                     <a class="dashboard-button company-cancel-button"
                        asp-page="/Dashboard/CarouselSetup"

@@ -42,15 +42,10 @@ public sealed class NotificationAccess(
                 if (itemIds.Length == 0) continue;
 
                 var now = DateTimeOffset.UtcNow;
-                var allowedItems = (await db.Set<CommunicationItem>().AsNoTracking()
+                var allowedItems = (await CommunicationsService.AudienceItems(db, companyId, userId).AsNoTracking()
                     .Where(i => itemIds.Contains(i.Id) && i.CompanyId == companyId &&
                         i.Kind == CommunicationsService.Announcements && i.Phase == "Published" &&
-                        i.StartsAt <= now && (i.EndsAt == null || i.EndsAt > now) &&
-                        i.Audience.Any(a => a.CompanyId == companyId &&
-                            (!a.Departments.Any() || db.Employees.Any(e =>
-                                e.CompanyId == companyId && e.IsActive && e.DeletedAt == null &&
-                                db.Users.Any(u => u.Id == userId && u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null) &&
-                                a.Departments.Any(d => d.DepartmentId == e.DepartmentId)))))
+                        i.StartsAt <= now && (i.EndsAt == null || i.EndsAt > now))
                     .Select(i => i.Id)
                     .Distinct()
                     .ToListAsync(ct)).ToHashSet();
@@ -174,15 +169,10 @@ public sealed class NotificationAccess(
                 if (inboxAnnouncementVisibility.TryGetValue((announcementId, r.UserId, r.CompanyId), out var cachedVisible))
                     return cachedVisible;
                 var now = DateTimeOffset.UtcNow;
-                var visible = await db.Set<CommunicationItem>().AsNoTracking()
+                var visible = await CommunicationsService.AudienceItems(db, r.CompanyId, r.UserId).AsNoTracking()
                     .Where(i => i.Id == announcementId && i.CompanyId == r.CompanyId &&
                         i.Kind == CommunicationsService.Announcements && i.Phase == "Published" &&
-                        i.StartsAt <= now && (i.EndsAt == null || i.EndsAt > now) &&
-                        i.Audience.Any(a => a.CompanyId == r.CompanyId &&
-                            (!a.Departments.Any() || db.Employees.Any(e =>
-                                e.CompanyId == r.CompanyId && e.IsActive && e.DeletedAt == null &&
-                                db.Users.Any(u => u.Id == r.UserId && u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null) &&
-                                a.Departments.Any(d => d.DepartmentId == e.DepartmentId)))))
+                        i.StartsAt <= now && (i.EndsAt == null || i.EndsAt > now))
                     .AnyAsync(ct);
                 return visible;
             }

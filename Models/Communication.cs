@@ -24,6 +24,7 @@ public sealed class CommunicationItem
     public DateTimeOffset? EndsAt { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
     public ICollection<CommunicationAudience> Audience { get; set; } = [];
+    public ICollection<CommunicationAudienceRecipient> IndividualRecipients { get; set; } = [];
     [Timestamp] public byte[] Version { get; set; } = [];
 }
 
@@ -57,6 +58,15 @@ public sealed class CommunicationFile
     public bool Main { get; set; }
     public int Size { get; set; }
     public byte[] Content { get; set; } = [];
+}
+
+[Table("communication_audience_recipient")]
+[PrimaryKey(nameof(ItemId), nameof(CompanyId), nameof(UserId))]
+public sealed class CommunicationAudienceRecipient
+{
+    public Guid ItemId { get; set; }
+    public long CompanyId { get; set; }
+    public long UserId { get; set; }
 }
 
 [Table("communication_read")]

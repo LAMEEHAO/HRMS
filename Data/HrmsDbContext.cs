@@ -184,6 +184,12 @@ public sealed partial class HrmsDbContext(
             .OnDelete(DeleteBehavior.Cascade);
         builder
             .Entity<CommunicationItem>()
+            .HasMany(i => i.IndividualRecipients)
+            .WithOne()
+            .HasForeignKey(r => r.ItemId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder
+            .Entity<CommunicationItem>()
             .HasOne<CommunicationItem>()
             .WithMany()
             .HasForeignKey(i => i.CircularId)

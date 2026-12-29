@@ -495,7 +495,8 @@ public sealed class CarouselSetupModel(
             var rawAnnouncements = await db.Set<CommunicationItem>().AsNoTracking()
                 .Include(i => i.Audience).ThenInclude(a => a.Departments)
                 .Where(i => i.CompanyId == companyId && i.Kind == CommunicationsService.Announcements &&
-                    i.Phase == "Published" && (i.EndsAt == null || i.EndsAt > Now))
+                    i.Phase == "Published" && (i.EndsAt == null || i.EndsAt > Now) &&
+                    !i.IndividualRecipients.Any())
                 .OrderByDescending(i => i.Category == "Urgent")
                 .ThenByDescending(i => i.StartsAt ?? i.CreatedAt)
                 .Take(30)

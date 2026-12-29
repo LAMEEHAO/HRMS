@@ -558,3 +558,30 @@ html[data-theme="custom"] .circular-workspace {
 .circular-file-copy { min-width:0; display:grid; gap:2px; }
 .circular-file-copy strong { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .circular-file-copy small { font-size:11px; color:light-dark(#525b6d, var(--appearance-dark-muted, #b4bed0)); }
+
+.comms-editor .comms-individual-audience {
+    margin-block: 12px;
+    padding: 12px;
+    border: 1px solid var(--hrms-border, #dce0ea);
+    border-radius: 12px;
+}
+
+.comms-editor .comms-individual-audience summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.comms-editor .comms-individual-options {
+    max-block-size: 14rem;
+    overflow-y: auto;
+    margin-block-start: 8px;
+}
+
+.comms-editor [data-individual-option] small {
+    overflow-wrap: anywhere;
+}
+
+.comms-editor [data-individual-option][hidden],
+.comms-editor [data-individual-recipient][hidden] {
+    display: none;
+}

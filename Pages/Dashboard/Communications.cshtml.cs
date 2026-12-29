@@ -39,6 +39,8 @@ public sealed class CommunicationsModel(
     public IReadOnlyList<CommunicationItem> Items { get; private set; } = [];
     public IReadOnlySet<Guid> Read { get; private set; } = new HashSet<Guid>();
     public IReadOnlyList<CommunicationDepartment> Departments { get; private set; } = [];
+    public IReadOnlyList<CommunicationsService.IndividualRecipient> IndividualRecipients { get; private set; } = [];
+    public IReadOnlyList<CommunicationAudienceRecipient> TargetedRecipients { get; private set; } = [];
     public IReadOnlyList<CommunicationAudience> Audience { get; private set; } = [];
     public bool CanAcknowledge { get; private set; }
     public IReadOnlySet<Guid> Acknowledged { get; private set; } = new HashSet<Guid>();
@@ -89,6 +91,7 @@ public sealed class CommunicationsModel(
         public DateOnly? EffectiveDate { get; set; }
         public long[] CompanyIds { get; set; } = [];
         public long[] DepartmentIds { get; set; } = [];
+        public long[] RecipientUserIds { get; set; } = [];
         public bool PublishLater { get; set; }
         public DateTime? StartsAt { get; set; }
         public DateTime? EndsAt { get; set; }
@@ -206,7 +209,10 @@ public sealed class CommunicationsModel(
             Companies = await communications.AudienceAsync(Access, ct);
             Departments = await communications.DepartmentsAsync(Companies.Select(company => company.Id).ToArray(), ct);
             if (IsAnnouncements)
+            {
                 Templates = await db.Set<CommunicationTemplate>().AsNoTracking().Where(t => !t.Disabled).OrderBy(t => t.Name).ToListAsync(ct);
+                IndividualRecipients = await communications.IndividualRecipientsAsync(Access.CompanyId, ct);
+            }
         }
 
         if (!Manage && IsAnnouncements) Filter = Filter == "Past" ? "Past" : "Active";
@@ -270,6 +276,7 @@ public sealed class CommunicationsModel(
             CompanyIds = Item == null ? [Access.CompanyId] :
                 Audience.Where(a => a.Departments.Count == 0).Select(a => a.CompanyId).ToArray(),
             DepartmentIds = Audience.SelectMany(a => a.Departments).Select(d => d.DepartmentId).ToArray(),
+            RecipientUserIds = TargetedRecipients.Select(r => r.UserId).ToArray(),
             PublishLater = Item?.StartsAt > Now,
             StartsAt = Item?.StartsAt is { } start ? DisplayDate(start).DateTime : null,
             EndsAt = Item?.EndsAt is { } end ? DisplayDate(end).DateTime : null,
@@ -304,6 +311,8 @@ public sealed class CommunicationsModel(
             select new HistoryRow(entry.Action, entry.At, entry.Count, user == null ? null : user.DisplayName ?? user.Email))
             .Take(100).ToListAsync(ct);
         if (!IsAnnouncements) return;
+        TargetedRecipients = await db.Set<CommunicationAudienceRecipient>().AsNoTracking()
+            .Where(r => r.ItemId == item.Id && r.CompanyId == Access.CompanyId).ToListAsync(ct);
         CanAddToCarousel = (await navigation.GetModuleAccessAsync(User, DashboardCarouselService.ModuleSlug, ct))?.CanCreate == true;
         AudienceAccountCount = item.PublishedAt.HasValue && item.StartsAt <= Now ? Acknowledgements.Count :
             await communications.AudienceAccounts(item.Id).CountAsync(a => a.CompanyId == Access.CompanyId, ct);
@@ -419,17 +428,31 @@ public sealed class CommunicationsModel(
         var departmentIds = Input.DepartmentIds.Distinct().ToArray();
         var departments = (await communications.DepartmentsAsync([Access.CompanyId], ct))
             .Where(d => departmentIds.Contains(d.Id)).ToArray();
-        var audience = wholeCompanies.Concat(departments.Select(d => d.CompanyId)).Distinct().ToArray();
+        var individualIds = Input.RecipientUserIds.Distinct().ToArray();
+        var individual = individualIds.Length > 0;
+        var selectedAccounts = individual
+            ? await communications.ActiveAccounts().Where(account =>
+                account.CompanyId == Access.CompanyId && individualIds.Contains(account.Id)).ToListAsync(ct)
+            : new List<CommunicationsService.Recipient>();
+        var audience = individual ? [Access.CompanyId] : wholeCompanies.Concat(departments.Select(d => d.CompanyId)).Distinct().ToArray();
 
         if (!ModelState.IsValid || string.IsNullOrWhiteSpace(Input.Title) ||
             !(IsAnnouncements ? CommunicationsService.Types : CommunicationsService.Categories).Contains(Input.Category))
             return await InputErrorAsync("Check the title, category and dates.", ct);
+        var previousRecipients = item.IndividualRecipients.Select(recipient => recipient.UserId).ToHashSet();
+        if (individual && (!IsAnnouncements || Input.CompanyIds.Length > 0 || departmentIds.Length > 0 ||
+            (selectedAccounts.Count != individualIds.Length && !(wasPublished && previousRecipients.SetEquals(individualIds)))))
+            return await InputErrorAsync("Select only available individual recipients in this company.", ct);
+        if (wasPublished && (individual || previousRecipients.Count > 0) && !previousRecipients.SetEquals(individualIds))
+            return await InputErrorAsync("Individual recipients cannot change after publication. Duplicate the announcement to select a new audience.", ct);
         if (audience.Length == 0 || audience.Any(id => !options.Any(option => option.Id == id)))
-            return await InputErrorAsync("Select the entire company or at least one department.", ct);
+            return await InputErrorAsync(IsAnnouncements ? "Select the entire company, departments, or individual recipients."
+                : "Select the entire company or at least one department.", ct);
         if (departments.Length != departmentIds.Length || departments.Any(d => wholeCompanies.Contains(d.CompanyId)))
             return await InputErrorAsync("Select either the whole company or its available departments.", ct);
 
-        var audienceCount = options.Where(o => wholeCompanies.Contains(o.Id)).Sum(o => o.Employees) + departments.Sum(d => d.Employees);
+        var audienceCount = individual ? selectedAccounts.Count :
+            options.Where(o => wholeCompanies.Contains(o.Id)).Sum(o => o.Employees) + departments.Sum(d => d.Employees);
         if (publish && !wasPublished && Input.ConfirmedCount >= 0 && Input.ConfirmedCount != audienceCount)
             return await InputErrorAsync("The audience count changed. Review it and confirm publication again.", ct);
 
@@ -560,8 +583,11 @@ public sealed class CommunicationsModel(
         item.StartsAt = IsAnnouncements && !Input.PublishLater && !publish ? null : starts;
         item.EndsAt = ends;
 
-        foreach (var existing in item.Audience.Where(a => !audience.Contains(a.CompanyId)).ToArray()) db.Remove(existing);
-        foreach (var company in audience)
+        // Older HRMS builds interpret an empty department list as company-wide.
+        // Store individual assignments separately so those builds cannot expose them.
+        var groupAudience = individual ? Array.Empty<long>() : audience;
+        foreach (var existing in item.Audience.Where(a => !groupAudience.Contains(a.CompanyId)).ToArray()) db.Remove(existing);
+        foreach (var company in groupAudience)
         {
             var target = item.Audience.SingleOrDefault(a => a.CompanyId == company);
             if (target == null)
@@ -575,7 +601,13 @@ public sealed class CommunicationsModel(
                 db.Remove(existing);
             foreach (var department in selected.Where(id => !target.Departments.Any(d => d.DepartmentId == id)))
                 target.Departments.Add(new CommunicationAudienceDepartment { DepartmentId = department });
+
         }
+
+        foreach (var existing in item.IndividualRecipients.Where(r => !individualIds.Contains(r.UserId)).ToArray())
+            db.Remove(existing);
+        foreach (var userId in individualIds.Where(id => !previousRecipients.Contains(id)))
+            item.IndividualRecipients.Add(new CommunicationAudienceRecipient { CompanyId = Access.CompanyId, UserId = userId });
 
         db.AddRange(files);
         if (publish && !wasPublished)
@@ -593,11 +625,11 @@ public sealed class CommunicationsModel(
 
         if (publish && !wasPublished && IsAnnouncements && Input.SendEmail && MailReady)
         {
-            var recipients = await communications.ActiveAccounts()
-                .Where(recipient => recipient.CompanyId == Access.CompanyId && recipient.Email != "" &&
-                    (wholeCompanies.Contains(recipient.CompanyId) || db.Departments.Any(d =>
-                        departmentIds.Contains(d.Id) && d.CompanyId == recipient.CompanyId && d.Id == recipient.DepartmentId)))
-                .ToListAsync(ct);
+            var recipients = individual ? selectedAccounts.Where(recipient => recipient.Email != "").ToList() :
+                await communications.ActiveAccounts()
+                    .Where(recipient => recipient.CompanyId == Access.CompanyId && recipient.Email != "" &&
+                        (wholeCompanies.Contains(recipient.CompanyId) || departmentIds.Contains(recipient.DepartmentId)))
+                    .ToListAsync(ct);
             await QueueEmailAsync(item, recipients, AnnouncementLink(item.Id), ct);
         }
 
@@ -659,7 +691,8 @@ public sealed class CommunicationsModel(
     private Task<CommunicationItem?> Owned(CancellationToken ct, bool audience = false)
     {
         var query = db.Set<CommunicationItem>().AsQueryable();
-        if (audience) query = query.Include(i => i.Audience).ThenInclude(a => a.Departments);
+        if (audience) query = query.Include(i => i.Audience).ThenInclude(a => a.Departments)
+            .Include(i => i.IndividualRecipients);
         return query.SingleOrDefaultAsync(i => i.Id == Id && i.CompanyId == Access.CompanyId && i.Kind == Section, ct);
     }
 
@@ -718,6 +751,8 @@ public sealed class CommunicationsModel(
                             DepartmentId = d.DepartmentId
                         }).ToList()
                     });
+                foreach (var recipient in item.IndividualRecipients.Where(r => r.CompanyId == Access.CompanyId))
+                    copy.IndividualRecipients.Add(new CommunicationAudienceRecipient { CompanyId = recipient.CompanyId, UserId = recipient.UserId });
                 var sourceFiles = await db.Set<CommunicationFile>().AsNoTracking()
                     .Where(f => f.ItemId == item.Id).ToListAsync(ct);
                 foreach (var srcFile in sourceFiles)
