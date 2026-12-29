@@ -2348,5 +2348,12 @@
   "Someone who shares the reviewee’s manager.": "Individu yang mempunyai penyelia yang sama dengan pekerja yang dinilai.",
   "Someone else who has worked with the reviewee.": "Individu lain yang pernah bekerja dengan pekerja yang dinilai.",
   "No pending assignments.": "Tiada tugasan belum selesai.",
-  "Task": "Tugasan"
+  "Task": "Tugasan",
+  "View all announcements": "Lihat semua pengumuman",
+  "Urgent announcements": "Pengumuman segera",
+  "No recent announcements": "Tiada pengumuman terkini",
+  "{0} latest announcement": "{0} pengumuman terkini",
+  "{0} latest announcements": "{0} pengumuman terkini",
+  "No announcements yet": "Belum ada pengumuman",
+  "Important": "Penting"
 }

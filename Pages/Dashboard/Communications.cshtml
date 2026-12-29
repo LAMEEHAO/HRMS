@@ -13,7 +13,6 @@
     var circulars = !Model.IsAnnouncements;
 }
 <link rel="stylesheet" href="~/css/my-scorecard.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/communications.css" asp-append-version="true" />
 <div class="communications my-scorecard-page @(circulars ? "circular-workspace" : "")" data-comms>
     @if (detail != null && (Model.Manage || circulars))
     {
@@ -66,7 +65,7 @@
     </header>
     }
 
-    @if (Model.Notice is { } notice) { <div class="comms-toast" role="status">@await Html.PartialAsync("_CorporateKpiIcon", "met") @notice</div> }
+    @if (Model.Notice is { } notice) { <div class="comms-toast" role="status" data-toast="success">@await Html.PartialAsync("_CorporateKpiIcon", "met") <p>@notice</p></div> }
     @if (Model.Error is { } error) { <div class="comms-toast comms-error" role="alert">@await Html.PartialAsync("_CorporateKpiIcon", "info") @error</div> }
 
     <div class="score-workspace">

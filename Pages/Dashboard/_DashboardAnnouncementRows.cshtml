@@ -1,0 +1,78 @@
+@model (string Role, IReadOnlyList<HrmsLogin.Services.CommunicationBanner> Items)
+<section class="dashboard-announcement-rows" aria-label="@L["Announcements"]">
+    <div class="dashboard-announcement-header">
+        <h2>@L[Model.Items.Count == 1 ? "{0} latest announcement" : "{0} latest announcements", Model.Items.Count]</h2>
+        <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Role" asp-route-section="announcements"
+           asp-route-workspace="employee" aria-label="@L["View all announcements"]">@L["View all"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+    </div>
+    @if (Model.Items.Count == 0)
+    {
+        <div class="dashboard-announcement-empty">
+            <span class="dashboard-announcement-icon">@await Html.PartialAsync("_CorporateKpiIcon", "megaphone")</span>
+            <p>@L["No announcements yet"]</p>
+        </div>
+        <div class="dashboard-announcement-skeleton" aria-hidden="true">
+            @for (var index = 0; index < 3; index++)
+            {
+                <div><span></span><i></i></div>
+            }
+        </div>
+    }
+    else
+    {
+        <ul class="dashboard-announcement-list" role="list">
+            @foreach (var item in Model.Items)
+            {
+                <li>
+                    <a class="dashboard-announcement-row" data-unread="@item.Unread.ToString().ToLowerInvariant()"
+                       asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Role" asp-route-section="announcements"
+                       asp-route-id="@item.Id" asp-route-workspace="employee" data-announcement-preview-link aria-haspopup="dialog">
+                        <span class="dashboard-announcement-icon">
+                            @if (item.ImageId is { } imageId)
+                            {
+                                <img src="@Url.Page("/Dashboard/Communications", "File", new { roleDashboard = Model.Role, section = "announcements", id = item.Id, file = imageId, inline = true, workspace = "employee" })" alt="" loading="lazy" />
+                            }
+                            else
+                            {
+                                @await Html.PartialAsync("_CorporateKpiIcon", "megaphone")
+                            }
+                        </span>
+                        <span class="dashboard-announcement-copy">
+                            <span class="dashboard-announcement-title-line">
+                                @if (item.Unread)
+                                {
+                                    <span class="dashboard-announcement-dot" aria-hidden="true"></span>
+                                    <span class="visually-hidden">@L["Unread"]: </span>
+                                }
+                                <span class="dashboard-announcement-title">@item.Title</span>
+                                @if (item.Category == "Important")
+                                {
+                                    <span class="dashboard-announcement-badge" data-kind="important">@L["Important"]</span>
+                                }
+                                @if (item.Unread)
+                                {
+                                    <span class="dashboard-announcement-badge">@L["New"]</span>
+                                }
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(item.Preview))
+                            {
+                                <span class="dashboard-announcement-preview">@item.Preview</span>
+                            }
+                            <span class="dashboard-announcement-meta">
+                                @if (!string.IsNullOrWhiteSpace(item.Author))
+                                {
+                                    <span>@item.Author</span>
+                                }
+                                @if (item.DisplayedAt is { } date)
+                                {
+                                    <time data-dashboard-announcement-date datetime="@date.ToString("O")" title="@date.ToString("f")">@date.ToString("d")</time>
+                                }
+                            </span>
+                        </span>
+                        <span class="dashboard-announcement-arrow">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+</section>

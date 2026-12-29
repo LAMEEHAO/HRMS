@@ -35,6 +35,13 @@ public sealed class NotificationsModel(NotificationInbox inbox, HrmsDbContext db
         return new JsonResult(await inbox.ListAsync(User, Definition.Slug, category, kind, read, actions, page, size, ct));
     }
     public async Task<IActionResult> OnGetCountAsync(CancellationToken ct) => new JsonResult(new { unreadCount = await inbox.CountAsync(User, ct) });
+    public async Task<IActionResult> OnGetAnnouncementPanelAsync(
+        [FromServices] CommunicationsService communications, Guid[] featured, bool tabContent, CancellationToken ct)
+    {
+        if (!await Ready(ct)) return Forbid();
+        var announcements = await communications.DashboardAnnouncementsAsync(User, featured, ct);
+        return Partial("_DashboardAnnouncementUpdates", (Definition.Slug, announcements, tabContent));
+    }
     public async Task<IActionResult> OnGetOpenAsync(long id, CancellationToken ct)
     {
         if (!await Ready(ct)) return Forbid();

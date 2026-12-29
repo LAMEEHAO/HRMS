@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
@@ -15,7 +16,17 @@ public sealed record CommunicationAccess(long CompanyId, long UserId, ModuleAcce
 }
 public sealed record CommunicationCompany(long Id, string Name, int Employees);
 public sealed record CommunicationDepartment(long Id, long CompanyId, string Name, int Employees);
-public sealed record CommunicationBanner(Guid Id, string Title, string Message, string Category);
+public sealed record CommunicationBanner(Guid Id, string Title, string Category, bool Unread)
+{
+    public string Preview { get; init; } = "";
+    public string? Author { get; init; }
+    public DateTimeOffset? DisplayedAt { get; init; }
+    public Guid? ImageId { get; init; }
+}
+public sealed record DashboardAnnouncements(IReadOnlyList<CommunicationBanner> Urgent, IReadOnlyList<CommunicationBanner> Recent, int UnreadCount, bool CanView)
+{
+    public static DashboardAnnouncements Empty { get; } = new([], [], 0, false);
+}
 
 public sealed class CommunicationsService(
     HrmsDbContext db,
@@ -24,7 +35,8 @@ public sealed class CommunicationsService(
     ICompanyTimeService time,
     IHubContext<NotificationHub>? notificationHub = null,
     IWebHostEnvironment? environment = null,
-    IDataProtectionProvider? dataProtection = null)
+    IDataProtectionProvider? dataProtection = null,
+    ILogger<CommunicationsService>? logger = null)
 {
     public const string Announcements = "announcements";
     public const string Circulars = "circulars";
@@ -120,16 +132,77 @@ public sealed class CommunicationsService(
         public required string Name { get; init; }
     }
 
-    public async Task<IReadOnlyList<CommunicationBanner>> BannersAsync(ClaimsPrincipal user, CancellationToken ct)
+    public static Guid? FeaturedAnnouncementId(string? actionUrl)
+    {
+        if (string.IsNullOrEmpty(actionUrl) || !actionUrl.StartsWith('/') || actionUrl.StartsWith("//"))
+            return null;
+
+        var parts = actionUrl.Split('?', '#')[0].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts is [var dashboard, _, var area, var section, var id]
+            && dashboard.Equals("Dashboard", StringComparison.OrdinalIgnoreCase)
+            && area.Equals("communications", StringComparison.OrdinalIgnoreCase)
+            && section.Equals(Announcements, StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(id, out var announcementId) ? announcementId : null;
+    }
+
+    public async Task<DashboardAnnouncements> DashboardAnnouncementsAsync(
+        ClaimsPrincipal user, Guid[] featuredIds, CancellationToken ct)
     {
         var access = await AccessAsync(user, Announcements, ct);
-        if (access is null) return [];
+        if (access is null) return DashboardAnnouncements.Empty;
+
         var now = DateTimeOffset.UtcNow;
-        return await Visible(access, Announcements, now, false)
+        var rows = Visible(access, Announcements, now, false)
             .Where(item => (item.EndsAt == null || item.EndsAt > now) && !db.Set<CommunicationRead>()
                 .Any(read => read.ItemId == item.Id && read.UserId == access.UserId && read.Dismissed))
-            .OrderByDescending(item => item.Category == "Urgent").ThenByDescending(item => item.StartsAt)
-            .Select(item => new CommunicationBanner(item.Id, item.Title, item.Message, item.Category)).ToListAsync(ct);
+            .Select(item => new
+            {
+                Item = item,
+                Unread = !db.Set<CommunicationRead>().Any(read => read.ItemId == item.Id && read.UserId == access.UserId)
+            });
+
+        var urgent = await rows.Where(row => row.Unread && row.Item.Category == "Urgent" &&
+                !featuredIds.Contains(row.Item.Id))
+            .OrderByDescending(row => row.Item.StartsAt).ThenByDescending(row => row.Item.Id)
+            .Take(3)
+            .Select(row => new CommunicationBanner(row.Item.Id, row.Item.Title, row.Item.Category, row.Unread))
+            .ToListAsync(ct);
+
+        var recentRows = await rows.Where(row => !(row.Unread && row.Item.Category == "Urgent") &&
+                !featuredIds.Contains(row.Item.Id))
+            .OrderByDescending(row => row.Item.StartsAt ?? row.Item.PublishedAt ?? row.Item.CreatedAt)
+            .ThenByDescending(row => row.Item.Id)
+            .Take(3)
+            .Select(row => new
+            {
+                row.Item.Id, row.Item.Title, row.Item.Message, row.Item.Category, row.Unread,
+                DisplayedAt = row.Item.StartsAt ?? row.Item.PublishedAt ?? row.Item.CreatedAt,
+                Author = (from history in db.Set<CommunicationHistory>()
+                    join account in db.Users on history.UserId equals account.Id
+                    where history.ItemId == row.Item.Id && account.DeletedAt == null
+                        && (history.Action == "Draft saved" || history.Action == "Published" || history.Action == "Scheduled")
+                    orderby history.At, history.Id
+                    select account.DisplayName ?? db.Employees
+                        .Where(employee => employee.Id == account.EmployeeId && employee.CompanyId == row.Item.CompanyId)
+                        .Select(employee => employee.FullName).FirstOrDefault()).FirstOrDefault(),
+                ImageId = db.Set<CommunicationFile>()
+                    .Where(file => file.ItemId == row.Item.Id && (file.Name.ToLower().EndsWith(".png")
+                        || file.Name.ToLower().EndsWith(".jpg") || file.Name.ToLower().EndsWith(".jpeg")
+                        || file.Name.ToLower().EndsWith(".webp") || file.Name.ToLower().EndsWith(".gif")))
+                    .OrderByDescending(file => file.Main).ThenBy(file => file.Name).ThenBy(file => file.Id)
+                    .Select(file => (Guid?)file.Id).FirstOrDefault()
+            }).ToListAsync(ct);
+
+        var recent = recentRows.Select(row => new CommunicationBanner(row.Id, row.Title, row.Category, row.Unread)
+        {
+            Preview = Regex.Replace(Regex.Replace(WebUtility.HtmlDecode(row.Message), @"<[^>]*>", " "), @"\s+", " ").Trim(),
+            Author = row.Author,
+            DisplayedAt = row.DisplayedAt,
+            ImageId = row.ImageId
+        }).ToArray();
+
+        var unreadCount = await rows.CountAsync(row => row.Unread, ct);
+        return new(urgent, recent, unreadCount, true);
     }
 
     public async Task<int> UnreadAnnouncementCountAsync(ClaimsPrincipal user, CancellationToken ct)
@@ -218,7 +291,7 @@ public sealed class CommunicationsService(
     {
         if (item.Kind != Announcements || item.Phase != "Published") return;
         var now = DateTimeOffset.UtcNow;
-        if (item.StartsAt > now || (item.EndsAt.HasValue && item.EndsAt.Value <= now)) return;
+        if (item.StartsAt is not { } startsAt || startsAt > now || item.EndsAt <= now) return;
 
         try
         {
@@ -253,7 +326,6 @@ public sealed class CommunicationsService(
                 NextAttemptAt = now
             };
             db.NotificationEvents.Add(evt);
-            await db.SaveChangesAsync(ct);
 
             var title = item.Category == "Urgent"
                 ? Truncate($"[Urgent] {item.Title}", 160)
@@ -264,7 +336,7 @@ public sealed class CommunicationsService(
             {
                 db.NotificationRecipients.Add(new NotificationRecipient
                 {
-                    EventId = evt.Id,
+                    Event = evt,
                     UserId = uid,
                     CompanyId = item.CompanyId,
                     DeduplicationKey = $"announcement:{item.Id:N}:{uid}",
@@ -297,9 +369,10 @@ public sealed class CommunicationsService(
                     await notificationHub.Clients.Group(NotificationHub.Group(item.CompanyId, uid)).SendAsync("InboxChanged", ct);
             }
         }
-        catch
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // Keep announcement publishing resilient if notification tables are absent in test fixtures.
+            // The announcement is already published. The worker can retry routing it.
+            logger?.LogError(ex, "Could not route in-app notifications for announcement {AnnouncementId}", item.Id);
         }
     }
 
