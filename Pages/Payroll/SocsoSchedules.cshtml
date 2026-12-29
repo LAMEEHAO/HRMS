@@ -1,0 +1,9 @@
+@page
+@model HrmsLogin.Pages.Payroll.SocsoSchedulesModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["SOCSO Schedules"].Value;
+    ViewData["CurrentModule"] = "socso-schedules";
+}
+
+<partial name="_ContributionSchedulesView" model="Model" />

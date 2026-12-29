@@ -728,53 +728,96 @@
         <form method="post" asp-page-handler="Save">
 
             <input type="hidden" name="section" value="socso" />
+            <section class="settings-section">
+                <div class="settings-section-header">
+                    <div class="settings-section-heading">
+                        <div class="settings-section-icon"><i class="bi bi-table"></i></div>
+                        <div>
+                            <h3>@L["SOCSO Calculation Method"]</h3>
+                            <p>@L["The percentage rates below are used in Formula mode."]</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-grid">
+                    <div class="setting-item">
+                        <label class="setting-label">@L["Calculation method"]</label>
+                        <div class="setting-description">
+                            @L["Schedule mode takes each employee's SOCSO from the band their wages fall into. The wage ceiling is then the top band of the verified schedule."]
+                        </div>
+                        <div class="setting-control">
+                            <select asp-for="Input.SocsoCalculationMode" class="module-setting-input">
+                                <option value="Formula">@L["Formula (percentage rates)"]</option>
+                                <option value="Schedule">@L["SOCSO contribution table"]</option>
+                            </select>
+                        </div>
+                        <span class="setting-default">@L["Default"]
+                            <strong>@L["Formula"]</strong>
+                        </span>
+                        <div class="setting-code">Payroll.SocsoCalculationMode</div>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="setting-label">@L["Contribution schedule"]</label>
+                        <div class="setting-description">
+                            @{
+                                var socsoVerified = Model.VerifiedContributionSchedules.FirstOrDefault(s =>
+                                            s.Scheme == "SOCSO");
+                            }
+                            @if (!Model.ContributionScheduleStatusLoaded)
+                            {
+                                @L["Upload, review and verify the schedule table."]
+                            }
+                            else if (socsoVerified == null)
+                            {
+                                <strong>@L["No verified schedule yet."]</strong>
+                                @L["Payroll will refuse to calculate SOCSO in Schedule mode until one is verified."]
+                            }
+                            else
+                            {
+                                @L["Verified:"] @($"{socsoVerified.EffectiveFrom:d MMM yyyy}")
+                            }
+                        </div>
+                        <div class="setting-control">
+                            <a asp-page="/Payroll/SocsoSchedules"
+                               class="dashboard-button company-primary-button">@L["Manage SOCSO schedule"]</a>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
             <section class="settings-section">
-
                 <div class="settings-section-header">
-
                     <div class="settings-section-heading">
-
                         <div class="settings-section-icon">
                             <i class="bi bi-shield-check"></i>
                         </div>
 
                         <div>
                             <h3>@L["SOCSO Contribution Rules"]</h3>
-
                             <p>
                                 @L["Configure the contribution rates and wage ceiling."]
                             </p>
                         </div>
-
                     </div>
-
                 </div>
 
-
                 <div class="settings-grid">
-
                     <div class="setting-item">
-
                         <label class="setting-label">
                             @L["Employee SOCSO rate"]
                         </label>
-
                         <div class="setting-control">
                             <input asp-for="Input.SocsoEmployeeRate" type="number" step="0.0001" min="0" max="1"
                                    class="module-setting-input" />
                         </div>
-
                         <span class="setting-default">
                             @L["Default"] <strong>0.5%</strong>
                         </span>
-
                         <div class="setting-code">
                             Payroll.SocsoEmployeeRate
                         </div>
-
                     </div>
-
 
                     <div class="setting-item">
 
@@ -1040,101 +1083,127 @@
         <form method="post" asp-page-handler="Save">
 
             <input type="hidden" name="section" value="eis" />
+            <section class="settings-section">
+                <div class="settings-section-header">
+                    <div class="settings-section-heading">
+                        <div class="settings-section-icon"><i class="bi bi-table"></i></div>
+                        <div>
+                            <h3>@L["EIS Calculation Method"]</h3>
+                            <p>@L["The percentage rates below are used in Formula mode."]</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-grid">
+                    <div class="setting-item">
+                        <label class="setting-label">@L["Calculation method"]</label>
+                        <div class="setting-description">
+                            @L["Schedule mode takes each employee's EIS from the band their wages fall into. The wage ceiling is then the top band of the verified schedule."]
+                        </div>
+                        <div class="setting-control">
+                            <select asp-for="Input.EisCalculationMode" class="module-setting-input">
+                                <option value="Formula">@L["Formula (percentage rates)"]</option>
+                                <option value="Schedule">@L["EIS contribution table"]</option>
+                            </select>
+                        </div>
+                        <span class="setting-default">@L["Default"] <strong>@L["Formula"]</strong></span>
+                        <div class="setting-code">Payroll.EisCalculationMode</div>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="setting-label">@L["Contribution schedule"]</label>
+                        <div class="setting-description">
+                            @{
+                                var eisVerified = Model.VerifiedContributionSchedules.FirstOrDefault(s =>
+                                                    s.Scheme == "EIS");
+                            }
+                            @if (!Model.ContributionScheduleStatusLoaded)
+                            {
+                                @L["Upload, review and verify the schedule table."]
+                            }
+                            else if (eisVerified == null)
+                            {
+                                <strong>@L["No verified schedule yet."]</strong>
+                                @L["Payroll will refuse to calculate EIS in Schedule mode until one is verified."]
+                            }
+                            else
+                            {
+                                @L["Verified:"] @($"{eisVerified.EffectiveFrom:d MMM yyyy}")
+                            }
+                        </div>
+                        <div class="setting-control">
+                            <a asp-page="/Payroll/EisSchedules"
+                               class="dashboard-button company-primary-button">@L["Manage EIS schedule"]</a>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
             <section class="settings-section">
-
                 <div class="settings-section-header">
-
                     <div class="settings-section-heading">
-
                         <div class="settings-section-icon">
                             <i class="bi bi-briefcase"></i>
                         </div>
-
                         <div>
                             <h3>@L["EIS Contribution Rules"]</h3>
-
                             <p>
                                 @L["Configure the contribution rates and wage ceiling."]
                             </p>
                         </div>
-
                     </div>
-
                 </div>
 
-
                 <div class="settings-grid">
-
                     <div class="setting-item">
-
                         <label class="setting-label">
                             @L["Employee EIS rate"]
                         </label>
-
                         <div class="setting-control">
                             <input asp-for="Input.EisEmployeeRate" type="number" step="0.0001" min="0" max="1"
                                    class="module-setting-input" />
                         </div>
-
                         <span class="setting-default">
                             @L["Default"] <strong>0.2%</strong>
                         </span>
-
                         <div class="setting-code">
                             Payroll.EisEmployeeRate
                         </div>
-
                     </div>
 
-
                     <div class="setting-item">
-
                         <label class="setting-label">
                             @L["Employer EIS rate"]
                         </label>
-
                         <div class="setting-control">
                             <input asp-for="Input.EisEmployerRate" type="number" step="0.0001" min="0" max="1"
                                    class="module-setting-input" />
                         </div>
-
                         <span class="setting-default">
                             @L["Default"] <strong>0.2%</strong>
                         </span>
-
                         <div class="setting-code">
                             Payroll.EisEmployerRate
                         </div>
-
                     </div>
 
-
                     <div class="setting-item">
-
                         <label class="setting-label">
                             @L["EIS wage ceiling"]
                         </label>
-
                         <div class="setting-control">
                             <input asp-for="Input.EisWageCeiling" type="number" step="any" min="0"
                                    class="module-setting-input" />
                         </div>
-
                         <span class="setting-default">
                             @L["Default"] <strong>RM6,000</strong>
                         </span>
-
                         <div class="setting-code">
                             Payroll.EisWageCeiling
                         </div>
-
                     </div>
-
                 </div>
-
             </section>
-
 
             <div class="section-save-bar">
 

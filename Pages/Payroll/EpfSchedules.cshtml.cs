@@ -553,13 +553,17 @@ public class EpfSchedulesModel : PageModel
             "application/pdf" => "application/pdf",
             "image/png" => "image/png",
             "image/jpeg" or "image/jpg" => "image/jpeg",
-            _ => null
+            _ => null,
         };
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
         if (allowedContentType is null)
-            return PhysicalFile(path, "application/octet-stream", Path.GetFileName(f.StoredFileName));
+            return PhysicalFile(
+                path,
+                "application/octet-stream",
+                Path.GetFileName(f.StoredFileName)
+            );
 
         return PhysicalFile(path, allowedContentType);
     }
@@ -577,9 +581,10 @@ public class EpfSchedulesModel : PageModel
             ModuleKey,
             HttpContext.RequestAborted
         );
-        if (access == null || (requireEdit && !(access.IsSystemAccount && access.CanEdit)))
+        var canEdit = access != null && (access.IsSystemAccount || access.CanEdit);
+        if (access == null || (requireEdit && !canEdit))
             return Forbid();
-        CanEdit = access.IsSystemAccount && access.CanEdit;
+        CanEdit = canEdit;
         return null;
     }
 

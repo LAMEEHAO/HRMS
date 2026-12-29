@@ -1,0 +1,9 @@
+@page
+@model HrmsLogin.Pages.Payroll.EisSchedulesModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["EIS Schedules"].Value;
+    ViewData["CurrentModule"] = "eis-schedules";
+}
+
+<partial name="_ContributionSchedulesView" model="Model" />

@@ -105,16 +105,19 @@ public sealed class PayrollCalculationService
         int,
         (List<PcbTaxBracket> Brackets, List<PcbTaxRelief> Reliefs)
     > _pcbTables = new();
+    private readonly ContributionScheduleService _contributionSchedules;
 
     public PayrollCalculationService(
         HrmsDbContext context,
         WorkingCalendarService workingCalendar,
-        EpfScheduleService epfSchedules
+        EpfScheduleService epfSchedules,
+        ContributionScheduleService contributionSchedules
     )
     {
         _context = context;
         _workingCalendar = workingCalendar;
         _epfSchedules = epfSchedules;
+        _contributionSchedules = contributionSchedules;
     }
 
     internal sealed record RunInputs(
@@ -406,8 +409,60 @@ public sealed class PayrollCalculationService
 
         var epf = CalcEpf(epfWageRegular + bonusTotal);
         var epfNormal = CalcEpf(epfWageNormal);
-        var socso = _socso.Calculate(payableGross, setup);
-        var eis = _eis.Calculate(payableGross, setup);
+        var useSocsoTable = setup.SocsoCalculationMode == EpfCalculationModes.Schedule;
+        var useEisTable = setup.EisCalculationMode == EpfCalculationModes.Schedule;
+        var contribTables =
+            useSocsoTable || useEisTable
+                ? await _contributionSchedules.LoadAsync(periodEnd, cancellationToken)
+                : null;
+
+        (decimal Employee, decimal Employer) FromTable(string scheme, bool secondCategory)
+        {
+            if (
+                !contribTables!.TryGetAmounts(
+                    scheme,
+                    payableGross,
+                    secondCategory,
+                    out var a,
+                    out _
+                )
+            )
+                throw new InvalidOperationException(
+                    Loc.T(
+                        "{0} is set to Schedule, but there is no verified {0} schedule effective for {1}.",
+                        scheme,
+                        periodEnd.ToString("yyyy-MM")
+                    )
+                );
+            return (a.Employee, a.Employer);
+        }
+
+        var socso = useSocsoTable
+            ? FromTable(
+                ContributionSchemes.Socso,
+                ContributionScheduleService.UsesSecondCategory(age60Above)
+            )
+            : (
+                (Func<(decimal Employee, decimal Employer)>)(
+                    () =>
+                    {
+                        var r = _socso.Calculate(payableGross, setup);
+                        return (r.Employee, r.Employer);
+                    }
+                )
+            )();
+
+        var eis = useEisTable
+            ? FromTable(ContributionSchemes.Eis, false)
+            : (
+                (Func<(decimal Employee, decimal Employer)>)(
+                    () =>
+                    {
+                        var r = _eis.Calculate(payableGross, setup);
+                        return (r.Employee, r.Employer);
+                    }
+                )
+            )();
 
         // ---------------- PCB (LHDN computerized calculation) ----------------
         // Y1: taxable normal pay. Non-taxable allowances and, when configured, overtime are left out.
@@ -1469,7 +1524,6 @@ public sealed class PayrollCalculationService
             periodEnd,
             cancellationToken
         );
-
 
     private static decimal RoundMoney(decimal value) =>
         Math.Round(value, 2, MidpointRounding.AwayFromZero);

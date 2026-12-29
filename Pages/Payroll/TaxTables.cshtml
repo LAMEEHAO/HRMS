@@ -18,31 +18,45 @@
                 Payroll refuses to calculate PCB for a year nobody has verified.</p>
             </div>
             <div class="company-heading-actions">
-                <form method="get" class="module-actions">
-                    <select name="Year" onchange="this.form.submit()" aria-label="Year of assessment">
-                        @foreach (var y in Model.Years)
-                        {
-                            <option value="@y" selected="@(y == Model.Year)">@y</option>
-                        }
-                    </select>
-                </form>
+                <div class="module-actions">
+                    <form method="get" class="module-actions">
+                        <select name="Year" onchange="this.form.submit()" aria-label="Year of assessment">
+                            @foreach (var y in Model.Years)
+                            {
+                                <option value="@y" selected="@(y == Model.Year)">@y</option>
+                            }
+                        </select>
+                    </form>
+                    <a class="dashboard-button company-cancel-button" asp-page="./PayrollSetup"
+                       asp-route-tab="pcbTab">Payroll Setup</a>
+                </div>
             </div>
         </header>
 
         @if (!string.IsNullOrEmpty(Model.Message))
         {
-            <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status"><span>@(Model.IsSuccess ? "✓" :
-                                                                                                                                                                                                        "!")</span>
+            <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
+                <span>@(Model.IsSuccess ? "✓" : "!")</span>
                 <p>@Model.Message</p>
             </div>
         }
-
+        @if (!Model.CanEdit)
+        {
+            <div class="company-support-note" role="status">
+                <span aria-hidden="true">i</span>
+                <p>
+                    You can view these tables but not change them. Editing needs Edit rights on Payroll Setup (or a system
+                    account), and verifying needs Approve.
+                </p>
+            </div>
+        }
         @if (Model.YearRow is { IsVerified: false })
         {
             <div class="company-alert error" role="alert"><span>!</span>
-                <p><strong>@Model.Year has not been verified.</strong> Payroll will refuse to calculate PCB until every band and
-                    relief
-                    has been checked against LHDN's published specification and confirmed below. Test a few employees against
+                <p>
+                    <strong>@Model.Year has not been verified.</strong> Payroll will refuse to calculate PCB until every band and
+                    relief has been checked against LHDN's published specification and confirmed below. Test a few employees
+                    against
                     <a class="module-link" href="https://calcpcbplus.hasil.gov.my/HITS_CE/MainScreen" target="_blank"
                        rel="noopener">LHDN's own calculator</a>.
                 </p>
@@ -81,7 +95,7 @@
             </div>
         }
 
-        <section class="company-metric-grid cols-4" aria-label="Summary">
+        <section class="company-metric-grid cols-5" aria-label="Summary">
             <article><span class="company-metric-icon total">B</span>
                 <div><strong>@Model.Bands.Count</strong><small>Bands</small></div>
             </article>
@@ -96,9 +110,12 @@
             <article><span class="company-metric-icon warn">P</span>
                 <div><strong>@Model.PayrollRunsInYear</strong><small>Approved payroll runs</small></div>
             </article>
+            <article><span class="company-metric-icon @(Model.YearRow is { IsVerified: true } ? "active" : "warn")">V</span>
+                <div><strong>@(Model.YearRow is { IsVerified: true } ? "Verified" : "Not verified")</strong><small>Status</small></div>
+            </article>
         </section>
 
-        <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
+        <div class="company-workspace editor-open@(Model.PanelOpen ? "editor-open" : "")">
             <section class="content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@Model.Year</span>
@@ -140,7 +157,7 @@
                                 {
                                     <tr>
                                         <td class="module-muted">@(b.UpperLimit >= top ? $"Above {b.LowerLimit:N2}" :
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                $"{b.LowerLimit + 0.01m:N2} to {b.UpperLimit:N2}")</td>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            $"{b.LowerLimit + 0.01m:N2} to {b.UpperLimit:N2}")</td>
                                             <td class="num">@b.LowerLimit.ToString("N2")</td>
                                             <td class="num">@(b.UpperLimit >= top ? "—" : b.UpperLimit.ToString("N2"))</td>
                                             <td class="num">@((b.TaxRate * 100m).ToString("0.##"))%</td>
@@ -215,146 +232,144 @@
                             </form>
                         </aside>
                     }
-                </div>
+                    else
+                    {
+                        <aside class="content-cards company-editor module-panel" data-module-panel aria-label="Verification">
+                            <header>
+                                <div><span>@Model.Year</span>
+                                    <h2>Verification and years</h2>
+                                </div>
+                            </header>
+                            <div class="module-card-body">
+                                <p class="module-note">Confirming records who checked the figures and when, and lets payroll use the
+                                    year. Changing any band or relief withdraws it again.</p>
 
-                <section class="content-cards company-list-card">
-                    <header class="company-card-header">
-                        <div><span>@Model.Year</span>
-                            <h2>Reliefs</h2>
-                        </div>
-                        <small>Automatic reliefs come from the employee's profile. Claimable reliefs need a TP1 claim.</small>
-                    </header>
-                    <div class="company-table-wrap">
-                        <table class="company-table">
-                            <thead>
-                                <tr>
-                                    <th>Relief</th>
-                                    <th>Type</th>
-                                    <th class="num">Annual limit (RM)</th>
-                                    <th>On</th>
-                                    <th class="num">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var r in Model.Reliefs)
-                                {
-                                    <tr class="@(r.IsActive ? "" : "is-muted")">
-                                        <td><strong class="company-cell-primary">@r.Name</strong>
-                                            <small>@r.Code@(r.IsPerUnit ? " · per child" : "")@(r.GroupCode != null ? $" · group                                {r.GroupCode} (max {r.GroupLimit:N0})" : "")@(r.ValidToYear != null ? $" · to                                {r.ValidToYear}" : "")@(string.IsNullOrEmpty(r.Notes) ? "" : " · " + r.Notes)</small>
-                                        </td>
-                                        <td>@(r.Kind == "Compulsory" ? "Automatic" : "Claimable")</td>
-                                        <td class="num">
-                                            @if (Model.CanEdit)
-                                            {
-                                                <input type="number" step="0.01" min="0" name="limit" form="rf@(r.Id)"
-                                                       value="@r.AnnualLimit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                                       style="width:110px" />
-                                            }
-                                            else
-                                            {
-                                                @r.AnnualLimit.ToString("N2")
-                                            }
-                                        </td>
-                                        <td>
-                                            @if (Model.CanEdit)
-                                            {
-                                                <input type="checkbox" name="isActive" value="true" form="rf@(r.Id)"
-                                                       checked="@r.IsActive" />
-                                                <input type="hidden" name="isActive" value="false" form="rf@(r.Id)" />
-                                            }
-                                            else
-                                            {
+                                    @if (Model.CanVerify && Model.YearRow != null)
+                                    {
+                                        <div class="module-actions">
+                                            <form method="post" asp-page-handler="Verify">
+                                                <input type="hidden" name="year" value="@Model.Year" />
+                                                <input type="hidden" name="verified" value="@(Model.YearRow.IsVerified ? "false" : "true")" />
+                                                <button type="submit"
+                                                        class="dashboard-button @(Model.YearRow.IsVerified ? "company-cancel-button" : "company-primary-button")"
+                                                        onclick="return confirm('@(Model.YearRow.IsVerified ? "Withdraw verification? Payroll will stop for this year." : "Confirm that every band and relief has been checked against LHDN\'s published specification?")');">
+                                                    @(Model.YearRow.IsVerified ? "Withdraw verification" : "I have checked these against LHDN's specification")
+                                                </button>
+                                            </form>
+                                        </div>
+                                    }
 
-                                                @(r.IsActive ? "Yes" : "No")
-                                            }
-                                        </td>
-                                        <td class="num actions">
-                                            @if (Model.CanEdit)
-                                            {
-                                                <form id="rf@(r.Id)" method="post" asp-page-handler="SaveRelief" class="needs-reason">
-                                                    <input type="hidden" name="year" value="@Model.Year" />
-                                                    <input type="hidden" name="id" value="@r.Id" />
-                                                    <input type="hidden" name="reason" />
-                                                    <button type="submit" class="ms-mini-button sm primary">Save</button>
+                                    @if (Model.CanEdit)
+                                    {
+                                        <details class="acc-import">
+                                            <summary><strong>Start a new year</strong></summary>
+                                            <p class="module-note">Copies the bands and reliefs as a starting point. Reliefs that ended before
+                                                the new year come across switched off. The verification does not come across: the figures are
+                                                exactly what changed.</p>
+                                                <form method="post" asp-page-handler="CopyYear" class="company-filter-bar module-filter-bar">
+                                                    <label>Copy from
+                                                        <select name="from">
+                                                            @foreach (var y in Model.Years)
+                                                            {
+                                                                <option value="@y" selected="@(y == Model.Year)">@y</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+                                                    <label>New year
+                                                        <input type="number" name="to" min="2000" max="2100"
+                                                               value="@(Model.Years.Count == 0 ? DateTime.Today.Year : Model.Years.Max() + 1)" />
+                                                    </label>
+                                                    <button type="submit" class="company-filter-button">Create</button>
                                                 </form>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                    <p class="module-note pad">Child relief is RM2,000 per child. Children in higher education or who are disabled
-                        count as 4 children,
-                        and disabled children in higher education as 8, exactly as in LHDN's specification. These multipliers are
-                        set in the employee's PCB profile.</p>
-                    </section>
-
-                    <section class="content-cards company-list-card">
-                        <header class="company-card-header">
-                            <div><span>@Model.Year</span>
-                                <h2>Verification and years</h2>
-                            </div>
-                        </header>
-                        <div class="module-card-body">
-                            <p class="module-note">
-                                Confirming records who checked the figures and when, and lets payroll use the year.
-                                Changing any band or relief withdraws it again.
-                            </p>
-                            <div class="module-actions">
-                                @if (Model.CanVerify && Model.YearRow != null)
-                                {
-                                    <form method="post" asp-page-handler="Verify">
-                                        <input type="hidden" name="year" value="@Model.Year" />
-                                        <input type="hidden" name="verified" value="@(Model.YearRow.IsVerified ? "false" : "true")" />
-                                        <button type="submit"
-                                                class="dashboard-button @(Model.YearRow.IsVerified ? "company-cancel-button" : "company-primary-button")"
-                                                onclick="return confirm('@(Model.YearRow.IsVerified ? "Withdraw verification? Payroll will stop for this year." : "Confirm that every band and relief has been checked against LHDN\'s published specification?")');">
-                                            @(Model.YearRow.IsVerified ? "Withdraw verification" : "I have checked these against LHDN's specification")
-                                        </button>
-                                    </form>
-                                }
-                            </div>
-
-                            @if (Model.CanEdit)
-                            {
-                                <details class="acc-import">
-                                    <summary><strong>Start a new year</strong></summary>
-                                    <p class="module-note">Copies the bands and reliefs as a starting point. Reliefs that ended before the
-                                        new year come across switched off.
-                                        The verification does not come across: the figures are exactly what changed.
-                                    </p>
-                                    <form method="post" asp-page-handler="CopyYear" class="company-filter-bar module-filter-bar">
-                                        <label>Copy from
-                                            <select name="from">
-                                                @foreach (var y in Model.Years)
-                                                {
-                                                    <option value="@y" selected="@(y == Model.Year)">
-                                                        @y
-                                                    </option>
-                                                }
-                                            </select>
-                                        </label>
-                                        <label>
-                                            New year <input type="number" name="to" min="2000" max="2100"
-                                                            value="@(Model.Years.Count == 0 ? DateTime.Today.Year : Model.Years.Max() + 1)" />
-                                        </label>
-                                        <button type="submit" class="company-filter-button">Create</button>
-                                    </form>
-                                </details>
+                                            </details>
+                                        }
+                                    </div>
+                                </aside>
                             }
                         </div>
-                    </section>
-                </div>
 
-                @section Scripts {
-                    <script>
-                        document.querySelectorAll('form.needs-reason').forEach(function (form) {
-                            form.addEventListener('submit', function () {
-                                const source = document.getElementById('changeReason');
-                                const hidden = form.querySelector('input[name=reason]');
-                                if (hidden && source) hidden.value = source.value;
-                            });
-                        });
-                    </script>
-                }
+                        <section class="content-cards company-list-card">
+                            <header class="company-card-header">
+                                <div><span>@Model.Year</span>
+                                    <h2>Reliefs</h2>
+                                </div>
+                                <small>Automatic reliefs come from the employee's profile. Claimable reliefs need a TP1 claim.</small>
+                            </header>
+                            <div class="company-table-wrap">
+                                <table class="company-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Relief</th>
+                                            <th>Type</th>
+                                            <th class="num">Annual limit (RM)</th>
+                                            <th>On</th>
+                                            <th class="num">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var r in Model.Reliefs)
+                                        {
+                                            <tr class="@(r.IsActive ? "" : "is-muted")">
+                                                <td><strong class="company-cell-primary">@r.Name</strong>
+                                                    <small>@r.Code@(r.IsPerUnit ? " · per child" : "")@(r.GroupCode != null ? $" · group                                {r.GroupCode} (max {r.GroupLimit:N0})" : "")@(r.ValidToYear != null ? $" · to                                {r.ValidToYear}" : "")@(string.IsNullOrEmpty(r.Notes) ? "" : " · " + r.Notes)</small>
+                                                </td>
+                                                <td>@(r.Kind == "Compulsory" ? "Automatic" : "Claimable")</td>
+                                                <td class="num">
+                                                    @if (Model.CanEdit)
+                                                    {
+                                                        <input type="number" step="0.01" min="0" name="limit" form="rf@(r.Id)"
+                                                               value="@r.AnnualLimit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                                               style="width:110px" />
+                                                    }
+                                                    else
+                                                    {
+                                                        @r.AnnualLimit.ToString("N2")
+                                                    }
+                                                </td>
+                                                <td>
+                                                    @if (Model.CanEdit)
+                                                    {
+                                                        <input type="checkbox" name="isActive" value="true" form="rf@(r.Id)"
+                                                               checked="@r.IsActive" />
+                                                        <input type="hidden" name="isActive" value="false" form="rf@(r.Id)" />
+                                                    }
+                                                    else
+                                                    {
+
+                                                        @(r.IsActive ? "Yes" : "No")
+                                                    }
+                                                </td>
+                                                <td class="num actions">
+                                                    @if (Model.CanEdit)
+                                                    {
+                                                        <form id="rf@(r.Id)" method="post" asp-page-handler="SaveRelief" class="needs-reason">
+                                                            <input type="hidden" name="year" value="@Model.Year" />
+                                                            <input type="hidden" name="id" value="@r.Id" />
+                                                            <input type="hidden" name="reason" />
+                                                            <button type="submit" class="ms-mini-button sm primary">Save</button>
+                                                        </form>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p class="module-note pad">Child relief is RM2,000 per child. Children in higher education or who are disabled
+                                count as 4 children,
+                                and disabled children in higher education as 8, exactly as in LHDN's specification. These multipliers are
+                                set in the employee's PCB profile.</p>
+                            </section>
+                        </div>
+
+                        @section Scripts {
+                            <script>
+                                document.querySelectorAll('form.needs-reason').forEach(function (form) {
+                                    form.addEventListener('submit', function () {
+                                        const source = document.getElementById('changeReason');
+                                        const hidden = form.querySelector('input[name=reason]');
+                                        if (hidden && source) hidden.value = source.value;
+                                    });
+                                });
+                            </script>
+                        }
