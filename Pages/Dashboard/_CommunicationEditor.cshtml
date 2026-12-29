@@ -2,7 +2,9 @@
 @{
     var isEdit = Model.Item is not null;
     var isPublishedEdit = Model.Item?.Phase == "Published";
-    var audienceCount = Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees)
+    var fixedRecipients = isPublishedEdit && Model.TargetedRecipients.Count > 0;
+    var selectedRecipients = Model.IndividualRecipients.Where(person => Model.Input.RecipientUserIds.Contains(person.UserId)).ToArray();
+    var audienceCount = selectedRecipients.Length + Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees)
         + Model.Departments.Where(d => Model.Input.DepartmentIds.Contains(d.Id) && !Model.Input.CompanyIds.Contains(d.CompanyId)).Sum(d => d.Employees);
     var steps = new[] { "Content", "Audience", "Schedule", "Review" };
     var canChangeStart = !isPublishedEdit || Model.Item!.StartsAt > Model.Now;
@@ -78,21 +80,60 @@
         <section class="comms-fields" data-comms-step hidden>
             <fieldset>
                 <legend>Audience</legend>
-                <p class="comms-muted">Send to your entire company or choose specific departments.</p>
-                @foreach (var company in Model.Companies)
+                @if (fixedRecipients)
                 {
-                    <fieldset data-company-audience>
-                        <legend>@company.Name</legend>
-                        <label class="comms-check"><input type="checkbox" name="Input.CompanyIds" value="@company.Id" checked="@Model.Input.CompanyIds.Contains(company.Id)" data-whole-company data-recipient-count="@company.Employees" />
-                            <span>Entire company</span><small>@HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(company.Employees)</small>
-                        </label>
-                        @foreach (var department in Model.Departments.Where(d => d.CompanyId == company.Id))
-                        {
-                            <label class="comms-check"><input type="checkbox" name="Input.DepartmentIds" value="@department.Id" checked="@Model.Input.DepartmentIds.Contains(department.Id)" data-department data-recipient-count="@department.Employees" />
-                                <span>@department.Name</span><small>@HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(department.Employees)</small>
+                    <p class="comms-muted">Individual recipients are fixed after publication.</p>
+                    @foreach (var recipient in Model.TargetedRecipients)
+                    {
+                        var person = selectedRecipients.FirstOrDefault(option => option.UserId == recipient.UserId);
+                        <div class="comms-check">
+                            <input type="checkbox" name="Input.RecipientUserIds" value="@recipient.UserId" checked hidden
+                                   data-recipient-count="@(person is null ? 0 : 1)" data-individual-recipient
+                                   data-recipient-label="@(person is null ? "Unavailable recipient" : $"{person.Label} ({person.Email})")" />
+                            <span>@(person?.Label ?? "Unavailable recipient")</span><small>@person?.Email</small>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="comms-muted">Choose the entire company, specific departments, or individual recipients.</p>
+                    @foreach (var company in Model.Companies)
+                    {
+                        <fieldset data-company-audience>
+                            <legend>@company.Name</legend>
+                            <label class="comms-check"><input type="checkbox" name="Input.CompanyIds" value="@company.Id" checked="@Model.Input.CompanyIds.Contains(company.Id)" data-whole-company data-recipient-count="@company.Employees" />
+                                <span>Entire company</span><small>@HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(company.Employees)</small>
                             </label>
-                        }
-                    </fieldset>
+                            @foreach (var department in Model.Departments.Where(d => d.CompanyId == company.Id))
+                            {
+                                <label class="comms-check"><input type="checkbox" name="Input.DepartmentIds" value="@department.Id" checked="@Model.Input.DepartmentIds.Contains(department.Id)" data-department data-recipient-count="@department.Employees" />
+                                    <span>@department.Name</span><small>@HrmsLogin.Pages.Dashboard.CommunicationsModel.EmployeeCountLabel(department.Employees)</small>
+                                </label>
+                            }
+                        </fieldset>
+                    }
+                    @if (!isPublishedEdit && Model.IndividualRecipients.Count > 0)
+                    {
+                        <details class="comms-individual-audience" open="@(selectedRecipients.Length > 0)">
+                            <summary>Individual recipients</summary>
+                            <p class="comms-muted">Selecting individuals clears company and department selections.</p>
+                            <label>Find employees
+                                <input type="search" placeholder="Search by name or email" data-individual-search autocomplete="off" />
+                            </label>
+                            <div class="comms-individual-options">
+                                @foreach (var person in Model.IndividualRecipients)
+                                {
+                                    <label class="comms-check" data-individual-option>
+                                        <input type="checkbox" name="Input.RecipientUserIds" value="@person.UserId"
+                                               checked="@Model.Input.RecipientUserIds.Contains(person.UserId)" data-recipient-count="1"
+                                               data-individual-recipient data-recipient-label="@person.Label (@person.Email)" />
+                                        <span>@person.Label</span><small>@person.Email</small>
+                                    </label>
+                                }
+                                <p class="comms-muted" data-individual-empty hidden>No matching employees.</p>
+                            </div>
+                        </details>
+                    }
                 }
                 <p role="status"><strong data-recipient-total>@audienceCount</strong> <span data-recipient-word data-singular="active employee" data-plural="active employees">@(audienceCount == 1 ? "active employee" : "active employees")</span></p>
             </fieldset>
@@ -142,6 +183,10 @@
                     <div><strong data-render-title>Announcement title</strong><p data-render-message>Announcement summary</p></div>
                     <span>Read more</span>
                 </div>
+            </div>
+            <div data-review-recipients hidden>
+                <h4>Individual recipients</h4>
+                <ul></ul>
             </div>
             <p class="comms-muted" data-review-attachments hidden></p>
             <p class="comms-muted" data-delivery-summary>

@@ -136,6 +136,7 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                     await CompanyAssets.SingleOrDefaultAsync(a=>a.Id==input.Id,ct) ?? throw new AssetRuleException(Loc.T("Asset is unavailable in this company."));
                 if(action!="create")Version(asset.RowVersion,input.RowVersion);
                 var before=AssetAudit.Snapshot(asset);
+                AuditChange[] custodyChanges = [];
                 var active=action=="create"?null:await db.Set<AssetAssignment>().SingleOrDefaultAsync(a=>a.AssetId==asset.Id && a.ReturnDate==null,ct);
                 var maintenance=action=="create"?null:await db.Set<AssetMaintenance>().SingleOrDefaultAsync(m=>m.AssetId==asset.Id && (m.Status=="SCHEDULED" || m.Status=="IN_PROGRESS"),ct);
                 if(action is "create" or "edit")
@@ -166,6 +167,7 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                     var lastReturn=await db.Set<AssetAssignment>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.ReturnDate,ct);
                     var lastService=await db.Set<AssetMaintenance>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.CompletionDate,ct);
                     if(input.Date<lastReturn || input.Date<lastService)throw new AssetRuleException(Loc.T("Assignment cannot precede the previous return or maintenance completion."));
+                    custodyChanges = AssetAudit.CustodyChanges(employee, employee.Id, input.Date, assigning: true);
                     db.Add(new AssetAssignment{AssetId=asset.Id,EmployeeId=employee.Id,AssignedDate=input.Date,ExpectedReturnDate=input.ExpectedReturnDate,IssueCondition=Required(input.Condition, Loc.T("Describe the condition on issue.")),AssignedBy=Actor,Remarks=input.Notes});asset.Status="ASSIGNED";
                 }
                 else if(action=="return")
@@ -173,6 +175,9 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                     if(active==null)throw new AssetRuleException(Loc.T("This asset has no active assignment."));
                     CheckDate(input.Date,today);if(input.Date<active.AssignedDate)throw new AssetRuleException(Loc.T("Return date cannot precede assignment."));
                     if(input.Outcome is not ("AVAILABLE" or "DAMAGED" or "UNDER_MAINTENANCE" or "LOST"))throw new AssetRuleException(Loc.T("Choose a valid return outcome."));
+                    var holder = await db.Employees.AsNoTracking()
+                        .SingleOrDefaultAsync(e => e.Id == active.EmployeeId && e.CompanyId == CompanyId, ct);
+                    custodyChanges = AssetAudit.CustodyChanges(holder, active.EmployeeId, input.Date, assigning: false);
                     RecordReturn(active,asset,input.Date,Required(input.Condition, Loc.T("Describe the condition on return.")),Actor,input.Notes,input.Outcome!);
                     if(input.Outcome=="UNDER_MAINTENANCE")db.Add(new AssetMaintenance{AssetId=asset.Id,ReportedDate=input.Date,Description=active.ReturnCondition,CreatedBy=Actor,PreviousAssetStatus="DAMAGED",Remarks=input.Notes});
                 }
@@ -215,7 +220,7 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                 }
                 asset.UpdatedAt=DateTimeOffset.UtcNow;
                 await db.SaveChangesAsync(ct);id=asset.Id;
-                Audit("Asset",id,action,new {changes=AssetAudit.Changes(before,asset,action=="create"),action,Reason=input.Notes,outcome="Succeeded"});
+                Audit("Asset",id,action,new {changes=AssetAudit.Changes(before,asset,action=="create").Concat(custodyChanges),action,Reason=input.Notes,outcome="Succeeded"});
             }
             await db.SaveChangesAsync(ct);if(tx!=null)await tx.CommitAsync(ct);return id;
         });

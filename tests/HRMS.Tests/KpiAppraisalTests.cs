@@ -98,7 +98,9 @@ public sealed partial class CompanyScopedAuthorizationTests
         {
             await processor.ProcessAsync(default);
             var now = DateTimeOffset.UtcNow;
-            if (!await db.NotificationEvents.AnyAsync(e => e.Status == "PENDING" && e.NextAttemptAt <= now)) return;
+            var readyEvents = await db.NotificationEvents.AnyAsync(e => e.Status == "PENDING" && e.NextAttemptAt <= now);
+            var readyDeliveries = await db.NotificationDeliveries.AnyAsync(d => d.Status == "PENDING" && d.NextAttemptAt <= now);
+            if (!readyEvents && !readyDeliveries) return;
         }
         Assert.Fail("The notification outbox did not drain.");
     }

@@ -70,7 +70,8 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
             {
                 item = await db.Set<CommunicationItem>().AsNoTracking().SingleOrDefaultAsync(i => i.Id == delivery.ItemId &&
                     i.CompanyId == delivery.CompanyId &&
-                    i.Audience.Any(a => a.CompanyId == delivery.CompanyId), ct);
+                    (i.Audience.Any(a => a.CompanyId == delivery.CompanyId) ||
+                        i.IndividualRecipients.Any(r => r.CompanyId == delivery.CompanyId)), ct);
                 itemCache[cacheKey] = item;
             }
             var eligible = await communications.AudienceAccounts(delivery.ItemId).AnyAsync(account =>

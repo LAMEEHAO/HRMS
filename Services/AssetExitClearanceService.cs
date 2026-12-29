@@ -283,10 +283,14 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
                     if (input.Outcome is not ("AVAILABLE" or "DAMAGED")) throw new AssetRuleException(Loc.T("Select Good or Damaged for a physical return."));
                     var today=await time.GetTodayAsync(ct);
                     if (input.Date==default || input.Date>today || input.Date<assignment.AssignedDate) throw new AssetRuleException(Loc.T("Return date must fall between assignment and today."));
+                    var assetBefore = AssetAudit.Snapshot(asset);
                     AssetService.RecordReturn(assignment,asset,input.Date,Required(input.Condition, Loc.T("Describe the returned condition.")),Actor,input.Notes,input.Outcome);
                     review.Resolution=input.Outcome=="DAMAGED"?"DAMAGED":"RETURNED";review.ReviewedAt=null;review.ReviewedBy=null;
                     audit.Record("Asset",AuditAction.Update,asset.Id,"Asset management: exit clearance return",
-                        new {clearanceId=clearance.Id,assignmentId=assignment.Id,before=new {Status=item.Asset.Status},after=new {asset.Status},outcome="Succeeded"});
+                        new {clearanceId=clearance.Id,assignmentId=assignment.Id,action="return",
+                            changes=AssetAudit.Changes(assetBefore,asset,false).Concat(
+                                AssetAudit.CustodyChanges(detail.Case.Employee,assignment.EmployeeId,input.Date,assigning:false)),
+                            outcome="Succeeded"});
                 }
                 else if (action=="missing")
                 {

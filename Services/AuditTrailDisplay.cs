@@ -230,7 +230,8 @@ public static class AuditTrailDisplay
     };
 
     private static string FieldLabel(string entity, string field) =>
-        (AppraisalFields(entity) ?? EmployeeAuditDetails.Fields(entity))?.TryGetValue(field, out var label) == true
+        entity == "Asset" && field is "Asset holder" or "Custody date" ? Loc.T(field)
+        : (AppraisalFields(entity) ?? EmployeeAuditDetails.Fields(entity))?.TryGetValue(field, out var label) == true
             ? Loc.T(label) : field;
 
     private static bool HasRecordedChange(JsonElement? previous, JsonElement current)
@@ -488,9 +489,12 @@ public static class AuditTrailDisplay
                         "archive" => Loc.T("Archived"),
                         "restore" => Loc.T("Restored"),
                         "create" => Loc.T("Created"),
+                        "edit" when log.EntityType == "Asset" => Loc.T("Updated"),
                         "edit" => Loc.T("Updated Syllabus"),
                         "publish" => Loc.T("Published"),
                         "unpublish" => Loc.T("Unpublished to Draft"),
+                        "assign" when log.EntityType == "Asset" => Loc.T("Asset assigned"),
+                        "return" when log.EntityType == "Asset" => Loc.T("Asset returned"),
                         "assign" => Loc.T("Audience Assigned"),
                         "enroll" => Loc.T("Enrolled"),
                         "certificate_issued" => Loc.T("Certificate Issued"),

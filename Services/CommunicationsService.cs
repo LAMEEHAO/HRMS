@@ -53,15 +53,21 @@ public sealed class CommunicationsService(
 
     public IQueryable<CommunicationItem> Visible(CommunicationAccess access, string kind, DateTimeOffset now, bool managing)
     {
-        var accounts = ActiveAccounts();
-        return db.Set<CommunicationItem>().Where(item => item.Kind == kind && item.CompanyId == access.CompanyId &&
-            (managing && access.CanManage
-                ? true
-                : item.Phase == "Published" && item.StartsAt <= now &&
-                    item.Audience.Any(audience => audience.CompanyId == access.CompanyId &&
-                        (!audience.Departments.Any() || accounts.Any(account =>
-                            account.Id == access.UserId && account.CompanyId == access.CompanyId &&
-                            audience.Departments.Any(department => department.DepartmentId == account.DepartmentId))))));
+        var items = db.Set<CommunicationItem>().Where(item => item.Kind == kind && item.CompanyId == access.CompanyId);
+        return managing && access.CanManage ? items : AudienceItems(access.CompanyId, access.UserId)
+            .Where(item => item.Kind == kind && item.Phase == "Published" && item.StartsAt <= now);
+    }
+
+    public IQueryable<CommunicationItem> AudienceItems(long companyId, long userId) =>
+        AudienceItems(db, companyId, userId);
+
+    internal static IQueryable<CommunicationItem> AudienceItems(HrmsDbContext db, long companyId, long userId)
+    {
+        var account = ActiveAccounts(db).Where(a => a.CompanyId == companyId && a.Id == userId);
+        return db.Set<CommunicationItem>().Where(item => item.CompanyId == companyId &&
+            (item.Audience.Any(a => a.CompanyId == companyId &&
+                (!a.Departments.Any() || account.Any(u => a.Departments.Any(d => d.DepartmentId == u.DepartmentId)))) ||
+                (item.IndividualRecipients.Any(r => r.CompanyId == companyId && r.UserId == userId) && account.Any())));
     }
 
     public static string Status(CommunicationItem item, DateTimeOffset now)
@@ -103,7 +109,9 @@ public sealed class CommunicationsService(
                 db.Employees.Count(e => e.CompanyId == d.CompanyId && e.DepartmentId == d.Id && e.IsActive && e.DeletedAt == null)))
             .ToListAsync(ct);
 
-    public IQueryable<Recipient> ActiveAccounts() =>
+    public IQueryable<Recipient> ActiveAccounts() => ActiveAccounts(db);
+
+    private static IQueryable<Recipient> ActiveAccounts(HrmsDbContext db) =>
         from employee in db.Employees
         join user in db.Users on employee.Id equals user.EmployeeId
         join company in db.Companies on employee.CompanyId equals company.Id
@@ -113,15 +121,31 @@ public sealed class CommunicationsService(
             Email = user.Email, Name = employee.FullName ?? "" };
 
     public IQueryable<Recipient> AudienceAccounts(Guid itemId) =>
-        ActiveAccounts().Where(account => db.Set<CommunicationAudience>().Any(audience =>
-            audience.ItemId == itemId && audience.CompanyId == account.CompanyId &&
-            (!audience.Departments.Any() || audience.Departments.Any(d => d.DepartmentId == account.DepartmentId))));
+        ActiveAccounts().Where(account =>
+            db.Set<CommunicationAudience>().Any(audience =>
+                audience.ItemId == itemId && audience.CompanyId == account.CompanyId &&
+                (!audience.Departments.Any() || audience.Departments.Any(d => d.DepartmentId == account.DepartmentId))) ||
+            db.Set<CommunicationAudienceRecipient>().Any(recipient =>
+                recipient.ItemId == itemId && recipient.CompanyId == account.CompanyId && recipient.UserId == account.Id));
 
     /// <summary>Recipients who have not yet been queued, sent, sending, or unconfirmed (allows retrying Failed/Skipped).</summary>
     public IQueryable<Recipient> Recipients(Guid itemId) =>
         AudienceAccounts(itemId).Where(recipient => recipient.Email != "" &&
             !db.Set<CommunicationDelivery>().Any(delivery => delivery.ItemId == itemId && delivery.UserId == recipient.Id &&
                 (delivery.State == "Queued" || delivery.State == "Sending" || delivery.State == "Sent" || delivery.State == "Unconfirmed")));
+
+    public async Task<IReadOnlyList<IndividualRecipient>> IndividualRecipientsAsync(long companyId, CancellationToken ct) =>
+        await (from account in ActiveAccounts()
+               join user in db.Users.AsNoTracking() on account.Id equals user.Id
+               where account.CompanyId == companyId
+               orderby account.Name, account.Id
+               select new IndividualRecipient(account.Id, account.Name, user.DisplayName, account.Email))
+            .ToListAsync(ct);
+
+    public sealed record IndividualRecipient(long UserId, string Name, string? DisplayName, string Email)
+    {
+        public string Label => string.IsNullOrWhiteSpace(Name) ? DisplayName ?? Email : Name;
+    }
 
     public sealed record Recipient
     {
