@@ -515,6 +515,56 @@ public class LeaveModel : PageModel
     // =====================================================
     // LOAD ALL PAGE DATA
     // =====================================================
+    public async Task<IActionResult> OnPostCancelAsync(int id, [FromServices] IHrmsAuditWriter audit, CancellationToken ct)
+    {
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Challenge();
+        var user = await _context.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null && x.LockedAt == null, ct);
+        var employee = await GetCurrentEmployeeAsync(user);
+        if (employee is not { IsActive: true }) return Forbid();
+
+        try
+        {
+            return await _context.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
+            {
+                await using var tx = _context.Database.CurrentTransaction == null
+                    ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+                var application = await _context.LeaveApplications.SingleOrDefaultAsync(a =>
+                    a.Id == id && a.UserId == userId.ToString() && (a.CompanyId == null || a.CompanyId == employee.CompanyId), ct);
+                if (application == null) return NotFound();
+                if (application.Status == "Cancelled") return RedirectToPage();
+                if (application.Status is not ("Pending" or "Approved"))
+                    return BadRequest();
+
+                var priorStatus = application.Status;
+                if (priorStatus == "Approved")
+                {
+                    var error = await LeaveRequestBalances.RestoreAsync(_context, _years, application, employee, ct);
+                    if (error != null)
+                    {
+                        TempData["LeaveCancellationError"] = error;
+                        return RedirectToPage();
+                    }
+                }
+                else
+                    await _approvals.CancelAsync(ApprovalProcess.Leave, id, ct);
+
+                application.Status = "Cancelled";
+                audit.Record("LeaveApplication", AuditAction.Update, id, "Leave application cancelled.",
+                    new { companyId = employee.CompanyId, before = new { Status = priorStatus }, after = new { application.Status } });
+                await _context.SaveChangesAsync(ct);
+                if (tx != null) await tx.CommitAsync(ct);
+                TempData["LeaveCancellationSuccess"] = Loc.T("Leave cancelled.");
+                return RedirectToPage();
+            });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            TempData["LeaveCancellationError"] = Loc.T("The leave request changed. Refresh the page and try again.");
+            return RedirectToPage();
+        }
+    }
+
     public async Task<IActionResult> OnPostElectCarryAsync(int leaveTypeId, string? choice)
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))

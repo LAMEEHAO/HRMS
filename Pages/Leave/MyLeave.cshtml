@@ -41,6 +41,15 @@
         </div>
     }
 
+    @if (TempData["LeaveCancellationError"] is string cancellationError)
+    {
+        <div class="company-alert error" role="alert"><p>@cancellationError</p></div>
+    }
+    @if (TempData["LeaveCancellationSuccess"] is string cancellationSuccess)
+    {
+        <div class="company-alert success" role="status"><p>@cancellationSuccess</p></div>
+    }
+
     @if (TempData["CarryMessage"] is string carryMsg)
     {
         var carryOk = TempData["CarryOk"] is bool b && b;
@@ -247,6 +256,7 @@
                                         <th>@L["Reason"]</th>
                                         <th>@L["Status"]</th>
                                         <th>@L["Approver Note"]</th>
+                                        <th>@L["Actions"]</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -301,6 +311,10 @@
                                                     {
                                                         <span class="company-status approved"><i></i>@L["Approved"]</span>
                                                     }
+                                                    else if (application.Status == "Cancelled")
+                                                    {
+                                                        <span class="company-status"><i></i>@L["Cancelled"]</span>
+                                                    }
                                                     else if (application.Status == "Rejected")
                                                     {
                                                         <span class="company-status rejected"><i></i>@L["Rejected"]</span>
@@ -322,13 +336,24 @@
                                                         <p>@(application.ApproverComment ?? "-")</p>
                                                     }
                                                 </td>
+                                                <td>
+                                                    @if (application.Status is "Pending" or "Approved")
+                                                    {
+                                                        <details>
+                                                            <summary>@L["Cancel leave"]</summary>
+                                                            <form method="post" asp-page-handler="Cancel" asp-route-id="@application.Id">
+                                                                <button type="submit" class="dashboard-button company-cancel-button">@L["Confirm cancellation"]</button>
+                                                            </form>
+                                                        </details>
+                                                    }
+                                                </td>
                                             </tr>
                                         }
                                     }
                                     else
                                     {
                                         <tr>
-                                            <td colspan="6">
+                                            <td colspan="7">
                                                 <div class="company-empty"><span>⌕</span><strong>@L["No leave applications"]</strong><small>@L["No leave applications found for {0}.",
                                                                                                                                                                                                 DateTime.Today.Year]</small></div>
                                                 </td>
