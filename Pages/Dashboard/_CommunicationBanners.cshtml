@@ -1,26 +1,43 @@
-@model string
-@{
-    var communications = Context.RequestServices.GetService<HrmsLogin.Services.CommunicationsService>();
-    var banners = communications is null ? [] : await communications.BannersAsync(User, Context.RequestAborted);
-}
-@if (banners.Count > 0)
+@model (string Role, IReadOnlyList<HrmsLogin.Services.CommunicationBanner> Items, bool Urgent)
+@if (!Model.Urgent || Model.Items.Count > 0)
 {
-    <link rel="stylesheet" href="~/css/communications.css" asp-append-version="true" />
-    <section class="comms-dashboard" aria-label="Company announcements">
-        @foreach (var banner in banners.Take(2))
+    <section class="@(Model.Urgent ? "comms-dashboard-alerts" : "comms-dashboard")" aria-label="@L[Model.Urgent ? "Urgent announcements" : "Announcements"]">
+        @if (!Model.Urgent)
         {
-            <article class="comms-banner" data-type="@banner.Category">
-                @await Html.PartialAsync("_CorporateKpiIcon", banner.Category == "Urgent" ? "overdue" : "info")
-                <div><strong>@banner.Title</strong><p>@HrmsLogin.Pages.Dashboard.CommunicationsModel.Summary(banner.Message)</p></div>
-                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-id="@banner.Id" asp-route-workspace="employee">Read more</a>
-                <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Dismiss" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-id="@banner.Id">
-                    <button type="submit" class="score-icon-button" aria-label="Dismiss @banner.Title">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
-                </form>
-            </article>
+            <header class="comms-dashboard-header">
+                <h2>@L["Announcements"]</h2>
+                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Role" asp-route-section="announcements"
+                   asp-route-workspace="employee" aria-label="@L["View all announcements"]">@L["View all"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+            </header>
         }
-        @if (banners.Count > 2)
+        @if (!Model.Urgent && Model.Items.Count == 0)
         {
-            <a class="comms-more" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-workspace="employee">+@(banners.Count - 2) more</a>
+            <p class="comms-dashboard-empty">@L["No recent announcements"]</p>
         }
+        <ul class="comms-dashboard-list" role="list">
+            @foreach (var item in Model.Items)
+            {
+                <li class="comms-dashboard-row" data-unread="@item.Unread.ToString().ToLowerInvariant()">
+                    <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Role" asp-route-section="announcements"
+                       asp-route-id="@item.Id" asp-route-workspace="employee" data-announcement-preview-link aria-haspopup="dialog">
+                        @if (Model.Urgent)
+                        {
+                            @await Html.PartialAsync("_CorporateKpiIcon", "alert-circle")
+                            <span class="visually-hidden">@L["Urgent announcements"]: </span>
+                        }
+                        else
+                        {
+                            <span class="comms-dashboard-dot" aria-hidden="true"></span>
+                        }
+                        @if (item.Unread)
+                        {
+                            <span class="visually-hidden">@L["Unread"]: </span>
+                        }
+                        <span class="comms-dashboard-title">@item.Title</span>
+                        @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
+                    </a>
+                </li>
+            }
+        </ul>
     </section>
 }

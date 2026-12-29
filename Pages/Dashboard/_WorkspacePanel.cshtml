@@ -5,6 +5,8 @@
     var empty = Model.Rows.Count == 0 && Model.Bars is not { Count: > 0 } && Model.Movement is not { Count: > 0 } && Model.TrendSeries is not { Count: > 0 } && Model.Calendar is null;
     var approval = Model.Title is "My approval queue" or "Decisions waiting for me";
     var leaveAdmin = Model.Title == "Leave administration";
+    var announcements = ViewData["DashboardAnnouncements"] as HrmsLogin.Services.DashboardAnnouncements;
+    var showCalendarTabs = Model.Calendar is not null && announcements?.CanView == true;
 }
 <article class="workspace-panel @(empty ? "is-empty" : null)"
          data-workspace-section="@Model.Section"
@@ -13,11 +15,31 @@
          data-widget-kind="@widgetKind"
          data-widget-label="@L[Model.Title]"
          data-widget-section-label="@L[HrmsLogin.Pages.Dashboard.RoleModel.SectionLabel(Model.Section)]">
-    <header>
-        <h3>@L[Model.Title]</h3>
-        @if (empty) { <span class="workspace-empty-label">@(Model.Bars is null ? L["All caught up"] : L["No records yet"])</span> }
-        <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@Model.Module">@L["View all"]</a>
-    </header>
+    @if (showCalendarTabs)
+    {
+        <header class="workspace-calendar-switch-header">
+            <div class="workspace-calendar-tabs" data-sliding-tabs="workspace-calendar-views" data-local-tabs role="tablist" aria-label="@L["Dashboard sections"]">
+                <span class="sliding-tab-indicator" aria-hidden="true"></span>
+                <button type="button" id="workspace-calendar-tab" role="tab" aria-selected="true" aria-controls="workspace-calendar-view">@L[Model.Title]</button>
+                <button type="button" id="workspace-announcements-tab" role="tab" aria-selected="false" aria-controls="workspace-announcements-view" tabindex="-1">
+                    @L["Announcements"]
+                    <span data-dashboard-announcement-slot="count">
+                        @await Html.PartialAsync("_DashboardAnnouncementCount", announcements!.UnreadCount)
+                    </span>
+                </button>
+            </div>
+            <a class="workspace-calendar-view-all" asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug"
+               asp-route-moduleSlug="@Model.Module">@L["View all"]</a>
+        </header>
+    }
+    else
+    {
+        <header>
+            <h3>@L[Model.Title]</h3>
+            @if (empty) { <span class="workspace-empty-label">@(Model.Bars is null ? L["All caught up"] : L["No records yet"])</span> }
+            <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@slug" asp-route-moduleSlug="@Model.Module">@L["View all"]</a>
+        </header>
+    }
     @if (Model.Rows.Count > 0)
     {
         <ul class="workspace-rows @(leaveAdmin ? "workspace-key-values" : null)">
@@ -74,6 +96,22 @@
     }
     @if (Model.Calendar is { } cal)
     {
-        @await Html.PartialAsync("_WorkspaceCalendar", cal, new ViewDataDictionary(ViewData))
+        @if (showCalendarTabs)
+        {
+            <div class="workspace-calendar-views">
+                <div id="workspace-calendar-view" role="tabpanel" aria-labelledby="workspace-calendar-tab">
+                    @await Html.PartialAsync("_WorkspaceCalendar", cal, new ViewDataDictionary(ViewData))
+                </div>
+                <div id="workspace-announcements-view" role="tabpanel" aria-labelledby="workspace-announcements-tab" hidden tabindex="0">
+                    <div data-dashboard-announcement-slot="recent" data-announcement-tab-content data-featured-announcements="@ViewData["FeaturedAnnouncementIds"]" aria-live="polite">
+                        @await Html.PartialAsync("_DashboardAnnouncementRows", (slug!, announcements!.Recent))
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            @await Html.PartialAsync("_WorkspaceCalendar", cal, new ViewDataDictionary(ViewData))
+        }
     }
 </article>

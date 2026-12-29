@@ -4,6 +4,12 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = L["{0} Dashboard", Model.Definition.RoleName].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
+    var featuredAnnouncements = Model.CarouselSlides.Select(slide => HrmsLogin.Services.CommunicationsService.FeaturedAnnouncementId(slide.ActionUrl))
+        .OfType<Guid>().Distinct().ToArray();
+    var communications = ViewContext.HttpContext.RequestServices.GetService<HrmsLogin.Services.CommunicationsService>();
+    var dashboardAnnouncements = communications is null
+        ? HrmsLogin.Services.DashboardAnnouncements.Empty
+        : await communications.DashboardAnnouncementsAsync(User, featuredAnnouncements, ViewContext.HttpContext.RequestAborted);
 }
 
 <link rel="stylesheet" href="~/css/workspace-dashboard.css" asp-append-version="true" />
@@ -18,6 +24,10 @@
         </div>
         <span class="role-pill">@Model.Definition.RoleName</span>
     </header>
+
+    <div data-dashboard-announcement-slot="urgent" aria-live="polite">
+        @await Html.PartialAsync("_CommunicationBanners", (Model.Definition.Slug, dashboardAnnouncements.Urgent, true))
+    </div>
 
     @if (Model.CarouselSlides.Count > 0)
     {
@@ -249,7 +259,20 @@
         @if (Model.CalendarPanel is { } calendarPanel)
         {
             <div class="workspace-top-calendar" data-workspace-group data-widget-container="calendar">
-                @await Html.PartialAsync("_WorkspacePanel", calendarPanel, new ViewDataDictionary(ViewData) { ["WorkspaceSlug"] = Model.Definition.Slug, ["CurrencyCode"] = Model.CurrencyCode, ["WidgetKind"] = "calendar" })
+                @await Html.PartialAsync("_WorkspacePanel", calendarPanel, new ViewDataDictionary(ViewData)
+                {
+                    ["WorkspaceSlug"] = Model.Definition.Slug,
+                    ["CurrencyCode"] = Model.CurrencyCode,
+                    ["WidgetKind"] = "calendar",
+                    ["DashboardAnnouncements"] = dashboardAnnouncements,
+                    ["FeaturedAnnouncementIds"] = string.Join(",", featuredAnnouncements)
+                })
+            </div>
+        }
+        else if (dashboardAnnouncements.CanView)
+        {
+            <div data-dashboard-announcement-slot="recent" data-featured-announcements="@string.Join(",", featuredAnnouncements)" aria-live="polite">
+                @await Html.PartialAsync("_CommunicationBanners", (Model.Definition.Slug, dashboardAnnouncements.Recent, false))
             </div>
         }
         @if (Model.AttentionStats.Count > 0)
@@ -391,6 +414,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/sliding-tabs.js" asp-append-version="true" defer></script>
     <script src="~/js/dashboard-carousel-images.js" asp-append-version="true"></script>
     <script src="~/js/workspace-dashboard.js" asp-append-version="true"></script>
 }

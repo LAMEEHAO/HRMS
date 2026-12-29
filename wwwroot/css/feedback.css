@@ -220,6 +220,7 @@
 .feedback-review-tile strong { display: block; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .feedback-review-tile div > span { color: var(--fb-muted); font-size: 12px; overflow-wrap: anywhere; }
 .feedback-review-details { display: grid; grid-template-columns: 1.2fr 1fr; padding: 14px 0; border-block: 1px solid var(--fb-line); }
+.feedback-review-details + .feedback-review-questions { margin-block-start: 16px; }
 .feedback-review-details > section { min-width: 0; padding-inline-end: 16px; }
 .feedback-review-details > section + section { padding: 0 0 0 16px; border-inline-start: 1px solid var(--fb-line); }
 .feedback-create-review h3 { margin: 0; color: var(--dash-ink); font-size: 14px; }

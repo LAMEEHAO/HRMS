@@ -1,0 +1,17 @@
+@model (string Role, HrmsLogin.Services.DashboardAnnouncements Announcements, bool TabContent)
+<div data-announcement-update="urgent">
+    @await Html.PartialAsync("_CommunicationBanners", (Model.Role, Model.Announcements.Urgent, true))
+</div>
+<div data-announcement-update="count">
+    @await Html.PartialAsync("_DashboardAnnouncementCount", Model.Announcements.UnreadCount)
+</div>
+<div data-announcement-update="recent">
+    @if (Model.TabContent)
+    {
+        @await Html.PartialAsync("_DashboardAnnouncementRows", (Model.Role, Model.Announcements.Recent))
+    }
+    else
+    {
+        @await Html.PartialAsync("_CommunicationBanners", (Model.Role, Model.Announcements.Recent, false))
+    }
+</div>

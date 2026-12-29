@@ -3,7 +3,10 @@
 @inject Microsoft.AspNetCore.Routing.LinkGenerator CommunicationLinks
 @{
     var workspace = Model.Workspace;
+    var preview = ViewData["AnnouncementPreview"] is true;
     var detail = Model.Detail;
+    var canAcknowledge = workspace.CanAcknowledge && workspace.PublishedForReading(detail);
+    var date = workspace.ShownDate(detail);
     var popupId = $"announcement-detail-{detail.Id}";
     var closeLink = Model.DeepLink
         ? CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: workspace.Routes(), pathBase: workspace.Request.PathBase)
@@ -16,43 +19,77 @@
     string? FileUrl(Guid fileId, bool inline = false) => Url.Page("/Dashboard/Communications", "File",
         new { roleDashboard = workspace.Definition.Slug, section = workspace.Section, id = detail.Id, file = fileId, inline, workspace = workspace.Area });
 }
-<dialog class="comms-sheet score-workspace" id="@popupId" data-comms-open="@(Model.DeepLink ? "true" : null)" data-close-link="@closeLink" aria-labelledby="@(popupId + "-title")">
-    <header class="comms-sheet-head"><span class="score-pill" data-tone="@workspace.Tone(detail.Category)">@await Html.PartialAsync("_CorporateKpiIcon", workspace.Icon(detail.Category)) @detail.Category</span>
-        <button class="score-icon-button" type="button" data-close-comms aria-label="Close announcement">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header>
-    <h2 id="@(popupId + "-title")">@detail.Title</h2>
-    <p class="comms-muted">@workspace.ShownDate(detail).ToString("dd MMM yyyy")</p>
-    <div class="comms-message">@detail.Message</div>
-    @if (imageFiles.Length > 0)
+<dialog class="comms-sheet score-workspace comms-announcement-dialog @(preview ? "comms-notification-preview" : null)"
+        data-announcement-preview="@(preview ? "true" : null)" id="@popupId"
+        data-comms-open="@(Model.DeepLink ? "true" : null)" data-close-link="@closeLink" aria-labelledby="@(popupId + "-title")">
+    <header class="comms-announcement-heading">
+        <div class="comms-announcement-heading-copy">
+            <div class="comms-announcement-meta">
+                <span class="comms-announcement-category" data-category="@detail.Category">
+                    @await Html.PartialAsync("_CorporateKpiIcon", workspace.Icon(detail.Category))
+                    @L[detail.Category]
+                </span>
+                <time datetime="@date.ToString("O")">@date.ToString("dd MMM yyyy")</time>
+            </div>
+            <h2 id="@(popupId + "-title")">@detail.Title</h2>
+        </div>
+        <button class="comms-announcement-close" type="button" data-close-comms aria-label="@L["Close"]">
+            @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+        </button>
+    </header>
+    <div class="comms-announcement-content">
+        <div class="comms-message">@detail.Message</div>
+        @if (imageFiles.Length > 0)
+        {
+            <div class="comms-inline-gallery @(imageFiles.Length == 1 ? "is-single" : null)">
+                @foreach (var img in imageFiles)
+                {
+                    <a class="comms-inline-photo" href="@FileUrl(img.Id, true)" target="_blank" rel="noopener" title="@img.Name">
+                        <img src="@FileUrl(img.Id, true)" alt="@img.Name" loading="lazy" />
+                    </a>
+                }
+            </div>
+        }
+        @if (docFiles.Length > 0)
+        {
+            <section class="comms-announcement-attachments" aria-labelledby="@(popupId + "-attachments")">
+                <h3 id="@(popupId + "-attachments")">@L["Attachments"] <span>(@docFiles.Length)</span></h3>
+                <ul role="list">
+                    @foreach (var doc in docFiles)
+                    {
+                        var previewable = CommunicationsService.IsPreviewableFile(doc.Name);
+                        <li class="comms-announcement-file">
+                            <span class="comms-announcement-file-icon">@await Html.PartialAsync("_CorporateKpiIcon", "paperclip")</span>
+                            <span class="comms-announcement-file-name">
+                                <strong>@doc.Name</strong>
+                                <small>@System.IO.Path.GetExtension(doc.Name).TrimStart('.').ToUpperInvariant() · @Math.Ceiling(doc.Size / 1024d) KB</small>
+                            </span>
+                            <div class="comms-file-actions">
+                                @if (previewable)
+                                {
+                                    <a href="@FileUrl(doc.Id, true)" target="_blank" rel="noopener" class="dashboard-button company-cancel-button comms-file-btn">@L["View"]</a>
+                                }
+                                <a href="@FileUrl(doc.Id)" download class="comms-announcement-download" aria-label="@L["Download {0}", doc.Name]">
+                                    @await Html.PartialAsync("_CorporateKpiIcon", "download")
+                                </a>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+    @if (preview || canAcknowledge)
     {
-        <div class="comms-inline-gallery @(imageFiles.Length == 1 ? "is-single" : null)">
-            @foreach (var img in imageFiles)
+        <footer class="comms-announcement-footer">
+            @if (preview)
             {
-                <a class="comms-inline-photo" href="@FileUrl(img.Id, true)" target="_blank" rel="noopener" title="Open @img.Name">
-                    <img src="@FileUrl(img.Id, true)" alt="@img.Name" loading="lazy" />
+                <a class="comms-announcement-view-all" asp-page="/Dashboard/Communications"
+                   asp-all-route-data="@workspace.Routes(area: "employee", clear: true)">
+                    @L["View all announcements"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
                 </a>
             }
-        </div>
+            @await Html.PartialAsync("_CommunicationAcknowledge", (workspace, detail))
+        </footer>
     }
-    @if (docFiles.Length > 0)
-    {
-        <div class="comms-attachment-list">
-            <strong>Attachments (@docFiles.Length)</strong>
-            @foreach (var doc in docFiles)
-            {
-                var previewable = CommunicationsService.IsPreviewableFile(doc.Name);
-                <div class="comms-file">
-                    <span class="score-icon" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "paperclip")</span>
-                    <span><strong>@doc.Name</strong><small>@System.IO.Path.GetExtension(doc.Name).TrimStart('.').ToUpperInvariant() · @Math.Ceiling(doc.Size / 1024d) KB</small></span>
-                    <div class="comms-file-actions">
-                        @if (previewable)
-                        {
-                            <a href="@FileUrl(doc.Id, true)" target="_blank" rel="noopener" class="dashboard-button company-cancel-button comms-file-btn">View</a>
-                        }
-                        <a href="@FileUrl(doc.Id)" download class="score-icon-button" aria-label="Download @doc.Name">@await Html.PartialAsync("_CorporateKpiIcon", "download")</a>
-                    </div>
-                </div>
-            }
-        </div>
-    }
-    @await Html.PartialAsync("_CommunicationAcknowledge", (workspace, detail))
 </dialog>

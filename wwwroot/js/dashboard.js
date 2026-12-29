@@ -949,7 +949,8 @@
     document.addEventListener("click", (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest("a[href]");
-        if (!link || link.target || link.hasAttribute("download") || link.dataset.smoothNavigation === "off") return;
+        if (!link || link.target || link.hasAttribute("download") || link.dataset.smoothNavigation === "off"
+            || link.hasAttribute("data-announcement-preview-link")) return;
 
         const url = new URL(link.href, window.location.href);
         if (!isDashboardUrl(url)) return;

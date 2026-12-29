@@ -341,6 +341,7 @@ public sealed class CommunicationsModel(
         await communications.MarkReadAsync(id, Access.UserId, false, ct);
         await db.Set<CommunicationRead>().Where(r => r.ItemId == id && r.UserId == Access.UserId && r.AcknowledgedAt == null)
             .ExecuteUpdateAsync(update => update.SetProperty(r => r.AcknowledgedAt, Now), ct);
+        if (Request.Headers.Accept == "application/json") return new NoContentResult();
         Area = "employee";
         return Back("Acknowledgement recorded.");
     }
@@ -359,6 +360,33 @@ public sealed class CommunicationsModel(
         if (detailTab != null) route["detailTab"] = detailTab;
         return RedirectToPage(route);
     }
+
+    public async Task<IActionResult> OnGetPreviewAsync(string roleDashboard, string section, CancellationToken ct)
+    {
+        if (await InitializeAsync(roleDashboard, section, true, ct) is { } denied) return denied;
+        if (!IsAnnouncements || Id is not { } id) return NotFound();
+
+        var item = await communications.Visible(Access, Section, Now, false).AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == id && (row.EndsAt == null || row.EndsAt > Now), ct);
+        if (item is null) return NotFound();
+
+        Area = "employee";
+        Item = item;
+        Attachments = await db.Set<CommunicationFile>().AsNoTracking().Where(file => file.ItemId == id)
+            .OrderByDescending(file => file.Main)
+            .Select(file => new AttachmentRow(file.Id, file.Name, file.Main, file.Size)).ToListAsync(ct);
+        CanAcknowledge = await communications.ActiveAccounts().AnyAsync(account =>
+            account.CompanyId == Access.CompanyId && account.Id == Access.UserId, ct);
+        if (CanAcknowledge && await db.Set<CommunicationRead>().AnyAsync(read =>
+            read.ItemId == id && read.UserId == Access.UserId && read.AcknowledgedAt != null, ct))
+            Acknowledged = new HashSet<Guid> { id };
+
+        ViewData["AnnouncementPreview"] = true;
+        return Partial("_AnnouncementPopup", (this, item, false));
+    }
+
+    public Task<IActionResult> OnPostReadAsync(string roleDashboard, string section, CancellationToken ct) =>
+        OnGetReadAsync(roleDashboard, section, ct);
 
     public async Task<IActionResult> OnGetReadAsync(string roleDashboard, string section, CancellationToken ct)
     {

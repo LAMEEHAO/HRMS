@@ -27,6 +27,16 @@ public sealed record PublicCareerJobView(
 
 public sealed record PublicCareerFilterOption(string Code, string Name, int Count);
 
+public sealed record PublicCareerCompanyBrand(string Name, string? LogoUrl);
+
+public sealed record PublicCareerCompanyCard(
+    string Slug,
+    string Name,
+    string? LogoUrl,
+    string AccentColour,
+    int OpenJobCount
+);
+
 public sealed record PublicCareerCompanyItem(
     string Slug,
     string Name,

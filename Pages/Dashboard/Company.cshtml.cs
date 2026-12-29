@@ -168,6 +168,7 @@ public sealed class CompanyModel(
         var userId = GetAuthenticatedUserId();
         Company company;
         var isNew = !Input.Id.HasValue;
+        var previousCompanyName = string.Empty;
 
         if (isNew)
         {
@@ -198,6 +199,7 @@ public sealed class CompanyModel(
         else
         {
             company = await FindCompanyAsync(Input.Id, cancellationToken) ?? throw new InvalidOperationException("Company no longer exists.");
+            previousCompanyName = company.CompanyName;
             if (!TrySetSubmittedRowVersion(company))
             {
                 await LoadListAsync(cancellationToken);
@@ -227,6 +229,35 @@ public sealed class CompanyModel(
                 existingTzSetting.UpdatedAt = now;
                 existingTzSetting.UpdatedBy = userId;
             }
+
+            if (!string.Equals(previousCompanyName, company.CompanyName, StringComparison.Ordinal))
+            {
+                var careerSettings = await db.CompanyCareerSettings.FirstOrDefaultAsync(
+                    s => s.CompanyId == company.Id && s.DeletedAt == null,
+                    cancellationToken);
+                if (careerSettings is not null)
+                {
+                    var changed = false;
+                    if (!string.IsNullOrWhiteSpace(careerSettings.IntroHeadline)
+                        && (string.Equals(careerSettings.IntroHeadline.Trim(), $"Careers at {previousCompanyName}", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(careerSettings.IntroHeadline.Trim(), $"Build your career at {previousCompanyName}", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        careerSettings.IntroHeadline = null;
+                        changed = true;
+                    }
+                    if (!string.IsNullOrWhiteSpace(careerSettings.IntroText)
+                        && string.Equals(careerSettings.IntroText.Trim(), $"Explore exciting career opportunities and grow with our team at {previousCompanyName}.", StringComparison.OrdinalIgnoreCase))
+                    {
+                        careerSettings.IntroText = null;
+                        changed = true;
+                    }
+                    if (changed)
+                    {
+                        careerSettings.UpdatedAt = now;
+                        careerSettings.UpdatedBy = userId;
+                    }
+                }
+            }
         }
 
         try
@@ -239,6 +270,9 @@ public sealed class CompanyModel(
             }
             else await setupWriter.SaveAsync(cancellationToken);
             settingsCacheSignal?.Invalidate();
+            var careerCache = HttpContext?.RequestServices.GetService<Microsoft.AspNetCore.OutputCaching.IOutputCacheStore>();
+            if (careerCache is not null)
+                await careerCache.EvictByTagAsync("careers-cache", cancellationToken);
         }
         catch (EmployeeRuleException ex)
         {

@@ -713,6 +713,21 @@ app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapGet("/uploads/learning/{folder}/{name}", LearningAssetDelivery.DownloadAsync).RequireAuthorization();
+app.MapGet(
+        "/careers/{companySlug}/logo.png",
+        async (string companySlug, HttpContext context, CareerPortalService portal, CancellationToken ct) =>
+        {
+            var bytes = await portal.GetPublicCompanyLogoBytesAsync(companySlug, ct);
+            if (bytes == null) return Results.NotFound();
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+            context.Response.Headers["Cache-Control"] = "public, max-age=300";
+            return Results.File(bytes, "image/png");
+        }
+    )
+    .AllowAnonymous()
+    .RequireRateLimiting("careers-browse")
+    .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(5)).Tag("careers-cache").SetVaryByQuery("v"));
 app.MapGet("/", () => Results.Redirect("/Login")).AllowAnonymous();
 
 var configuredPublicUrl = builder.Configuration["Recruitment:PublicBaseUrl"];

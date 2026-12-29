@@ -1,3 +1,4 @@
+@using HrmsLogin.Services
 @{
     var title = ViewData["Title"]?.ToString() ?? L["Careers"].Value;
     var description = ViewData["MetaDescription"]?.ToString() ?? L["Explore career opportunities and job openings."].Value;
@@ -5,9 +6,13 @@
     var ogTitle = ViewData["OgTitle"]?.ToString() ?? title;
     var ogDescription = ViewData["OgDescription"]?.ToString() ?? description;
     var ogUrl = ViewData["OgUrl"]?.ToString() ?? canonicalUrl;
-    var accentColour = ViewData["AccentColour"]?.ToString() ?? "#0f766e";
+    var accentColour = CareerPortalService.NormalizeAccentColour(ViewData["AccentColour"]?.ToString());
     var companyName = ViewData["CompanyName"]?.ToString() ?? L["Careers"].Value;
     var companyLogo = ViewData["CompanyLogo"]?.ToString();
+    var companyHomeUrl = ViewData["CompanyHomeUrl"]?.ToString() ?? "/careers";
+    var isCompanyBrand = ViewData["IsCompanyBrand"] is true;
+    var showAllCompaniesLink = ViewData["ShowAllCompaniesLink"] is true;
+    var companyInitials = CareerPortalService.GetCompanyInitials(companyName);
     var privacyUrl = ViewData["PrivacyNoticeUrl"]?.ToString();
 }
 <!DOCTYPE html>
@@ -27,6 +32,9 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="@companyName" />
 
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="~/css/careers.css" asp-append-version="true" />
     <style>
         :root {
@@ -36,34 +44,71 @@
     @RenderSection("Head", required: false)
 </head>
 <body class="careers-body">
-    <div class="careers-container">
-        <header class="careers-nav" role="banner">
-            <a class="careers-brand" href="/careers">
-                @if (!string.IsNullOrWhiteSpace(companyLogo))
+    <header class="careers-topbar" role="banner">
+        <div class="careers-container careers-nav">
+            <a class="careers-brand" href="@companyHomeUrl">
+                @if (isCompanyBrand)
                 {
-                    <img src="@companyLogo" alt="@L["{0} logo", companyName]" class="careers-brand-logo" />
+                    <span class="careers-brand-mark">
+                        @if (!string.IsNullOrWhiteSpace(companyLogo))
+                        {
+                            <img src="@companyLogo"
+                                 alt="@L["{0} logo", companyName]"
+                                 class="careers-brand-logo"
+                                 referrerpolicy="no-referrer"
+                                 data-careers-logo />
+                            <span class="careers-logo-initials" aria-hidden="true" data-careers-logo-fallback hidden>@companyInitials</span>
+                        }
+                        else
+                        {
+                            <span class="careers-logo-initials" aria-hidden="true">@companyInitials</span>
+                        }
+                    </span>
                 }
-                <span>@companyName</span>
+                <span class="careers-brand-name">@companyName</span>
             </a>
-            <nav aria-label="@L["Main Navigation"]" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <nav class="careers-nav-actions" aria-label="@L["Main Navigation"]">
                 <partial name="_LanguageSwitcher" />
-                <a href="/careers" class="careers-btn careers-btn-secondary" style="font-size: 0.85rem; padding: 6px 14px;">@L["All Openings"]</a>
-            </nav>
-        </header>
-
-        <main role="main">
-            @RenderBody()
-        </main>
-
-        <footer class="careers-footer" role="contentinfo">
-            <p>
-                &copy; @DateTime.UtcNow.Year @companyName. @L["All rights reserved."]
-                @if (!string.IsNullOrWhiteSpace(privacyUrl))
+                @if (showAllCompaniesLink)
                 {
-                    <span>&middot; <a href="@privacyUrl" target="_blank" rel="noopener noreferrer">@L["Privacy Notice"]</a></span>
+                    <a href="/careers" class="careers-nav-link">@L["All companies"]</a>
                 }
-            </p>
+            </nav>
+        </div>
+    </header>
+
+    <main class="careers-container" role="main">
+        @RenderBody()
+    </main>
+
+    <div class="careers-container">
+        <footer class="careers-footer" role="contentinfo">
+            <span>&copy; @DateTime.UtcNow.Year @companyName</span>
+            @if (!string.IsNullOrWhiteSpace(privacyUrl))
+            {
+                <a href="@privacyUrl" target="_blank" rel="noopener noreferrer">@L["Privacy notice"]</a>
+            }
         </footer>
     </div>
+
+    <script>
+        (function () {
+            function fallbackLogo(img) {
+                img.hidden = true;
+                var parent = img.parentElement;
+                if (!parent) return;
+                var fallback = parent.querySelector('[data-careers-logo-fallback]');
+                if (fallback) {
+                    fallback.hidden = false;
+                }
+            }
+            document.querySelectorAll('img[data-careers-logo]').forEach(function (img) {
+                img.addEventListener('error', function () { fallbackLogo(img); }, { once: true });
+                if (img.complete && img.naturalWidth === 0) {
+                    fallbackLogo(img);
+                }
+            });
+        })();
+    </script>
 </body>
 </html>

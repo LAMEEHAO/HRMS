@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
@@ -8,10 +9,103 @@ namespace HrmsLogin.Services;
 public sealed class CareerPortalService(
     HrmsDbContext db,
     RecruitmentService recruitmentService,
-    ICompanyTimeService timeService)
+    ICompanyTimeService timeService,
+    IDataProtectionProvider? dataProtection = null)
 {
-    public async Task<(IReadOnlyList<PublicCareerJobView> Jobs, int TotalCount,
+    public static string? ResolvePublicLogoUrl(string? rawLogoUrl, string? companySlug)
+    {
+        var safe = ProfileImageService.SafeSource(rawLogoUrl);
+        if (safe == null) return null;
+
+        if (ProfileImageService.IsManaged(safe))
+        {
+            var normalizedSlug = CareerSlugHelper.ToSlug(companySlug);
+            if (string.IsNullOrEmpty(normalizedSlug)) return null;
+            var key = safe["/ProfileImages/".Length..];
+            return $"/careers/{Uri.EscapeDataString(normalizedSlug)}/logo.png?v={key}";
+        }
+
+        if (safe.StartsWith("/uploads/company-logos/", StringComparison.Ordinal))
+            return safe;
+
+        if (Uri.TryCreate(safe, UriKind.Absolute, out var uri)
+            && uri.Scheme is "http" or "https"
+            && uri.UserInfo.Length == 0)
+            return safe;
+
+        return null;
+    }
+
+    public Task<string?> GetActiveCompanyNameAsync(long companyId, CancellationToken ct) =>
+        db.Companies.AsNoTracking()
+            .Where(c => c.Id == companyId && c.IsActive && c.DeletedAt == null)
+            .Select(c => c.CompanyName)
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<PublicCareerCompanyBrand?> GetActiveCompanyBrandAsync(long companyId, string publicSlug, CancellationToken ct)
+    {
+        var row = await db.Companies.AsNoTracking()
+            .Where(c => c.Id == companyId && c.IsActive && c.DeletedAt == null)
+            .Select(c => new { c.CompanyName, c.LogoUrl })
+            .FirstOrDefaultAsync(ct);
+
+        if (row == null) return null;
+        return new PublicCareerCompanyBrand(row.CompanyName, ResolvePublicLogoUrl(row.LogoUrl, publicSlug));
+    }
+
+    public async Task<byte[]?> GetPublicCompanyLogoBytesAsync(string companySlug, CancellationToken ct)
+    {
+        if (dataProtection == null || string.IsNullOrWhiteSpace(companySlug)) return null;
+        var normalizedSlug = CareerSlugHelper.ToSlug(companySlug);
+        if (string.IsNullOrEmpty(normalizedSlug)) return null;
+
+        var row = await (
+            from s in db.CompanyCareerSettings.AsNoTracking()
+            join c in db.Companies.AsNoTracking() on s.CompanyId equals c.Id
+            where s.PublicSlug == normalizedSlug
+               && s.IsEnabled && s.DeletedAt == null
+               && c.IsActive && c.DeletedAt == null
+            select new { c.Id, c.LogoUrl }
+        ).SingleOrDefaultAsync(ct);
+
+        if (row == null || !ProfileImageService.IsManaged(row.LogoUrl)) return null;
+        if (!Guid.TryParseExact(row.LogoUrl!["/ProfileImages/".Length..], "N", out var key)) return null;
+
+        var content = await db.Set<ProfileImage>().AsNoTracking()
+            .Where(p => p.Id == key && p.CompanyId == row.Id && p.Kind == "COMPANY")
+            .Select(p => p.Content)
+            .SingleOrDefaultAsync(ct);
+
+        if (content == null || content.Length == 0) return null;
+
+        try
+        {
+            return dataProtection.CreateProtector("HRMS.ProfileImages.v1", key.ToString("N")).Unprotect(content);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    public const string DefaultAccentColour = "#1E3A5F";
+
+    public static string NormalizeAccentColour(string? accentColour) =>
+        CareerSlugHelper.IsValidHexColour(accentColour) ? accentColour!.Trim() : DefaultAccentColour;
+
+    public static string GetCompanyInitials(string? companyName)
+    {
+        if (string.IsNullOrWhiteSpace(companyName)) return "C";
+        var parts = companyName.Split([' ', '-', '_', '.'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "C";
+        if (parts.Length == 1)
+            return parts[0].Length >= 2 ? parts[0][..2].ToUpperInvariant() : parts[0].ToUpperInvariant();
+        return string.Concat(char.ToUpperInvariant(parts[0][0]), char.ToUpperInvariant(parts[1][0]));
+    }
+
+    public async Task<(IReadOnlyList<PublicCareerJobView> Jobs, int TotalCount, int TotalOpenRoles,
         IReadOnlyList<PublicCareerFilterOption> Companies,
+        IReadOnlyList<PublicCareerCompanyCard> CompanyCards,
         IReadOnlyList<PublicCareerFilterOption> Departments,
         IReadOnlyList<PublicCareerFilterOption> Locations,
         IReadOnlyList<PublicCareerFilterOption> EmploymentTypes,
@@ -24,7 +118,8 @@ public sealed class CareerPortalService(
             string? search,
             int page,
             int pageSize,
-            CancellationToken ct)
+            CancellationToken ct,
+            string? companyFilter = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -39,7 +134,7 @@ public sealed class CareerPortalService(
             if (currentCompany == null)
             {
                 // Specified company does not exist or has career page disabled
-                return ([], 0, [], [], [], [], null);
+                return ([], 0, 0, [], [], [], [], [], null);
             }
         }
 
@@ -138,10 +233,24 @@ public sealed class CareerPortalService(
             .ToList();
 
         // Facets calculation before user-selected text/facet filters
-        var companiesFacet = allEligible
-            .GroupBy(x => new { x.CompanySlug, x.CompanyName })
-            .Select(g => new PublicCareerFilterOption(g.Key.CompanySlug, g.Key.CompanyName, g.Count()))
+        var companyCards = allEligible
+            .GroupBy(x => x.CompanySlug)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new PublicCareerCompanyCard(
+                    Slug: first.CompanySlug,
+                    Name: first.CompanyName,
+                    LogoUrl: ResolvePublicLogoUrl(first.CompanyLogoUrl, first.CompanySlug),
+                    AccentColour: NormalizeAccentColour(first.AccentColour),
+                    OpenJobCount: g.Count()
+                );
+            })
             .OrderBy(x => x.Name)
+            .ToList();
+
+        var companiesFacet = companyCards
+            .Select(c => new PublicCareerFilterOption(c.Slug, c.Name, c.OpenJobCount))
             .ToList();
 
         var departmentsFacet = allEligible
@@ -167,6 +276,15 @@ public sealed class CareerPortalService(
         // Apply facet/search filters
         var filtered = allEligible.AsEnumerable();
 
+        if (currentCompany == null && !string.IsNullOrWhiteSpace(companyFilter))
+        {
+            var normalizedFilterCompany = CareerSlugHelper.ToSlug(companyFilter);
+            if (!string.IsNullOrEmpty(normalizedFilterCompany))
+            {
+                filtered = filtered.Where(x => string.Equals(x.CompanySlug, normalizedFilterCompany, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(department))
         {
             var depTrim = department.Trim();
@@ -191,7 +309,9 @@ public sealed class CareerPortalService(
             filtered = filtered.Where(x =>
                 x.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || (!string.IsNullOrEmpty(x.PublicSummary) && x.PublicSummary.Contains(term, StringComparison.OrdinalIgnoreCase))
-                || x.DepartmentName.Contains(term, StringComparison.OrdinalIgnoreCase));
+                || x.DepartmentName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.CompanyName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(x.SiteName) && x.SiteName.Contains(term, StringComparison.OrdinalIgnoreCase)));
         }
 
         var filteredList = filtered
@@ -209,7 +329,7 @@ public sealed class CareerPortalService(
         var jobs = items.Select(x => new PublicCareerJobView(
             CompanySlug: x.CompanySlug,
             CompanyName: x.CompanyName,
-            CompanyLogoUrl: x.CompanyLogoUrl,
+            CompanyLogoUrl: ResolvePublicLogoUrl(x.CompanyLogoUrl, x.CompanySlug),
             JobSlug: x.JobSlug,
             Title: x.Title,
             Department: x.DepartmentName,
@@ -225,13 +345,13 @@ public sealed class CareerPortalService(
             SalaryMinimum: x.ShowSalaryOnCareerPage ? x.SalaryMinimum : null,
             SalaryMaximum: x.ShowSalaryOnCareerPage ? x.SalaryMaximum : null,
             ShowSalary: x.ShowSalaryOnCareerPage,
-            AccentColour: x.AccentColour ?? "#0f766e",
+            AccentColour: NormalizeAccentColour(x.AccentColour),
             ContactEmail: x.ContactEmail,
             PrivacyNoticeUrl: x.PrivacyNoticeUrl,
             PostedDate: new DateTimeOffset(x.PostedDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
         )).ToList();
 
-        return (jobs, totalCount, companiesFacet, departmentsFacet, locationsFacet, employmentTypesFacet, currentCompany);
+        return (jobs, totalCount, allEligible.Count, companiesFacet, companyCards, departmentsFacet, locationsFacet, employmentTypesFacet, currentCompany);
     }
 
     public async Task<(PublicCareerJobView? Job, bool WasEverPublished)> GetPublicJobDetailAsync(
@@ -355,7 +475,7 @@ public sealed class CareerPortalService(
         var jobView = new PublicCareerJobView(
             CompanySlug: companySettings.PublicSlug,
             CompanyName: company?.CompanyName ?? "Company",
-            CompanyLogoUrl: company?.LogoUrl,
+            CompanyLogoUrl: ResolvePublicLogoUrl(company?.LogoUrl, companySettings.PublicSlug),
             JobSlug: vacancy.PublicSlug!,
             Title: vacancy.Title,
             Department: posInfo?.DepartmentName ?? "General",
@@ -371,7 +491,7 @@ public sealed class CareerPortalService(
             SalaryMinimum: vacancy.ShowSalaryOnCareerPage ? vacancy.SalaryMinimum : null,
             SalaryMaximum: vacancy.ShowSalaryOnCareerPage ? vacancy.SalaryMaximum : null,
             ShowSalary: vacancy.ShowSalaryOnCareerPage,
-            AccentColour: companySettings.AccentColour,
+            AccentColour: NormalizeAccentColour(companySettings.AccentColour),
             ContactEmail: companySettings.ContactEmail,
             PrivacyNoticeUrl: companySettings.PrivacyNoticeUrl,
             PostedDate: postedDate
