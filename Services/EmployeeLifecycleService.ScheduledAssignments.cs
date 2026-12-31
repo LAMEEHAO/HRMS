@@ -34,6 +34,7 @@ public sealed partial class EmployeeLifecycleService
         ScheduledEmployeeAssignment? pending, EmployeeAssignmentHistory? current)
     {
         var entry = pending ?? new ScheduledEmployeeAssignment { CompanyId = CompanyId, EmployeeId = employee.Id };
+        var before = pending == null ? null : ScheduledAuditValues(pending, "Scheduled");
         if (pending == null) db.ScheduledEmployeeAssignments.Add(entry);
         entry.EffectiveDate = input.EffectiveDate;
         entry.BranchId = input.BranchId;
@@ -47,8 +48,11 @@ public sealed partial class EmployeeLifecycleService
         entry.RequestedBy = Actor;
         audit.Record("EmployeeAssignment", AuditAction.Update, employee.Id,
             pending == null ? "Employee assignment scheduled." : "Scheduled employee assignment edited.",
-            new { companyId = CompanyId, input.EffectiveDate, input.BranchId, input.PositionId, input.SuperiorId, reasonId });
+            new { companyId = CompanyId, before, after = ScheduledAuditValues(entry, "Scheduled") });
     }
+
+    private static object ScheduledAuditValues(ScheduledEmployeeAssignment entry, string scheduleStatus) =>
+        new { ScheduleStatus = scheduleStatus, entry.EffectiveDate, entry.BranchId, entry.PositionId, entry.SuperiorId, entry.ReasonId };
 
     public Task CancelScheduleAsync(long employeeId, string version, CancellationToken ct) => TransactionAsync(async () =>
     {
@@ -57,7 +61,7 @@ public sealed partial class EmployeeLifecycleService
         CheckScheduledVersion(pending, version);
         pending.CompletedAt = DateTimeOffset.UtcNow;
         audit.Record("EmployeeAssignment", AuditAction.Update, employeeId, "Scheduled employee assignment cancelled.",
-            new { companyId = CompanyId, pending.EffectiveDate });
+            new { companyId = CompanyId, before = ScheduledAuditValues(pending, "Scheduled"), after = ScheduledAuditValues(pending, "Cancelled") });
         return true;
     }, ct);
 
@@ -89,7 +93,7 @@ public sealed partial class EmployeeLifecycleService
                         NextAttemptAt = pending.CompletedAt.Value
                     });
                 audit.Record("EmployeeAssignment", AuditAction.Update, due.EmployeeId, "Scheduled employee assignment needs attention.",
-                    new { companyId = CompanyId, due.EffectiveDate, pending.Failure });
+                    new { companyId = CompanyId, before = ScheduledAuditValues(pending, "Scheduled"), after = ScheduledAuditValues(pending, "Needs attention") });
                 return true;
             }, ct);
         }

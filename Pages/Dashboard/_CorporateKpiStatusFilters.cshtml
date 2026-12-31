@@ -22,16 +22,26 @@
                 <button type="button" data-kpi-tree="collapse">@L["Collapse all"]</button>
             </div>
         }
-        <div id="corporate-kpi-status-guide" class="corporate-kpi-popover" popover role="dialog" aria-labelledby="corporate-kpi-status-title">
-            <h3 id="corporate-kpi-status-title" tabindex="-1" autofocus>@L["Status guide"]</h3>
-            <div class="corporate-kpi-guide-grid">
+        <div id="corporate-kpi-status-guide" class="corporate-kpi-popover corporate-kpi-status-guide" popover role="dialog" aria-labelledby="corporate-kpi-status-title">
+            <header class="corporate-kpi-guide-header">
+                <h3 id="corporate-kpi-status-title" tabindex="-1" autofocus>@L["Status guide"]</h3>
+                <button type="button" popovertarget="corporate-kpi-status-guide" popovertargetaction="hide" aria-label="@L["Close"]">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+                </button>
+            </header>
+            <ul class="corporate-kpi-guide-grid" role="list">
                 @foreach (var status in CorporateKpiDisplay.Legend)
                 {
-                    @await Html.PartialAsync("_CorporateKpiStatus", (status.Code, status.Label, status.Icon))
-                    <small>@status.Meaning</small>
+                    <li>
+                        @await Html.PartialAsync("_CorporateKpiStatus", (status.Code, status.Label, status.Icon))
+                        <p>@status.Meaning</p>
+                    </li>
                 }
-            </div>
-            <footer><small>@L["Weight badge = KPI’s share of the company score."]</small></footer>
+            </ul>
+            <footer>
+                @await Html.PartialAsync("_CorporateKpiIcon", "tag")
+                <p>@L["Weight is the KPI’s share of the company score."]</p>
+            </footer>
         </div>
         @if (Model.Pages > 1)
         {

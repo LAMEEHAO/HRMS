@@ -201,7 +201,7 @@
             const links = [...group.querySelectorAll("[data-nav-search]")];
             let matches = false;
             links.forEach((link) => {
-                const match = !query || normalize(link.dataset.navSearch || "").includes(query);
+                const match = link.dataset.assignedEmpty !== "true" && (!query || normalize(link.dataset.navSearch || "").includes(query));
                 link.hidden = !match;
                 matches ||= match;
             });
@@ -413,7 +413,28 @@
     // Dedicated Razor pages declare the module they represent. Their URL often
     // differs from the /module/... sidebar link after a redirect. Use that
     // identity rather than guessing from a path, scope, record ID or handler.
+    const syncAssignedSidebar = (source) => {
+        const nextNav = source.querySelector("[data-sidebar-navigation]");
+        if (!nextNav || !navScroller) return;
+        const nextRows = new Map([...nextNav.querySelectorAll("[data-assigned-module]")].map(link => [link.dataset.assignedModule, link]));
+        for (const link of navScroller.querySelectorAll("[data-assigned-module]")) {
+            const nextLink = nextRows.get(link.dataset.assignedModule);
+            const row = link.closest(".nav-menu-row");
+            row.dataset.assignedEmpty = nextLink?.closest(".nav-menu-row").dataset.assignedEmpty ?? "true";
+            const group = row.closest("[data-assigned-only]");
+            if (group) group.dataset.assignedEmpty = row.dataset.assignedEmpty;
+            const count = link.querySelector("[data-assigned-count]");
+            const nextCount = nextLink?.querySelector("[data-assigned-count]");
+            if (count && nextCount) {
+                count.textContent = nextCount.textContent;
+                count.setAttribute("aria-label", nextCount.getAttribute("aria-label"));
+            }
+        }
+        filterNavigation(normalize(search?.value ?? ""));
+    };
+
     const syncSidebarSelection = (url, source = pageContent) => {
+        syncAssignedSidebar(source);
         const marker = source.querySelector("[data-sidebar-current-module]");
         const module = marker?.dataset.sidebarCurrentModule?.trim().toLowerCase();
         const dashboard = marker?.dataset.sidebarIsDashboard === "true";
@@ -423,7 +444,7 @@
             if (module) {
                 activeLink = links.find(link => {
                     const path = new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase();
-                    return path.endsWith(`/module/${module}`);
+                    return link.dataset.assignedModule === module || path.endsWith(`/module/${module}`);
                 }) || links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
                     === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
             } else if (dashboard) {
@@ -748,11 +769,14 @@
     async function submitDashboardForm(form, submitter) {
         if (!pageContent || !window.fetch || form.dataset.smoothSubmitting === "true") return;
 
-        const requestedUrl = new URL(form.action || window.location.href, window.location.href);
+        // A control named "action" can mask the form.action property.
+        const action = submitter?.getAttribute("formaction") ?? form.getAttribute("action");
+        const requestedUrl = new URL(action || window.location.href, window.location.href);
         if (!isDashboardUrl(requestedUrl)) return;
 
         const currentScroll = captureScrollState();
         const preserveContext = form.matches("[data-requisition-form]") || form.matches("[data-interview-form]");
+        const keepCyclePreview = form.dataset.appraisalCreateForm === "cycle-edit" && form.closest("[data-feedback-detail]");
         // Anchor the unchanged request fields, even when a new status row is inserted.
         const anchorTop = preserveContext ? form.querySelector(".company-form-grid")?.getBoundingClientRect().top : null;
         const focusedName = preserveContext ? document.activeElement?.getAttribute("name") : null;
@@ -768,7 +792,7 @@
         clearNavigationNotice();
         form.dataset.smoothSubmitting = "true";
         if (submitter) submitter.disabled = true;
-        if (!preserveContext) dashboardMain?.classList.add("is-navigating");
+        if (!preserveContext && !keepCyclePreview) dashboardMain?.classList.add("is-navigating");
         pageContent.setAttribute("aria-busy", "true");
 
         try {
@@ -806,6 +830,11 @@
 
             if (!response.redirected && form.hasAttribute("data-appraisal-create-form") &&
                 !form.dispatchEvent(new CustomEvent("hrms:appraisal-create-invalid", {
+                    bubbles: true, cancelable: true, detail: { content: nextContent }
+                }))) return;
+
+            if (response.redirected && keepCyclePreview &&
+                !form.dispatchEvent(new CustomEvent("hrms:cycle-edit-saved", {
                     bubbles: true, cancelable: true, detail: { content: nextContent }
                 }))) return;
 
@@ -920,7 +949,8 @@
     document.addEventListener("click", (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest("a[href]");
-        if (!link || link.target || link.hasAttribute("download") || link.dataset.smoothNavigation === "off") return;
+        if (!link || link.target || link.hasAttribute("download") || link.dataset.smoothNavigation === "off"
+            || link.hasAttribute("data-announcement-preview-link")) return;
 
         const url = new URL(link.href, window.location.href);
         if (!isDashboardUrl(url)) return;

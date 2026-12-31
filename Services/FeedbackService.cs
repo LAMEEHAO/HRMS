@@ -53,15 +53,29 @@ public sealed class FeedbackService(
 
     public async Task<int> Pending(CancellationToken ct, bool skipReadyCheck)
     {
-        if (!db.CompanyAuthorizationEnabled || (!skipReadyCheck && !await Ready(ct))) return 0;
+        var tasks = await PendingFeedbackQueryAsync(ct, skipReadyCheck);
+        return tasks is null ? 0 : await tasks.CountAsync(ct);
+    }
+
+    internal async Task<IReadOnlyList<AssignedWorkItem>> AssignedFeedbackTasksAsync(CancellationToken ct)
+    {
+        var tasks = await PendingFeedbackQueryAsync(ct, skipReadyCheck: false);
+        return tasks is null ? [] : await tasks.ToListAsync(ct);
+    }
+
+    private async Task<IQueryable<AssignedWorkItem>?> PendingFeedbackQueryAsync(CancellationToken ct, bool skipReadyCheck)
+    {
+        if (!db.CompanyAuthorizationEnabled || (!skipReadyCheck && !await Ready(ct))) return null;
         var access = await authorization.PendingFeedbackAccessAsync(ct);
-        if (access is not { } actor || actor.Kinds.Length == 0) return 0;
-        return await (from assignment in db.Set<FeedbackAssignment>()
-                      join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
-                      where round.CompanyId == actor.CompanyId && actor.Kinds.Contains(round.Kind)
-                          && round.State == "OPEN" && assignment.ReviewerId == actor.EmployeeId
-                          && assignment.SubmittedAt == null
-                      select assignment.Id).CountAsync(ct);
+        if (access is not { } actor || actor.Kinds.Length == 0) return null;
+        return from assignment in db.Set<FeedbackAssignment>()
+               join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
+               join employee in db.Employees on assignment.EmployeeId equals employee.Id
+               where round.CompanyId == actor.CompanyId && employee.CompanyId == actor.CompanyId && actor.Kinds.Contains(round.Kind)
+                   && round.State == "OPEN" && assignment.ReviewerId == actor.EmployeeId && assignment.SubmittedAt == null
+               select new AssignedWorkItem(assignment.Id,
+                   round.Kind == "PEER" ? "assigned-peer-reviews" : "assigned-360-reviews",
+                   employee.FullName, round.Name, round.DueDate, round.Kind == "PEER" ? "Peer feedback" : "360° Feedback");
     }
     public async Task Denied(long id, string operation, CancellationToken ct)
     {
@@ -109,6 +123,18 @@ public sealed class FeedbackService(
     private static bool ArePeers(FeedbackPerson reviewee, FeedbackPerson reviewer) =>
         reviewee.Id != reviewer.Id && reviewee.SuperiorId.HasValue && reviewee.SuperiorId == reviewer.SuperiorId;
 
+    internal const string ReportingRelationships = "AUTO";
+
+    internal Task<HashSet<long>> Feedback360ReviewerIdsAsync(long company, CancellationToken ct) =>
+        authorization.Feedback360ReviewerIdsAsync(company, ct);
+
+    internal static string Relationship(FeedbackPerson reviewee, FeedbackPerson reviewer)
+    {
+        if (reviewee.SuperiorId == reviewer.Id) return "MANAGER";
+        if (reviewer.SuperiorId == reviewee.Id) return "DIRECT_REPORT";
+        return ArePeers(reviewee, reviewer) ? "PEER" : "COLLABORATOR";
+    }
+
     private IQueryable<FeedbackRound> Rounds(long company) => db.Set<FeedbackRound>().Where(r => r.CompanyId == company);
     private IQueryable<FeedbackRound> VisibleRounds(AppraisalActor actor) =>
         Rounds(actor.CompanyId).Where(r => !db.Set<FeedbackAssignment>().Any(a => a.RoundId == r.Id && a.EmployeeId == actor.EmployeeId));
@@ -124,16 +150,19 @@ public sealed class FeedbackService(
                       select new FeedbackRoundParticipant(round.Id, employee.Id, employee.FullName ?? employee.EmployeeNo ?? ""))
                      .Distinct().ToListAsync(ct);
     }
-    public async Task<List<FeedbackRound>> ListRounds(CancellationToken ct)
+    public async Task<List<FeedbackRound>> ListRounds(CancellationToken ct, long? cycleId = null)
     {
         var actor = await Hr("view", ct);
-        return await VisibleRounds(actor).AsNoTracking().OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
+        return await VisibleRounds(actor).AsNoTracking()
+            .Where(round => !cycleId.HasValue || round.CycleId == cycleId)
+            .OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
     }
-    public async Task<Dictionary<long, FeedbackRoundCount>> Counts(CancellationToken ct)
+    public async Task<Dictionary<long, FeedbackRoundCount>> Counts(CancellationToken ct, long? cycleId = null)
     {
         var actor = await Hr("view", ct);
         return await (from assignment in db.Set<FeedbackAssignment>()
                       join round in Rounds(actor.CompanyId) on assignment.RoundId equals round.Id
+                      where !cycleId.HasValue || round.CycleId == cycleId
                       group assignment by round.Id into assignments
                       select new FeedbackRoundCount(assignments.Key, assignments.Count(), assignments.Count(a => a.SubmittedAt != null))).ToDictionaryAsync(c => c.Id, ct);
     }
@@ -203,9 +232,9 @@ public sealed class FeedbackService(
         catch (DbUpdateConcurrencyException) { db.ChangeTracker.Clear(); throw new AppraisalRuleException(Loc.T("This record changed. Reload before saving.")); }
 
     }
-    private void Log(AppraisalActor actor, long id, string operation, object? values = null) =>
+    private void Log(AppraisalActor actor, long id, string operation, object? values = null, object? before = null, object? after = null) =>
         audit.Record("FeedbackRound", operation == "Create" ? AuditAction.Create : AuditAction.Update, id, "Feedback: " + operation,
-            new { companyId = actor.CompanyId, actorEmployeeId = actor.EmployeeId, operation, values });
+            new { companyId = actor.CompanyId, actorEmployeeId = actor.EmployeeId, operation, values, before, after });
     public async Task<long> Create(string name, long cycle, DateOnly due, string kind, string questions,
         long[] employees, long[] reviewers, string perspective, CancellationToken ct, bool standalone = true)
     {
@@ -215,9 +244,10 @@ public sealed class FeedbackService(
             var actor = await Hr("create", ct);
             var today = await time.GetTodayAsync(ct);
             var questionnaire = questions.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var useReportingRelationships = kind == "360" && perspective == ReportingRelationships;
             if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || JsonSerializer.Serialize(questionnaire).Length > 60000 || questionnaire.Length is < 1 or > 30 ||
                 questionnaire.Any(q => q.Length > 300) || due < today || kind is not ("PEER" or "360") ||
-                !Perspectives.Contains(perspective) || kind == "PEER" && perspective != "PEER")
+                (!useReportingRelationships && !Perspectives.Contains(perspective)) || kind == "PEER" && perspective != "PEER")
                 throw new AppraisalRuleException(Loc.T("Enter a name, future deadline, review type and 1–30 questions (up to 300 characters each)."));
             if (!await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == cycle && c.CompanyId == actor.CompanyId &&
                 c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2 && c.WorkflowState != "CLOSED", ct))
@@ -229,6 +259,12 @@ public sealed class FeedbackService(
             if (employees.Contains(actor.EmployeeId ?? 0)) throw new AppraisalRuleException(Loc.T("Ask a different HR administrator to manage a round about you."));
             if (employees.Length == 0 || reviewers.Length == 0 || employees.Concat(reviewers).Any(id => !eligible.ContainsKey(id)))
                 throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
+            if (useReportingRelationships)
+            {
+                var allowedReviewers = await Feedback360ReviewerIdsAsync(actor.CompanyId, ct);
+                if (reviewers.Any(reviewer => !allowedReviewers.Contains(reviewer)))
+                    throw new AppraisalRuleException(Loc.T("Choose reviewers with 360° feedback access."));
+            }
             if (kind == "PEER" && reviewers.Any(reviewer =>
                 !employees.Any(employee => ArePeers(eligible[employee], eligible[reviewer]))))
                 throw new AppraisalRuleException(Loc.T("Peer reviewers must share the reviewee’s direct manager."));
@@ -251,7 +287,8 @@ public sealed class FeedbackService(
             db.Add(round); await db.SaveChangesAsync(ct); id = round.Id;
             foreach (var (employee, matchedReviewers) in reviewersByEmployee)
                 foreach (var reviewer in matchedReviewers)
-                    db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });
+                    db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer,
+                        Perspective = useReportingRelationships ? Relationship(eligible[employee], eligible[reviewer]) : perspective });
             Log(actor, id, "Create", new { name, cycle, due, kind, employees, reviewers, perspective });
         }, ct);
         return id;
@@ -327,6 +364,7 @@ public sealed class FeedbackService(
             Version(round.RowVersion, version);
             var assignments = await db.Set<FeedbackAssignment>().Where(a => a.RoundId == id).ToListAsync(ct);
             if (round.State is "RELEASED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Released rounds are locked."));
+            var before = new { round.State, round.DueDate };
             if (operation == "open")
             {
                 var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
@@ -415,7 +453,8 @@ public sealed class FeedbackService(
             else throw new AppraisalRuleException(Loc.T("Unknown feedback action."));
             // Update the round for concurrency checks even when its assignments change.
             db.Entry(round).Property(r => r.State).IsModified = true;
-            Log(actor, id, operation, new { reason, employee, reviewer, previousReviewer, perspective, due });
+            Log(actor, id, operation, new { reason, employee, reviewer, previousReviewer, perspective, due },
+                before, new { round.State, round.DueDate });
         }, ct);
     }
     public static List<FeedbackRating> Aggregate(IEnumerable<FeedbackAssignment> assignments) =>

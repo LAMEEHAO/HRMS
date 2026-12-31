@@ -2,6 +2,7 @@ using System.Globalization;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -45,6 +46,13 @@ public sealed record WorkspaceCalendarLeave(
     string FromDate,
     string ToDate,
     string LeaveType);
+public sealed record WorkspaceCalendarInterview(
+    string Date,
+    string StartTime,
+    string EndTime,
+    string Title,
+    int RoundNo,
+    string? Mode);
 public sealed record WorkspaceCalendarData(
     string Today,
     string SourceLabel,
@@ -52,7 +60,9 @@ public sealed record WorkspaceCalendarData(
     bool ObservePublicHolidays,
     IReadOnlyList<WorkspaceCalendarDayPattern> WeekPattern,
     IReadOnlyList<WorkspaceCalendarHoliday> Holidays,
-    IReadOnlyList<WorkspaceCalendarLeave> ApprovedLeaves);
+    IReadOnlyList<WorkspaceCalendarLeave> ApprovedLeaves,
+    IReadOnlyList<WorkspaceCalendarInterview>? BookedInterviews = null,
+    string? InterviewsUrl = null);
 public sealed record WorkspacePanel(
     string Title,
     string Module,
@@ -510,7 +520,7 @@ public sealed partial class RoleModel
                 Metric("My pending requests", Number(pending), $"{recent.Select(x => x.Row.Module).Distinct().Count()} request types with recent activity", pendingModule, "clock", pending > 0 ? "Pending" : "", "my-space", priority: 41);
                 Panels.Add(new("My requests", pendingModule, recent.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(5).Select(x => x.Row).ToArray(), Section: "my-space"));
             }
-            if (await Access("my-payslip") is not null)
+            if (await Access("my-payslip") is { } payslipAccess)
             {
                 Actions.Add(new("View payslip", "", "", "my-payslip", "download", Section: "my-space"));
                 var pay = await (from p in db.Payslips.AsNoTracking()
@@ -518,8 +528,8 @@ public sealed partial class RoleModel
                                  where p.EmployeeID == me.Id && r.CompanyId == companyId &&
                                      (r.Status == "Approved" || r.Status == "Paid" || r.Status == "Bank File Sent" || r.Status == "Bank File Generated")
                                  orderby r.PayDate descending, r.PayrollRunID descending
-                                 select new { p.NetPay, r.PayPeriod }).FirstOrDefaultAsync(ct);
-                Metric("Latest payslip", pay is null ? "—" : Money(pay.NetPay), pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space", priority: 42);
+                                 select new { NetPay = payslipAccess.CanViewSensitive ? (decimal?)p.NetPay : null, r.PayPeriod }).FirstOrDefaultAsync(ct);
+                Metric("Latest payslip", pay?.NetPay is decimal netPay ? Money(netPay) : "—", pay?.PayPeriod ?? "No payslip available", "my-payslip", "download", "", "my-space", priority: 42);
             }
             if (await Access("company-calendar") is not null)
             {
@@ -1615,6 +1625,84 @@ public sealed partial class RoleModel
                     .ToArray();
             }
 
+            WorkspaceCalendarInterview[] calInterviews = [];
+            string? interviewsUrl = null;
+            if (me is not null)
+            {
+                var hasMyInterviews = await Access(RecruitmentModuleSlugs.MyInterviews) is not null;
+                var hasRecruitmentInterviews = !hasMyInterviews && await Access(RecruitmentModuleSlugs.Interviews) is not null;
+                if (hasMyInterviews || hasRecruitmentInterviews)
+                {
+                    interviewsUrl = Url?.Page("/Dashboard/Interviews", new { roleDashboard = Definition.Slug, Mine = true });
+                    try
+                    {
+                        var zone = await companyTime.GetTimeZoneAsync(ct);
+                        var intWindowStartLocal = day.AddMonths(-2);
+                        var intWindowEndLocal = day.AddMonths(13).AddDays(1);
+                        var intRangeStartUtc = new DateTimeOffset(intWindowStartLocal, zone.GetUtcOffset(intWindowStartLocal)).ToUniversalTime();
+                        var intRangeEndUtc = new DateTimeOffset(intWindowEndLocal, zone.GetUtcOffset(intWindowEndLocal)).ToUniversalTime();
+
+                        var bookedRows = await (
+                            from i in db.Set<ApplicationInterview>().AsNoTracking()
+                            join a in db.Set<JobApplication>().AsNoTracking() on i.ApplicationId equals a.Id
+                            join v in db.Set<JobVacancy>().AsNoTracking() on a.VacancyId equals v.Id
+                            join pos in db.Positions.AsNoTracking() on a.AppliedPositionId equals pos.Id into poss
+                            from pos in poss.DefaultIfEmpty()
+                            where i.DeletedAt == null && i.ArchivedAt == null && i.CancelledAt == null
+                                && a.DeletedAt == null && a.ArchivedAt == null && a.AppliedCompanyId == companyId
+                                && v.DeletedAt == null
+                                && i.ScheduledStart < intRangeEndUtc && i.ScheduledEnd > intRangeStartUtc
+                                && !db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == me.Id && p.DeletedAt != null)
+                                && (db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == me.Id && p.DeletedAt == null)
+                                    || (!db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.DeletedAt == null) && i.InterviewerEmployeeId == me.Id))
+                                && !db.ReferenceValues.Any(r => r.Id == i.StatusId && (r.ValueCode == "CANCELLED" || r.ValueCode == "NO_SHOW" || r.ValueCode == "PENDING_SLOT_SELECTION"))
+                            orderby i.ScheduledStart, i.Id
+                            select new
+                            {
+                                i.ScheduledStart,
+                                i.ScheduledEnd,
+                                i.RoundNo,
+                                i.InterviewMode,
+                                VacancyTitle = v.Title,
+                                PositionTitle = pos != null ? pos.PositionTitle : null
+                            }
+                        ).ToListAsync(ct);
+
+                        calInterviews = bookedRows
+                            .Select(r =>
+                            {
+                                var localStart = TimeZoneInfo.ConvertTime(r.ScheduledStart, zone);
+                                var localEnd = TimeZoneInfo.ConvertTime(r.ScheduledEnd, zone);
+                                var title = !string.IsNullOrWhiteSpace(r.PositionTitle)
+                                    ? r.PositionTitle
+                                    : !string.IsNullOrWhiteSpace(r.VacancyTitle)
+                                        ? r.VacancyTitle
+                                        : "Interview";
+                                var modeLabel = r.InterviewMode?.Trim().ToUpperInvariant() switch
+                                {
+                                    "VIRTUAL" => "Online",
+                                    "ONSITE" => "In-person",
+                                    { Length: > 0 } other => other,
+                                    _ => null
+                                };
+                                return new WorkspaceCalendarInterview(
+                                    localStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                                    localStart.ToString("HH:mm", CultureInfo.InvariantCulture),
+                                    localEnd.ToString("HH:mm", CultureInfo.InvariantCulture),
+                                    title,
+                                    r.RoundNo,
+                                    modeLabel);
+                            })
+                            .ToArray();
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        HttpContext?.RequestServices.GetService<ILogger<RoleModel>>()
+                            ?.LogWarning("Booked interview lookup failed on dashboard calendar ({ErrorType})", ex.GetType().Name);
+                    }
+                }
+            }
+
             var calendarData = new WorkspaceCalendarData(
                 today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 sourceLabel,
@@ -1622,7 +1710,9 @@ public sealed partial class RoleModel
                 observePublicHolidays,
                 weekPattern,
                 calHolidays,
-                calLeaves);
+                calLeaves,
+                calInterviews,
+                interviewsUrl);
 
             CalendarPanel = new WorkspacePanel(
                 "Company calendar",

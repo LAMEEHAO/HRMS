@@ -226,12 +226,173 @@
         });
     }
 
+    function initializeCycleAssignment(panel, opener) {
+        const content = panel.querySelector('[data-cycle-assignment-body]');
+        const url = panel.dataset.assignmentUrl;
+        const drawer = panel.parentElement.closest('dialog');
+        const heading = panel.querySelector('h2');
+        const close = panel.querySelector('[data-create-close]');
+        let busy = false;
+        let confirmed = false;
+
+        function notice(text, role) {
+            const message = document.createElement('p');
+            message.className = 'assignment-management-notice';
+            message.setAttribute('role', role);
+            message.textContent = text;
+            return message;
+        }
+
+        async function load(formData, submitter) {
+            if (busy) return;
+            busy = true;
+            content.setAttribute('aria-busy', 'true');
+            if (submitter) submitter.disabled = true;
+            if (!formData) content.replaceChildren(notice(panel.dataset.loading, 'status'));
+            try {
+                const response = await fetch(url, {
+                    method: formData ? 'POST' : 'GET',
+                    body: formData,
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+                if (!response.ok) throw new Error('Assignment request failed');
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const section = page.querySelector('.assignment-management-form-section');
+                if (!panel.isConnected) return;
+                if (!section) throw new Error('Assignment form unavailable');
+
+                const form = document.importNode(section, true);
+                // Keep the form's label relationships unique when several cycle drawers are on the page.
+                form.querySelector('h2')?.remove();
+                const prefix = panel.id + '-';
+                const ids = new Map([...form.querySelectorAll('[id]')].map(element => {
+                    const id = element.id;
+                    element.id = prefix + id;
+                    return [id, element.id];
+                }));
+                for (const attribute of ['for', 'aria-labelledby', 'aria-describedby'])
+                    form.querySelectorAll('[' + attribute + ']').forEach(element =>
+                        element.setAttribute(attribute, element.getAttribute(attribute).split(/\s+/).map(id => ids.get(id) || id).join(' ')));
+
+                const error = page.querySelector('.appraisal-error')?.textContent.trim();
+                const success = formData && response.redirected && page.querySelector('[data-appraisal-message]')?.textContent.trim();
+                content.replaceChildren(form);
+                if (success) {
+                    const count = page.querySelectorAll('[data-cycle-participants] [data-cycle-row]').length;
+                    if (count > 0) {
+                        const counter = drawer.querySelector('[data-cycle-inline-participant-count]');
+                        const progress = drawer.querySelector('[data-cycle-inline-progress]');
+                        const meter = drawer.querySelector('[data-cycle-inline-meter]');
+                        const empty = drawer.querySelector('[data-cycle-inline-empty]');
+                        const progressLink = drawer.querySelector('[data-participant-progress-open]');
+                        if (counter) counter.textContent = count;
+                        if (progress) progress.textContent = progress.dataset.cycleInlineProgress.replace('{count}', count);
+                        if (meter) meter.max = count;
+                        if (empty) empty.hidden = true;
+                        if (progressLink) progressLink.hidden = false;
+                    }
+                }
+                if (error || success) {
+                    const message = notice(error || success, error ? 'alert' : 'status');
+                    content.prepend(message);
+                    if (panel.open) {
+                        message.tabIndex = -1;
+                        message.focus();
+                    }
+                }
+            } catch {
+                if (!panel.isConnected) return;
+                const message = notice(formData ? panel.dataset.saveError : panel.dataset.loadError, 'alert');
+                if (formData) content.prepend(message);
+                else {
+                    const retry = document.createElement('button');
+                    retry.type = 'button';
+                    retry.className = 'dashboard-button company-cancel-button';
+                    retry.textContent = panel.dataset.retry;
+                    retry.addEventListener('click', () => load(), { once: true });
+                    content.replaceChildren(message, retry);
+                }
+            } finally {
+                busy = false;
+                content.removeAttribute('aria-busy');
+                if (submitter?.isConnected) submitter.disabled = false;
+            }
+        }
+
+        panel.addEventListener('submit', event => {
+            const form = event.target;
+            if (!form.matches('[data-management-assign-form]')) return;
+            event.preventDefault();
+            const submitter = event.submitter;
+            if (busy || !submitter) return;
+            content.querySelector('.assignment-management-notice:not([data-inline-assignment-confirmation])')?.remove();
+            if (form.dataset.confirm && !confirmed) {
+                form.querySelector('[data-inline-assignment-confirmation]')?.remove();
+                const confirmation = document.createElement('div');
+                confirmation.className = 'assignment-management-notice';
+                confirmation.dataset.inlineAssignmentConfirmation = '';
+                const text = document.createElement('p');
+                text.textContent = form.dataset.confirm;
+                const actions = document.createElement('div');
+                actions.className = 'appraisal-actions';
+                const cancel = document.createElement('button');
+                cancel.type = 'button';
+                cancel.className = 'dashboard-button company-cancel-button';
+                cancel.textContent = panel.dataset.cancel;
+                const approve = document.createElement('button');
+                approve.type = 'button';
+                approve.className = 'dashboard-button company-primary-button';
+                approve.textContent = submitter.textContent.trim();
+                cancel.addEventListener('click', () => {
+                    confirmation.remove();
+                    submitter.focus();
+                });
+                approve.addEventListener('click', () => {
+                    confirmation.remove();
+                    confirmed = true;
+                    try { form.requestSubmit(submitter); }
+                    finally { confirmed = false; }
+                });
+                actions.append(cancel, approve);
+                confirmation.append(text, actions);
+                submitter.after(confirmation);
+                cancel.focus();
+                return;
+            }
+            load(new FormData(form, submitter), submitter);
+        });
+        close.addEventListener('click', () => {
+            if (!busy || !content.querySelector('form')) panel.close();
+        });
+        panel.addEventListener('cancel', event => {
+            if (busy && content.querySelector('form')) event.preventDefault();
+        });
+        panel.addEventListener('close', () => {
+            content.querySelector('[data-inline-assignment-confirmation]')?.remove();
+            opener.focus({ preventScroll: true });
+        });
+        panel.openCycleAssignment = () => {
+            panel.showModal();
+            heading.focus({ preventScroll: true });
+            if (!content.hasChildNodes()) load();
+        };
+    }
+
     if (!document.body.dataset.assignmentDialogReady) {
         document.body.dataset.assignmentDialogReady = 'true';
         document.addEventListener('click', event => {
-            const trigger = event.target.closest('[data-assignment-open], [data-manage-assignments]');
+            const trigger = event.target.closest('[data-assignment-open], [data-manage-assignments], [data-cycle-assignment-open]');
             if (!trigger || event.defaultPrevented || event.button !== 0 ||
                 event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (trigger.hasAttribute('data-cycle-assignment-open')) {
+                const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+                if (!panel?.showModal || panel.open) return;
+                event.preventDefault();
+                if (!panel.openCycleAssignment) initializeCycleAssignment(panel, trigger);
+                panel.openCycleAssignment();
+                return;
+            }
             if (trigger.hasAttribute('data-manage-assignments')) {
                 const management = document.querySelector('[data-assignment-management-dialog]');
                 if (!management?.showModal || management.open) return;

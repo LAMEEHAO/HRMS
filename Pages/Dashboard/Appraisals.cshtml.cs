@@ -144,6 +144,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public string Local(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, CompanyZone).ToString("dd MMM yyyy HH:mm zzz");
     public IReadOnlyList<AppraisalCycleRow> Cycles { get; private set; } = [];
     public IReadOnlyList<AppraisalCycleRow> CycleRegister { get; private set; } = [];
+    public AppraisalCycleRow? FocusedCycleOutsideRegister { get; private set; }
     public IReadOnlyList<AppraisalTemplateRow> Templates { get; private set; } = [];
     public IReadOnlySet<long> HrFinalizerIds { get; private set; } = new HashSet<long>();
     public IReadOnlySet<long> ReviewerIds { get; private set; } = new HashSet<long>();
@@ -247,7 +248,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         }
         CompanyZone = await time.GetTimeZoneAsync(ct); Today = await time.GetTodayAsync(ct); Ready = await service.ReadyAsync(ct);
     }
-    private async Task Load(bool editor, CancellationToken ct)
+    private async Task Load(bool editor, CancellationToken ct, long? previewCycleId = null)
     {
         if (!Ready) return;
         if (IsAssignmentWorkspace)
@@ -295,11 +296,19 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             }
             if (Mode == null)
             {
-                var register = await service.CycleRegisterAsync(Section, Search, State, PageNumber, ct);
+                var register = await service.CycleRegisterAsync(Section, Search, State, PageNumber, ct, previewCycleId);
                 CycleRegister = register.Rows;
                 Total = register.Total;
                 PageNumber = register.Page;
-                var feedbackCycleIds = CycleRegister.Where(row => row.Cycle.WorkflowVersion == 2)
+                var drawerRows = CycleRegister;
+                if (long.TryParse(Request.Query["FocusCycleId"], out var focusCycleId) && focusCycleId > 0
+                    && !CycleRegister.Any(row => row.Cycle.Id == focusCycleId))
+                {
+                    var focused = await service.CycleRegisterAsync(Section, null, null, 1, ct, cycleId: focusCycleId);
+                    FocusedCycleOutsideRegister = focused.Rows.SingleOrDefault();
+                    if (FocusedCycleOutsideRegister is { } row) drawerRows = [..CycleRegister, row];
+                }
+                var feedbackCycleIds = drawerRows.Where(row => row.Cycle.WorkflowVersion == 2)
                     .Select(row => row.Cycle.Id).ToArray();
                 if (feedbackCycleIds.Length > 0 && HttpContext.RequestServices.GetService<FeedbackService>() is { } roadmapFeedback)
                 {
@@ -310,7 +319,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                     }
                     catch (UnauthorizedAccessException) { /* Feedback progress uses the existing confidential HR grant. */ }
                 }
-                var versions = CycleRegister.Select(r => r.Cycle.TemplateVersionId).OfType<long>().Distinct().ToArray();
+                var versions = drawerRows.Select(r => r.Cycle.TemplateVersionId).OfType<long>().Distinct().ToArray();
                 if (versions.Length > 0)
                 {
                     CycleTemplateCodes = await (
@@ -660,6 +669,21 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         return Partial("_SiteKpiEditor", this);
     }
 
+    public async Task<IActionResult> OnGetCyclePreviewAsync(string roleDashboard, long focusCycleId, CancellationToken ct)
+    {
+        try
+        {
+            await Initialize(ct);
+            if (!IsSetup || roleDashboard != Definition.Slug || Mode != null || !Ready || focusCycleId <= 0)
+                return NotFound();
+            await Load(true, ct, focusCycleId);
+            if (CycleRegister.SingleOrDefault() is not { } row) return NotFound();
+            return Partial("_AppraisalCycleDrawer", (this, row, $"feedback-cycle-{focusCycleId}"));
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
         try
@@ -695,6 +719,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                 return LocalRedirect(path + Request.QueryString);
             }
             await Load(true, ct);
+            if (IsCycleProgress && Id.HasValue && Request.Query["ParticipantProgressPopup"] == "1")
+                return Ready ? Partial("_AppraisalParticipants", this) : NotFound();
             return Page();
         }
         catch (UnauthorizedAccessException) { return Forbid(); }

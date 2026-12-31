@@ -1023,6 +1023,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 return RedirectToPage("/Dashboard/RecruitmentInterviews",new{roleDashboard=Definition.Slug});
             if(Section=="job-vacancies")
             {
+                var careerCache = HttpContext?.RequestServices.GetService<Microsoft.AspNetCore.OutputCaching.IOutputCacheStore>();
+                if (careerCache is not null) await careerCache.EvictByTagAsync("careers-cache", ct);
                 TempData["Message"] = Loc.T("Vacancy updated successfully.");
                 return RedirectToPage("/Dashboard/RecruitmentVacancies",new{roleDashboard=Definition.Slug});
             }

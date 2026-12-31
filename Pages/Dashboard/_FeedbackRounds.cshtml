@@ -62,16 +62,21 @@
                 <select data-rounds-sort aria-label="@L["Sort rounds"]">
                     <option value="newest">@L["Newest first"]</option><option value="deadline">@L["Deadline first"]</option>
                 </select>
-                <div class="rounds-view" role="group" aria-label="@L["View layout"]">
-                    <button type="button" data-rounds-view="cards" aria-pressed="true">@L["Cards"]</button>
-                    <button type="button" data-rounds-view="table" aria-pressed="false">@L["Table"]</button>
+                <div class="rounds-view" data-sliding-tabs="feedback-view" data-local-tabs role="tablist" aria-label="@L["View layout"]">
+                    <span class="sliding-tab-indicator" aria-hidden="true"></span>
+                    <button type="button" role="tab" id="rounds-tab-cards" data-rounds-view="cards" aria-controls="rounds-panel-cards" aria-selected="true">
+                        @await Html.PartialAsync("_CorporateKpiIcon", "cards") @L["Cards"]
+                    </button>
+                    <button type="button" role="tab" id="rounds-tab-table" data-rounds-view="table" aria-controls="rounds-panel-table" aria-selected="false" tabindex="-1">
+                        @await Html.PartialAsync("_CorporateKpiIcon", "table") @L["Table"]
+                    </button>
                 </div>
             </div>
         </div>
 
         <div class="rounds-confidential">@await Html.PartialAsync("_CorporateKpiIcon", "info") <span>@L["Individual responses are confidential. Only released summaries are shared with reviewees."]</span></div>
 
-        <div class="rounds-grid" data-rounds-list="cards">
+        <div class="rounds-grid" id="rounds-panel-cards" role="tabpanel" aria-labelledby="rounds-tab-cards" data-rounds-list="cards">
         @foreach (var r in rounds)
         {
             var count = Model.Counts.GetValueOrDefault(r.Id);
@@ -156,7 +161,7 @@
         }
         </div>
 
-        <div class="feedback-table-wrap" data-rounds-list="table" hidden tabindex="0" role="region" aria-label="@L["Feedback rounds table"]">
+        <div class="feedback-table-wrap" id="rounds-panel-table" data-rounds-list="table" hidden tabindex="0" role="tabpanel" aria-labelledby="rounds-tab-table">
             <table class="feedback-table">
                 <thead><tr><th scope="col">@L["Round"]</th><th scope="col">@L["Cycle"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Completion"]</th><th scope="col">@L["Deadline"]</th><th scope="col">@L["Actions"]</th></tr></thead>
                 <tbody>

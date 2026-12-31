@@ -44,8 +44,10 @@ public sealed partial class RecruitmentService
     {
         static void Error(string name, string message) => throw new RecruitmentFieldRuleException("Input.Vacancy." + name, message);
         if (i.Title?.Length > 200) Error(nameof(i.Title), Loc.T("Use at most 200 characters for the vacancy title."));
+        if (i.PublicSummary?.Length > 2000) Error(nameof(i.PublicSummary), Loc.T("Use at most 2,000 characters for the role summary."));
         if (i.Description?.Length > 4000) Error(nameof(i.Description), Loc.T("Use at most 4,000 characters for the description."));
         if (i.Requirements?.Length > 4000) Error(nameof(i.Requirements), Loc.T("Use at most 4,000 characters for the requirements."));
+        if (i.PublicBenefits?.Length > 4000) Error(nameof(i.PublicBenefits), Loc.T("Use at most 4,000 characters for the benefits."));
         if (i.HiringManagerId.HasValue && !await db.Employees.AnyAsync(e => e.Id == i.HiringManagerId && e.CompanyId == Company && e.IsActive && e.DeletedAt == null, ct))
             Error(nameof(i.HiringManagerId), Loc.T("Choose an active hiring manager in this company."));
         if (i.BranchId.HasValue && !await db.BranchSites.AnyAsync(b => b.Id == i.BranchId && b.CompanyId == Company && b.IsActive && b.DeletedAt == null, ct))
@@ -150,7 +152,8 @@ public sealed partial class RecruitmentService
         await VacancyAsync(new() { RequisitionId = r.Id, PositionId = r.PositionId ?? 0, Title = details.Title!, Openings = r.Headcount,
             OpeningDate = details.OpeningDate!.Value, ClosingDate = details.ClosingDate, TargetStartDate = r.TargetStartDate,
             HiringManagerId = details.HiringManagerId, VacancyBranchId = details.BranchId, VacancyEmploymentTypeId = details.EmploymentTypeId,
-            Description = details.Description, Requirements = details.Requirements, SalaryMinimum = details.SalaryMinimum,
+            PublicSummary = details.PublicSummary, Description = details.Description, Requirements = details.Requirements,
+            PublicBenefits = details.PublicBenefits, SalaryMinimum = details.SalaryMinimum,
             SalaryMaximum = details.SalaryMaximum, Status = "DRAFT" }, ct, fromRequisition: true);
     }
 

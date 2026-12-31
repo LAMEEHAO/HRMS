@@ -36,7 +36,7 @@ public sealed partial class ProfileImageTests
         Assert.Equal("Friendly Name", after.DisplayName); Assert.Equal(before.Email, after.Email); Assert.Equal(before.PasswordHash, after.PasswordHash); Assert.Equal(before.EmployeeId, after.EmployeeId); Assert.Equal(before.IsActive, after.IsActive);
         Assert.Equal(employee.FullName, await db.Employees.Where(x => x.Id == s.Employee).Select(x => x.FullName).SingleAsync()); Assert.Null(await db.Users.Where(x => x.Id == s.Other).Select(x => x.DisplayName).SingleAsync());
         var audit = await db.AuditLogs.SingleAsync(x => x.EntityType == "UserAccount" && x.EntityId == s.Actor); Assert.Equal(s.Actor, audit.UserId); Assert.Equal(s.Company, audit.CompanyId); Assert.Contains("DisplayNameUpdated", audit.MetadataJson); Assert.Contains("Friendly Name", audit.MetadataJson); Assert.DoesNotContain(before.PasswordHash, audit.MetadataJson);
-        var displayed = AuditTrailDisplay.Render(audit, TimeZoneInfo.Utc, "Fictional actor", true); Assert.Contains(displayed.Changes, x => x.Field == "DisplayName" && x.After == "Friendly Name");
+        var displayed = AuditTrailDisplay.Render(audit, TimeZoneInfo.Utc, "Fictional actor", true); Assert.Contains(displayed.Changes, x => x.Field == "Display name" && x.After == "Friendly Name");
         await Assert.ThrowsAsync<ProfileNameRuleException>(() => names.SaveAsync(actor, "Other Name", null, default));
         await names.SaveAsync(actor, "Friendly Name", "Friendly Name", default); Assert.Single(await db.AuditLogs.Where(x => x.EntityType == "UserAccount" && x.EntityId == s.Actor).ToListAsync());
         await names.SaveAsync(actor, "", "Friendly Name", default); Assert.Null(await db.Users.Where(x => x.Id == s.Actor).Select(x => x.DisplayName).SingleAsync());

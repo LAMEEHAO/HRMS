@@ -222,6 +222,10 @@
         const all = selector => [...form.querySelectorAll(selector)];
         const audience = all('[data-recipient-count]');
         const companyGroups = all('[data-company-audience]');
+        const individualOptions = all('[data-individual-option]');
+        const individualSearch = select('[data-individual-search]');
+        const individualEmpty = select('[data-individual-empty]');
+        const reviewRecipients = select('[data-review-recipients]');
         const steps = all('[data-comms-step]');
         const wizard = form.dataset.wizard === 'true';
         const start = select('[data-start-time]');
@@ -246,6 +250,15 @@
             const summary = select('[data-circular-publish-summary]');
             if (summary) summary.textContent = `${form.dataset.circularMode ?? 'Publish'} · ${count} ${count === 1 ? 'employee' : 'employees'}`;
             if (!wizard) return;
+            if (reviewRecipients) {
+                const recipients = audience.filter(option => option.checked && option.hasAttribute('data-individual-recipient'));
+                reviewRecipients.hidden = recipients.length === 0;
+                reviewRecipients.querySelector('ul').replaceChildren(...recipients.map(option => {
+                    const item = document.createElement('li');
+                    item.textContent = option.dataset.recipientLabel;
+                    return item;
+                }));
+            }
             const startField = select('[data-start-field]');
             if (later && startField && start) {
                 startField.hidden = !later.checked;
@@ -291,7 +304,21 @@
             update();
         });
         form.addEventListener('input', update);
-        form.addEventListener('change', update);
+        form.addEventListener('change', event => {
+            const option = event.target;
+            if (option.checked && audience.includes(option)) {
+                const isIndividual = option.hasAttribute('data-individual-recipient');
+                audience.forEach(other => {
+                    if (other.hasAttribute('data-individual-recipient') !== isIndividual) other.checked = false;
+                });
+            }
+            update();
+        });
+        individualSearch?.addEventListener('input', () => {
+            const term = individualSearch.value.trim().toLowerCase();
+            individualOptions.forEach(row => row.hidden = !row.textContent.toLowerCase().includes(term));
+            individualEmpty.hidden = individualOptions.some(row => !row.hidden);
+        });
         if (wizard) {
             select('[data-comms-next]').addEventListener('click', () => {
                 const invalid = steps[index].querySelector(':invalid');
@@ -300,7 +327,7 @@
                     return;
                 }
                 if (index === 1 && !audience.some(option => option.checked && !option.disabled)) {
-                    notice.textContent = 'Select at least one company or department.';
+                    notice.textContent = 'Select the entire company, a department, or an individual recipient.';
                     notice.hidden = false;
                     return;
                 }

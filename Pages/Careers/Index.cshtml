@@ -1,41 +1,60 @@
 @page "/careers/{companySlug?}"
+@using HrmsLogin.Services
 @model HrmsLogin.Pages.Careers.IndexModel
 @{
     Layout = "_CareersLayout";
     var isCompanyView = Model.CompanySettings != null;
-    var companyName = isCompanyView ? (Model.CompanySettings?.IntroHeadline ?? Model.CompanySlug) : L["Careers"].Value;
-    ViewData["Title"] = isCompanyView ? L["{0} · Job Openings", companyName ?? ""].Value : L["Career Opportunities"].Value;
-    ViewData["MetaDescription"] = isCompanyView ? (Model.CompanySettings?.IntroText ?? L["Browse open jobs and career opportunities."].Value) : L["Browse our current job openings and career opportunities."].Value;
-    ViewData["CompanyName"] = isCompanyView ? companyName : L["Careers"].Value;
-    ViewData["AccentColour"] = Model.CompanySettings?.AccentColour ?? "#0f766e";
+    var liveCompanyName = !string.IsNullOrWhiteSpace(Model.CompanyDisplayName)
+        ? Model.CompanyDisplayName
+        : (Model.CompanySlug ?? L["Careers"].Value);
+    var heroEyebrow = isCompanyView ? L["Careers"].Value : L["Open roles"].Value;
+    var heroHeadline = isCompanyView
+        ? (!string.IsNullOrWhiteSpace(Model.CompanySettings!.IntroHeadline)
+            ? Model.CompanySettings.IntroHeadline
+            : L["Careers at {0}", liveCompanyName].Value)
+        : L["Find your next role."].Value;
+    var heroText = isCompanyView
+        ? (!string.IsNullOrWhiteSpace(Model.CompanySettings!.IntroText)
+            ? Model.CompanySettings.IntroText
+            : L["Explore exciting career opportunities and grow with our team at {0}.", liveCompanyName].Value)
+        : (Model.CompanyCards.Count > 1
+            ? L["Browse by company, or search every opening below."].Value
+            : L["Explore current job openings and find your next opportunity with us."].Value);
+
+    ViewData["Title"] = isCompanyView ? L["{0} · Job Openings", liveCompanyName].Value : L["Career Opportunities"].Value;
+    ViewData["MetaDescription"] = heroText;
+    ViewData["CompanyName"] = isCompanyView ? liveCompanyName : L["Careers"].Value;
+    ViewData["CompanyLogo"] = isCompanyView ? Model.CompanyLogoUrl : null;
+    ViewData["CompanyHomeUrl"] = isCompanyView ? $"/careers/{Model.CompanySlug}" : "/careers";
+    ViewData["IsCompanyBrand"] = isCompanyView;
+    ViewData["ShowAllCompaniesLink"] = isCompanyView || Model.IsCompanyNotFound;
+    ViewData["AccentColour"] = CareerPortalService.NormalizeAccentColour(Model.CompanySettings?.AccentColour);
     ViewData["PrivacyNoticeUrl"] = Model.CompanySettings?.PrivacyNoticeUrl;
 
-    string FilterUrl(string key, string? value)
+    string PageUrl(int pageNumber)
     {
         var dict = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
+            ["company"] = isCompanyView ? null : Model.Company,
             ["department"] = Model.Department,
             ["location"] = Model.Location,
             ["employmentType"] = Model.EmploymentType,
-            ["search"] = Model.Search
+            ["search"] = Model.Search,
+            ["page"] = pageNumber > 1 ? pageNumber.ToString() : null
         };
 
-        if (string.IsNullOrEmpty(value) || (dict.TryGetValue(key, out var curr) && string.Equals(curr, value, StringComparison.OrdinalIgnoreCase)))
-        {
-            dict.Remove(key);
-        }
-        else
-        {
-            dict[key] = value;
-        }
-
         var basePath = isCompanyView ? $"/careers/{Model.CompanySlug}" : "/careers";
-        var queryParams = dict.Where(p => !string.IsNullOrWhiteSpace(p.Value)).Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value!)}");
+        var queryParams = dict
+            .Where(p => !string.IsNullOrWhiteSpace(p.Value))
+            .Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value!)}");
         var queryString = string.Join("&", queryParams);
         return string.IsNullOrEmpty(queryString) ? basePath : $"{basePath}?{queryString}";
     }
 
-    bool HasActiveFilters = !string.IsNullOrWhiteSpace(Model.Department)
+    var resetUrl = isCompanyView ? $"/careers/{Model.CompanySlug}" : "/careers";
+    var selectedCompany = isCompanyView ? null : CareerSlugHelper.ToSlug(Model.Company);
+    var hasActiveFilters = (!isCompanyView && !string.IsNullOrWhiteSpace(selectedCompany))
+        || !string.IsNullOrWhiteSpace(Model.Department)
         || !string.IsNullOrWhiteSpace(Model.Location)
         || !string.IsNullOrWhiteSpace(Model.EmploymentType)
         || !string.IsNullOrWhiteSpace(Model.Search);
@@ -52,166 +71,234 @@
 }
 else
 {
-    <section class="careers-hero">
-        @if (isCompanyView)
-        {
-            <h1>@(Model.CompanySettings!.IntroHeadline ?? L["Careers at {0}", Model.CompanySlug].Value)</h1>
-            <p>@(Model.CompanySettings!.IntroText ?? L["Explore our open positions and join our team."].Value)</p>
-        }
-        else
-        {
-            <h1>@L["Career Opportunities"]</h1>
-            <p>@L["Explore current job openings and find your next opportunity with us."]</p>
-        }
+    <section class="careers-hero@(!isCompanyView && Model.CompanyCards.Count > 1 ? " careers-hero--compact" : "")">
+        <div class="careers-eyebrow">@heroEyebrow</div>
+        <h1>@heroHeadline</h1>
+        <p>@heroText</p>
     </section>
 
-    <section class="careers-filters" aria-label="@L["Job Filters"]">
-        <form method="get" class="careers-search-row">
-            <input type="text"
-                   name="search"
-                   value="@Model.Search"
-                   placeholder="@L["Search job title, keywords or department..."]"
-                   class="careers-search-input"
-                   aria-label="@L["Search job title, keywords or department"]" />
-            <input type="hidden" name="department" value="@Model.Department" />
-            <input type="hidden" name="location" value="@Model.Location" />
-            <input type="hidden" name="employmentType" value="@Model.EmploymentType" />
-            <button type="submit" class="careers-btn careers-btn-primary">@L["Search"]</button>
-            @if (HasActiveFilters)
-            {
-                <a href="@(isCompanyView ? $"/careers/{Model.CompanySlug}" : "/careers")" class="careers-btn careers-btn-secondary">@L["Clear Filters"]</a>
-            }
-        </form>
+    @if (!isCompanyView && Model.CompanyCards.Count > 1)
+    {
+        <section class="careers-companies" aria-label="@L["Companies hiring"]">
+            <div class="careers-companies-grid">
+                @foreach (var c in Model.CompanyCards)
+                {
+                    var initials = CareerPortalService.GetCompanyInitials(c.Name);
+                    <a href="/careers/@c.Slug" class="careers-company-card">
+                        <span class="careers-company-mark">
+                            @if (!string.IsNullOrWhiteSpace(c.LogoUrl))
+                            {
+                                <img src="@c.LogoUrl"
+                                     alt="@L["{0} logo", c.Name]"
+                                     class="careers-company-logo"
+                                     referrerpolicy="no-referrer"
+                                     data-careers-logo />
+                                <span class="careers-logo-initials careers-logo-initials--lg"
+                                      style="background-color: @c.AccentColour;"
+                                      aria-hidden="true"
+                                      data-careers-logo-fallback
+                                      hidden>@initials</span>
+                            }
+                            else
+                            {
+                                <span class="careers-logo-initials careers-logo-initials--lg"
+                                      style="background-color: @c.AccentColour;"
+                                      aria-hidden="true">@initials</span>
+                            }
+                        </span>
+                        <div class="careers-company-info">
+                            <h3>@c.Name</h3>
+                            <span>@(c.OpenJobCount == 1 ? L["{0} open role", c.OpenJobCount] : L["{0} open roles", c.OpenJobCount])</span>
+                        </div>
+                    </a>
+                }
+            </div>
+        </section>
+    }
 
-        <div class="careers-filter-groups">
-            @if (!isCompanyView && Model.Companies.Count > 1)
-            {
-                <div class="careers-filter-row">
-                    <span class="careers-filter-label">@L["Company"]</span>
-                    <div class="careers-chips">
+    <section class="careers-filter-bar" aria-label="@L["Search and filter jobs"]">
+        <form method="get" action="@resetUrl" class="careers-filter-form" data-careers-filter-form>
+            <div class="careers-search">
+                <input type="text"
+                       name="search"
+                       value="@Model.Search"
+                       placeholder="@L["Search by job title or keyword"]"
+                       class="careers-search-input"
+                       aria-label="@L["Search by job title or keyword"]" />
+                <button type="submit" class="careers-search-btn">@L["Search"]</button>
+            </div>
+
+            <div class="careers-filter-selects@(isCompanyView ? " careers-filter-selects--company" : " careers-filter-selects--main")">
+                @if (!isCompanyView)
+                {
+                    <select name="company"
+                            class="careers-select@(!string.IsNullOrWhiteSpace(selectedCompany) ? " is-selected" : "")"
+                            aria-label="@L["Filter by company"]"
+                            data-careers-filter-select>
+                        <option value="">@L["All companies"]</option>
                         @foreach (var c in Model.Companies)
                         {
-                            <a href="/careers/@c.Code" class="careers-chip">
-                                @c.Name <span class="careers-chip-count">(@c.Count)</span>
-                            </a>
+                            var isSelected = string.Equals(selectedCompany, c.Code, StringComparison.OrdinalIgnoreCase);
+                            <option value="@c.Code" selected="@isSelected">@c.Name</option>
                         }
-                    </div>
-                </div>
-            }
+                    </select>
+                }
 
-            @if (Model.Departments.Count > 0)
-            {
-                <div class="careers-filter-row">
-                    <span class="careers-filter-label">@L["Department"]</span>
-                    <div class="careers-chips">
-                        <a href="@FilterUrl("department", null)" class="careers-chip @(string.IsNullOrEmpty(Model.Department) ? "active" : "")">@L["All"]</a>
-                        @foreach (var d in Model.Departments)
-                        {
-                            var isActive = string.Equals(Model.Department, d.Name, StringComparison.OrdinalIgnoreCase);
-                            <a href="@FilterUrl("department", d.Name)" class="careers-chip @(isActive ? "active" : "")">
-                                @d.Name <span class="careers-chip-count">(@d.Count)</span>
-                            </a>
-                        }
-                    </div>
-                </div>
-            }
+                <select name="department"
+                        class="careers-select@(!string.IsNullOrWhiteSpace(Model.Department) ? " is-selected" : "")"
+                        aria-label="@L["Filter by department"]"
+                        data-careers-filter-select>
+                    <option value="">@L["All departments"]</option>
+                    @foreach (var d in Model.Departments)
+                    {
+                        var isSelected = string.Equals(Model.Department, d.Name, StringComparison.OrdinalIgnoreCase);
+                        <option value="@d.Name" selected="@isSelected">@d.Name</option>
+                    }
+                </select>
 
-            @if (Model.Locations.Count > 0)
-            {
-                <div class="careers-filter-row">
-                    <span class="careers-filter-label">@L["Location"]</span>
-                    <div class="careers-chips">
-                        <a href="@FilterUrl("location", null)" class="careers-chip @(string.IsNullOrEmpty(Model.Location) ? "active" : "")">@L["All"]</a>
-                        @foreach (var loc in Model.Locations)
-                        {
-                            var isActive = string.Equals(Model.Location, loc.Name, StringComparison.OrdinalIgnoreCase);
-                            <a href="@FilterUrl("location", loc.Name)" class="careers-chip @(isActive ? "active" : "")">
-                                @loc.Name <span class="careers-chip-count">(@loc.Count)</span>
-                            </a>
-                        }
-                    </div>
-                </div>
-            }
+                <select name="location"
+                        class="careers-select@(!string.IsNullOrWhiteSpace(Model.Location) ? " is-selected" : "")"
+                        aria-label="@L["Filter by location"]"
+                        data-careers-filter-select>
+                    <option value="">@L["All locations"]</option>
+                    @foreach (var loc in Model.Locations)
+                    {
+                        var isSelected = string.Equals(Model.Location, loc.Name, StringComparison.OrdinalIgnoreCase);
+                        <option value="@loc.Name" selected="@isSelected">@loc.Name</option>
+                    }
+                </select>
 
-            @if (Model.EmploymentTypes.Count > 0)
-            {
-                <div class="careers-filter-row">
-                    <span class="careers-filter-label">@L["Type"]</span>
-                    <div class="careers-chips">
-                        <a href="@FilterUrl("employmentType", null)" class="careers-chip @(string.IsNullOrEmpty(Model.EmploymentType) ? "active" : "")">@L["All"]</a>
-                        @foreach (var et in Model.EmploymentTypes)
-                        {
-                            var isActive = string.Equals(Model.EmploymentType, et.Name, StringComparison.OrdinalIgnoreCase);
-                            <a href="@FilterUrl("employmentType", et.Name)" class="careers-chip @(isActive ? "active" : "")">
-                                @et.Name <span class="careers-chip-count">(@et.Count)</span>
-                            </a>
-                        }
-                    </div>
-                </div>
-            }
-        </div>
+                <select name="employmentType"
+                        class="careers-select@(!string.IsNullOrWhiteSpace(Model.EmploymentType) ? " is-selected" : "")"
+                        aria-label="@L["Filter by employment type"]"
+                        data-careers-filter-select>
+                    <option value="">@L["All types"]</option>
+                    @foreach (var et in Model.EmploymentTypes)
+                    {
+                        var isSelected = string.Equals(Model.EmploymentType, et.Name, StringComparison.OrdinalIgnoreCase);
+                        <option value="@et.Name" selected="@isSelected">@et.Name</option>
+                    }
+                </select>
+            </div>
+        </form>
     </section>
 
-    <div class="careers-job-list">
+    <section class="careers-results-section" aria-label="@L["Open positions"]">
+        <div class="careers-results-bar">
+            <span>@(Model.TotalCount == 1 ? L["{0} open position", Model.TotalCount] : L["{0} open positions", Model.TotalCount])</span>
+            @if (hasActiveFilters)
+            {
+                <a href="@resetUrl" class="careers-clear-link">@L["Clear filters"]</a>
+            }
+        </div>
+
         @if (Model.Jobs.Count == 0)
         {
             <div class="careers-empty">
-                <h2>@L["No openings right now"]</h2>
-                <p>@L["We do not have any open positions matching your search criteria right now. Check back soon!"]</p>
-                @if (HasActiveFilters)
+                <h2>@L["No jobs found"]</h2>
+                @if (hasActiveFilters)
                 {
-                    <a href="@(isCompanyView ? $"/careers/{Model.CompanySlug}" : "/careers")" class="careers-btn careers-btn-primary">@L["View All Openings"]</a>
+                    <p>@L["No open positions match your current search or filter criteria."]</p>
+                    <a href="@resetUrl" class="careers-btn careers-btn-primary">@L["Clear filters"]</a>
+                }
+                else
+                {
+                    <p>@L["There are no open positions right now. Check back soon!"]</p>
                 }
             </div>
         }
         else
         {
-            @foreach (var job in Model.Jobs)
-            {
-                var jobUrl = $"/careers/{job.CompanySlug}/{job.JobSlug}";
-                <a href="@jobUrl" class="careers-job-card">
-                    <div class="careers-job-card-main">
-                        <h2 class="careers-job-title">@job.Title</h2>
-                        <div class="careers-job-pills">
+            <div class="careers-job-list">
+                @foreach (var job in Model.Jobs)
+                {
+                    var jobUrl = $"/careers/{job.CompanySlug}/{job.JobSlug}";
+                    var cardAccent = CareerPortalService.NormalizeAccentColour(job.AccentColour);
+                    var roleDetails = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(job.Department)) roleDetails.Add(job.Department);
+                    if (!string.IsNullOrWhiteSpace(job.EmploymentType)) roleDetails.Add(job.EmploymentType);
+                    var deptAndType = string.Join(" · ", roleDetails);
+
+                    <a href="@jobUrl" class="careers-job-card" style="--card-accent: @cardAccent;">
+                        <div class="careers-job-card-body">
+                            <h3 class="careers-job-card-title">@job.Title</h3>
                             @if (!isCompanyView)
                             {
-                                <span class="careers-pill company-pill">@job.CompanyName</span>
+                                <div class="careers-job-card-company">@job.CompanyName</div>
                             }
-                            <span class="careers-pill">@job.Department</span>
-                            @if (!string.IsNullOrEmpty(job.BranchOrSite))
-                            {
-                                <span class="careers-pill">@job.BranchOrSite</span>
-                            }
-                            @if (!string.IsNullOrEmpty(job.EmploymentType))
-                            {
-                                <span class="careers-pill">@job.EmploymentType</span>
-                            }
+                            <div class="careers-job-card-meta">
+                                @if (!string.IsNullOrWhiteSpace(job.BranchOrSite))
+                                {
+                                    <span class="careers-job-card-detail">
+                                        <svg class="careers-job-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                                            <circle cx="12" cy="10" r="3" />
+                                        </svg>
+                                        <span>@job.BranchOrSite</span>
+                                    </span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(deptAndType))
+                                {
+                                    <span class="careers-job-card-detail">
+                                        <svg class="careers-job-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
+                                            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                                        </svg>
+                                        <span>@deptAndType</span>
+                                    </span>
+                                }
+                            </div>
                         </div>
-                        @if (!string.IsNullOrWhiteSpace(job.PublicSummary))
-                        {
-                            <p class="careers-job-summary">@job.PublicSummary</p>
-                        }
-                    </div>
-                    <div class="careers-job-card-side">
-                        <span class="careers-btn careers-btn-secondary" style="font-size: 0.9rem;">@L["View Details"] &rarr;</span>
-                        @if (job.ClosingDate.HasValue)
-                        {
-                            <div class="careers-job-closing">@L["Apply by {0}", job.ClosingDate.Value.ToString("dd MMM yyyy")]</div>
-                        }
-                    </div>
-                </a>
+                        <div class="careers-job-card-date">
+                            @(job.ClosingDate.HasValue
+                                ? L["Apply by {0}", job.ClosingDate.Value.ToString("dd MMM yyyy")]
+                                : L["Open until filled"])
+                        </div>
+                    </a>
+                }
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <nav class="careers-pagination" aria-label="@L["Careers Pagination"]">
+                    @for (var p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <a href="@PageUrl(p)" class="careers-page-btn@(p == Model.PageIndex ? " is-active" : "")">@p</a>
+                    }
+                </nav>
             }
         }
-    </div>
+    </section>
 
-    @if (Model.TotalPages > 1)
-    {
-        <nav class="careers-pagination" aria-label="@L["Careers Pagination"]">
-            @for (var p = 1; p <= Model.TotalPages; p++)
-            {
-                var pUrl = FilterUrl("page", p.ToString());
-                <a href="@pUrl" class="careers-page-btn @(p == Model.PageIndex ? "active" : "")">@p</a>
+    <script>
+        (function () {
+            var form = document.querySelector('form[data-careers-filter-form]');
+            if (!form) return;
+
+            function submitClean() {
+                var action = form.getAttribute('action') || window.location.pathname;
+                var params = new URLSearchParams();
+                var data = new FormData(form);
+                data.forEach(function (val, key) {
+                    var str = typeof val === 'string' ? val.trim() : '';
+                    if (str.length > 0) {
+                        params.append(key, str);
+                    }
+                });
+                var qs = params.toString();
+                window.location.assign(qs ? action + '?' + qs : action);
             }
-        </nav>
-    }
+
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                submitClean();
+            });
+
+            form.querySelectorAll('select[data-careers-filter-select]').forEach(function (sel) {
+                sel.addEventListener('change', function () {
+                    submitClean();
+                });
+            });
+        })();
+    </script>
 }

@@ -127,7 +127,7 @@
             initial.hidden = entries[0].length > 0;
             filtered.hidden = !entries[0].length;
             filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.roundsFilter === status)));
-            views.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.roundsView === view)));
+
             if (animate) {
                 const results = visible ? (view === 'cards' ? cards : table) : empty;
                 play(results, [{ opacity: .45 }, { opacity: 1 }], 220);
@@ -140,9 +140,16 @@
             status = next === status ? 'ALL' : next;
             render({ animate: true });
         }));
-        views.forEach(button => button.addEventListener('click', () => {
+        views.forEach(button => button.addEventListener('click', event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (view === button.dataset.roundsView) return;
             view = button.dataset.roundsView;
-            render({ animate: true });
+            if (window.hrmsSlidingTabs) window.hrmsSlidingTabs.activate(button.parentElement, button);
+            else views.forEach(tab => {
+                tab.setAttribute('aria-selected', String(tab === button));
+                tab.tabIndex = tab === button ? 0 : -1;
+            });
+            render();
         }));
         search.addEventListener('input', () => render({ animate: true }));
         kind.addEventListener('change', () => render({ animate: true }));

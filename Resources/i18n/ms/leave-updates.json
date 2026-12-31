@@ -27,5 +27,11 @@
   "carry forward": "bawa ke hadapan",
   "forfeit": "lepaskan",
   "{0} forfeited": "{0} dilepaskan",
-  "{0} unused day(s), up to {1} can be carried": "Baki {0} hari, sehingga {1} boleh dibawa ke hadapan"
+  "{0} unused day(s), up to {1} can be carried": "Baki {0} hari, sehingga {1} boleh dibawa ke hadapan",
+  "Minimise": "Minimumkan",
+  "Please select your carry-forward preference for each leave type.": "Sila pilih keutamaan bawa ke hadapan bagi setiap jenis cuti.",
+  "You have saved your carry-forward choice(s). Expand to review or change them.": "Pilihan bawa ke hadapan telah disimpan. Kembangkan bahagian ini untuk menyemak atau mengubah pilihan.",
+  "Current leave year {0}": "Tahun cuti semasa {0}",
+  "Next leave year {0}": "Tahun cuti seterusnya {0}",
+  "Previous leave year {0}": "Tahun cuti sebelumnya {0}"
 }

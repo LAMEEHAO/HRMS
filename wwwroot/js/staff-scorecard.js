@@ -34,12 +34,23 @@
         return url;
     }
 
-    async function refresh(url, replaceHistory = false) {
+    function previewView(view) {
+        const views = root.querySelector('.staff-views');
+        views.dataset.previewView = view;
+        const table = root.querySelector('.staff-table-wrap');
+        if (table) {
+            const cards = view ? view === 'cards' : views.lastElementChild.getAttribute('aria-pressed') === 'true';
+            table.classList.toggle('staff-card-view', cards);
+        }
+    }
+
+    async function refresh(url, replaceHistory = false, view = '') {
         clearTimeout(debounce);
         pending?.abort();
         const request = new AbortController();
         pending = request;
-        retry = () => refresh(url, replaceHistory);
+        retry = () => refresh(url, replaceHistory, view);
+        previewView(view);
         root.setAttribute('aria-busy', 'true');
         root.querySelector('[data-staff-error]').hidden = true;
         try {
@@ -74,7 +85,10 @@
         } catch (error) {
             if (error.name !== 'AbortError') root.querySelector('[data-staff-error]').hidden = false;
         } finally {
-            if (pending === request) root.removeAttribute('aria-busy');
+            if (pending === request) {
+                previewView('');
+                root.removeAttribute('aria-busy');
+            }
         }
     }
 
@@ -134,7 +148,8 @@
                     if (filters.has(key)) url.searchParams.set(key, filters.get(key));
                 }
             }
-            refresh(url);
+            const view = link.closest('.staff-views') ? url.searchParams.get('ReviewView') : '';
+            refresh(url, false, view);
             return;
         }
         if (event.target.closest('[data-staff-retry]')) retry?.();

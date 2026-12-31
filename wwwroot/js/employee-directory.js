@@ -227,10 +227,12 @@
         dialog.addEventListener("cancel", requestClose);
         dialog.querySelector('form[method="dialog"]')?.addEventListener("submit", requestClose);
         frame.addEventListener("load", () => onLoad(frame));
+        frame.addEventListener("reporting-chart-ready", () => onLoad(frame));
 
         function onLoad(loadedFrame) {
             if (!dialog.open || loadedFrame !== (next?.frame ?? frame) || !loadedFrame.contentDocument) return;
             const documentInFrame = loadedFrame.contentDocument;
+            if (documentInFrame.URL === "about:blank" || wiredDocuments.has(documentInFrame)) return;
             skeleton.hidden = true;
             importCompleted ||= Boolean(documentInFrame.querySelector('[data-import-completed="true"]'));
             const loginUpdate = documentInFrame.querySelector("[data-directory-login-update]");
@@ -286,7 +288,6 @@
                     back.href = next.returnUrl;
                 }
             }
-            if (wiredDocuments.has(documentInFrame)) return;
             wiredDocuments.add(documentInFrame);
             documentInFrame.addEventListener("click", event => {
                 if (event.defaultPrevented || loadedFrame !== (next?.frame ?? frame)) return;

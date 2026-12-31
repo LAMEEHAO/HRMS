@@ -80,7 +80,7 @@ public sealed class AccountAdministrationService(
         if (db.CompanyAuthorizationEnabled && !enabled && await ScopedAdministrationSafety.RemovingUserLocksAnyScopeAsync(db, account.Id, cancellationToken))
             throw new EmployeeRuleException(Loc.T("Assign another usable administrator in every affected scope before disabling this account."));
 
-        var before = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts };
+        var before = new { account.IsActive, account.LockedAt, account.LockReasonId, account.FailedLoginAttempts, account.LoginFailureLockedUntil };
         account.IsActive = enabled;
         if (enabled)
         {
@@ -93,7 +93,7 @@ public sealed class AccountAdministrationService(
         account.UpdatedBy = actorId;
         audit.Record("UserAccount", AuditAction.Update, account.Id,
             enabled ? "Login account enabled by an administrator." : "Login account disabled by an administrator.",
-            new { employeeId, companyId, before, after = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts } });
+            new { employeeId, companyId, before, after = new { account.IsActive, account.LockedAt, account.LockReasonId, account.FailedLoginAttempts, account.LoginFailureLockedUntil } });
         if (!enabled)
             await ApprovalFlowService.ReassignUnavailableApproversAsync(
                 db, audit, approvalNotifier, [account.Id], cancellationToken);
@@ -114,7 +114,7 @@ public sealed class AccountAdministrationService(
         if (!account.IsActive) throw new EmployeeRuleException(Loc.T("Enable this account before unlocking it."));
         if (account.LockedAt is null && account.LoginFailureLockedUntil is null && account.FailedLoginAttempts == 0) return;
 
-        var before = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts };
+        var before = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts, account.LoginFailureLockedUntil };
         account.LockedAt = null;
         account.LockReasonId = null;
         account.FailedLoginAttempts = 0;
@@ -122,7 +122,7 @@ public sealed class AccountAdministrationService(
         account.UpdatedAt = DateTimeOffset.UtcNow;
         account.UpdatedBy = long.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null;
         audit.Record("UserAccount", AuditAction.Update, account.Id, "Login account unlocked by an administrator.",
-            new { employeeId, companyId, before, after = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts } });
+            new { employeeId, companyId, before, after = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts, account.LoginFailureLockedUntil } });
         await db.SaveChangesAsync(cancellationToken);
     }
 

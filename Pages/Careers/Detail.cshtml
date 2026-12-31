@@ -1,4 +1,5 @@
 @page "/careers/{companySlug}/{jobSlug}"
+@using HrmsLogin.Services
 @model HrmsLogin.Pages.Careers.DetailModel
 @{
     Layout = "_CareersLayout";
@@ -9,8 +10,15 @@
         ViewData["MetaDescription"] = job.PublicSummary ?? job.Title;
         ViewData["CompanyName"] = job.CompanyName;
         ViewData["CompanyLogo"] = job.CompanyLogoUrl;
-        ViewData["AccentColour"] = job.AccentColour;
+        ViewData["CompanyHomeUrl"] = $"/careers/{job.CompanySlug}";
+        ViewData["IsCompanyBrand"] = true;
+        ViewData["ShowAllCompaniesLink"] = true;
+        ViewData["AccentColour"] = CareerPortalService.NormalizeAccentColour(job.AccentColour);
         ViewData["PrivacyNoticeUrl"] = job.PrivacyNoticeUrl;
+    }
+    else
+    {
+        ViewData["ShowAllCompaniesLink"] = true;
     }
 }
 
@@ -42,103 +50,118 @@ else if (Model.IsNotFound || job == null)
 else
 {
     var applyUrl = $"/careers/{job.CompanySlug}/{job.JobSlug}/apply";
+    var salaryLabel = job.ShowSalary && job.SalaryMinimum.HasValue
+        ? (job.SalaryMaximum.HasValue && job.SalaryMaximum.Value > job.SalaryMinimum.Value
+            ? $"RM {job.SalaryMinimum.Value:N0} – {job.SalaryMaximum.Value:N0} {L["per month"].Value}"
+            : $"RM {job.SalaryMinimum.Value:N0} {L["per month"].Value}")
+        : null;
 
-    <a href="/careers/@job.CompanySlug" class="careers-back-link">
-        &larr; @L["Back to all {0} openings", job.CompanyName]
-    </a>
+    var headerMeta = new List<string>();
+    if (!string.IsNullOrWhiteSpace(job.BranchOrSite)) headerMeta.Add(job.BranchOrSite);
+    if (!string.IsNullOrWhiteSpace(job.EmploymentType)) headerMeta.Add(job.EmploymentType);
+    headerMeta.Add(job.Openings > 1 ? L["{0} openings", job.Openings].Value : L["{0} opening", job.Openings].Value);
+    if (!string.IsNullOrWhiteSpace(salaryLabel)) headerMeta.Add(salaryLabel);
 
-    <header class="careers-detail-header">
+    <div class="careers-crumb">
+        <a href="/careers/@job.CompanySlug" class="careers-back-link">
+            &larr; @L["All openings"]
+        </a>
+    </div>
+
+    <header class="careers-detail-head">
         <div class="careers-detail-main">
+            <div class="careers-eyebrow">@job.Department</div>
             <h1>@job.Title</h1>
-            <div class="careers-job-pills">
-                <span class="careers-pill company-pill">@job.CompanyName</span>
-                <span class="careers-pill">@job.Department</span>
-                @if (!string.IsNullOrEmpty(job.BranchOrSite))
+            <div class="careers-meta">
+                @for (var i = 0; i < headerMeta.Count; i++)
                 {
-                    <span class="careers-pill">@job.BranchOrSite</span>
-                }
-                @if (!string.IsNullOrEmpty(job.EmploymentType))
-                {
-                    <span class="careers-pill">@job.EmploymentType</span>
-                }
-                <span class="careers-pill">@(job.Openings > 1 ? L["{0} openings", job.Openings] : L["{0} opening", job.Openings])</span>
-            </div>
-
-            @if (job.ShowSalary && job.SalaryMinimum.HasValue)
-            {
-                <div class="careers-salary-badge">
-                    <span>RM @job.SalaryMinimum.Value.ToString("N0")</span>
-                    @if (job.SalaryMaximum.HasValue && job.SalaryMaximum.Value > job.SalaryMinimum.Value)
+                    if (i > 0)
                     {
-                        <span> &ndash; RM @job.SalaryMaximum.Value.ToString("N0")</span>
+                        <span class="careers-meta-sep" aria-hidden="true">/</span>
                     }
-                    <span> / @L["month"]</span>
-                </div>
-            }
-
-            @if (job.ClosingDate.HasValue)
-            {
-                <div style="margin-top: 12px; font-size: 0.9rem; color: var(--careers-text-muted);">
-                    @L["Application Deadline:"] <strong>@job.ClosingDate.Value.ToString("dd MMMM yyyy")</strong>
-                </div>
-            }
+                    <span>@headerMeta[i]</span>
+                }
+            </div>
         </div>
-
-        <div style="flex-shrink: 0;">
-            <a href="@applyUrl" class="careers-btn careers-btn-primary" style="font-size: 1.05rem; padding: 14px 28px;">
-                @L["Apply Now"] &rarr;
-            </a>
+        <div class="careers-detail-cta">
+            <a href="@applyUrl" class="careers-btn careers-btn-primary">@L["Apply now"]</a>
         </div>
     </header>
 
-    <article class="careers-detail-content">
-        @if (!string.IsNullOrWhiteSpace(job.PublicSummary))
-        {
-            <section class="careers-section">
-                <h2>@L["Role Overview"]</h2>
-                <div class="careers-text-block">@job.PublicSummary</div>
-            </section>
-        }
+    <div class="careers-detail-body">
+        <article class="careers-detail-article">
+            @if (!string.IsNullOrWhiteSpace(job.PublicSummary))
+            {
+                <section class="careers-section">
+                    <h2>@L["About the role"]</h2>
+                    <div class="careers-text-block">@job.PublicSummary</div>
+                </section>
+            }
 
-        @if (!string.IsNullOrWhiteSpace(job.Description))
-        {
-            <section class="careers-section">
-                <h2>@L["Job Description"]</h2>
-                <div class="careers-text-block">@job.Description</div>
-            </section>
-        }
+            @if (!string.IsNullOrWhiteSpace(job.Description))
+            {
+                <section class="careers-section">
+                    <h2>@L["What you'll do"]</h2>
+                    <div class="careers-text-block">@job.Description</div>
+                </section>
+            }
 
-        @if (!string.IsNullOrWhiteSpace(job.Requirements))
-        {
-            <section class="careers-section">
-                <h2>@L["Key Requirements"]</h2>
-                <div class="careers-text-block">@job.Requirements</div>
-            </section>
-        }
+            @if (!string.IsNullOrWhiteSpace(job.Requirements))
+            {
+                <section class="careers-section">
+                    <h2>@L["What we're looking for"]</h2>
+                    <div class="careers-text-block">@job.Requirements</div>
+                </section>
+            }
 
-        @if (!string.IsNullOrWhiteSpace(job.Benefits))
-        {
-            <section class="careers-section">
-                <h2>@L["What We Offer & Benefits"]</h2>
-                <div class="careers-text-block">@job.Benefits</div>
-            </section>
-        }
+            @if (!string.IsNullOrWhiteSpace(job.Benefits))
+            {
+                <section class="careers-section">
+                    <h2>@L["What we offer"]</h2>
+                    <div class="careers-text-block">@job.Benefits</div>
+                </section>
+            }
 
-        <div style="margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--careers-border-subtle); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
-            <div>
-                <p style="margin: 0; font-size: 0.9rem; color: var(--careers-text-muted);">
-                    @L["Interested in this role? Submit your details directly to our hiring team."]
+            @if (!string.IsNullOrWhiteSpace(job.ContactEmail))
+            {
+                <p class="careers-detail-contact">
+                    @L["Questions? Contact us at"]
+                    <a href="mailto:@job.ContactEmail">@job.ContactEmail</a>
                 </p>
-                @if (!string.IsNullOrWhiteSpace(job.ContactEmail))
+            }
+        </article>
+
+        <aside class="careers-facts" aria-label="@L["Role summary"]">
+            <dl>
+                <dt>@L["Department"]</dt>
+                <dd>@job.Department</dd>
+
+                @if (!string.IsNullOrWhiteSpace(job.BranchOrSite))
                 {
-                    <p style="margin: 4px 0 0 0; font-size: 0.85rem; color: var(--careers-text-muted);">
-                        @L["Questions? Contact us at"] <a href="mailto:@job.ContactEmail" style="color: var(--careers-accent);">@job.ContactEmail</a>
-                    </p>
+                    <dt>@L["Location"]</dt>
+                    <dd>@job.BranchOrSite</dd>
                 }
-            </div>
-            <a href="@applyUrl" class="careers-btn careers-btn-primary" style="font-size: 1.05rem; padding: 14px 28px;">
-                @L["Apply Now"] &rarr;
-            </a>
-        </div>
-    </article>
+
+                @if (!string.IsNullOrWhiteSpace(job.EmploymentType))
+                {
+                    <dt>@L["Employment"]</dt>
+                    <dd>@job.EmploymentType</dd>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(salaryLabel))
+                {
+                    <dt>@L["Salary"]</dt>
+                    <dd>@salaryLabel</dd>
+                }
+
+                <dt>@L["Apply by"]</dt>
+                <dd>
+                    @(job.ClosingDate.HasValue
+                        ? job.ClosingDate.Value.ToString("dd MMM yyyy")
+                        : L["Open until filled"].Value)
+                </dd>
+            </dl>
+            <a href="@applyUrl" class="careers-btn careers-btn-primary careers-facts-btn">@L["Apply now"]</a>
+        </aside>
+    </div>
 }

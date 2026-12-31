@@ -107,7 +107,6 @@
         if (!wasOpen) returnFocus = trigger;
         body.replaceChildren(template.content.cloneNode(true));
         body.scrollTop = 0;
-        dialog.querySelector('[data-audit-copy-status]').textContent = '';
         for (const button of dialog.querySelectorAll('[data-audit-move]')) {
             const step = Number(button.dataset.auditMove);
             button.disabled = !rows()[index + step] && !root.querySelector(step < 0 ? '[data-audit-prev-page]' : '[data-audit-next-page]');

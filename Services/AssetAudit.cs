@@ -13,7 +13,21 @@ public static class AssetAudit
         ["PlateNumber"] = a.PlateNumber, ["PurchaseDate"] = a.PurchaseDate, ["PurchaseCost"] = a.PurchaseCost,
         ["WarrantyExpiryDate"] = a.WarrantyExpiryDate, ["DeletedAt"] = a.DeletedAt
     };
-    public static bool Permitted(string field) => Snapshot(new()).ContainsKey(field);
+    private const string HolderField = "Asset holder";
+    private const string DateField = "Custody date";
+
+    public static bool Permitted(string field) =>
+        field is HolderField or DateField || Snapshot(new()).ContainsKey(field);
+
+    public static AuditChange[] CustodyChanges(Employee? employee, long employeeId, DateOnly date, bool assigning)
+    {
+        var holder = employee is null ? $"Employee #{employeeId}" : $"{employee.FullName} ({employee.EmployeeNo})";
+        return
+        [
+            new() { Field = HolderField, OldValue = assigning ? "Unassigned" : holder, NewValue = assigning ? holder : "Unassigned" },
+            new() { Field = DateField, NewValue = date }
+        ];
+    }
     public static AuditChange[] Changes(Dictionary<string, object?> before, CompanyAsset after, bool created) => Snapshot(after)
         .Where(p => created || !Equals(before[p.Key], p.Value))
         .Select(p => new AuditChange { Field = p.Key, OldValue = created ? null : before[p.Key], NewValue = p.Value }).ToArray();

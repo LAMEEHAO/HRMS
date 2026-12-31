@@ -25,12 +25,18 @@ public class PayslipModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly IWebHostEnvironment _environment;
     private readonly IDataProtectionProvider _protection;
+    private readonly INavigationPermissionService _navigation;
 
-    public PayslipModel(HrmsDbContext context, IWebHostEnvironment environment, IDataProtectionProvider protection)
+    public bool CanViewAmounts { get; private set; }
+    public bool CanDownload { get; private set; }
+
+    public PayslipModel(HrmsDbContext context, IWebHostEnvironment environment, IDataProtectionProvider protection,
+        INavigationPermissionService navigation)
     {
         _context = context;
         _environment = environment;
         _protection = protection;
+        _navigation = navigation;
     }
 
     private IQueryable<PayrollRun> CompanyPayrollRuns
@@ -42,9 +48,16 @@ public class PayslipModel : PageModel
         }
     }
 
+    private IQueryable<PayrollRun> AvailablePayrollRuns => CompanyPayrollRuns.Where(run =>
+        run.Status == "Approved" || run.Status == "Paid" ||
+        run.Status == "Bank File Sent" || run.Status == "Bank File Generated");
+
+    private Task<ModuleAccess?> GetAccessAsync(CancellationToken ct) =>
+        _navigation.GetModuleAccessAsync(User, "my-payslip", ct);
+
     private async Task<byte[]?> LoadLogoAsync(string? logoUrl)
     {
-        if (User.GetCompanyId() is not { } companyId) return null;
+        if (string.IsNullOrWhiteSpace(logoUrl) || User.GetCompanyId() is not { } companyId) return null;
         try
         {
             return (await CandidateFormLogo.LoadAsync(_context, _protection, companyId,
@@ -103,8 +116,13 @@ public class PayslipModel : PageModel
     // GET PAYSLIP PAGE
     // =========================================================
 
-    public async Task OnGetAsync()
+    public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
+        var access = await GetAccessAsync(ct);
+        if (access is null) return Forbid();
+        CanViewAmounts = access.CanViewSensitive;
+        CanDownload = CanViewAmounts && access.CanExport;
+
         // ---------------------------------------------------------
         // GET CURRENT USER
         // ---------------------------------------------------------
@@ -115,7 +133,7 @@ public class PayslipModel : PageModel
         var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
-            return;
+            return Page();
 
         EmployeeName = employee.FullName ?? "";
         EmployeeId = employee.EmployeeNo ?? "";
@@ -129,17 +147,13 @@ public class PayslipModel : PageModel
         var latestPayslip = await _context
             .Payslips.Where(x => x.EmployeeID == payrollEmployeeId)
             .Join(
-                CompanyPayrollRuns,
+                AvailablePayrollRuns,
                 payslip => payslip.PayrollRunID,
                 payroll => payroll.PayrollRunID,
                 (payslip, payroll) => new { Payslip = payslip, Payroll = payroll }
             )
-            .Where(x =>
-                x.Payroll.Status == "Approved"
-                || x.Payroll.Status == "Paid"
-                || x.Payroll.Status == "Bank File Sent" || x.Payroll.Status == "Bank File Generated"
-            )
             .OrderByDescending(x => x.Payroll.PayDate)
+            .ThenBy(x => x.Payslip.PayslipID)
             .FirstOrDefaultAsync();
 
         // ---------------------------------------------------------
@@ -162,17 +176,13 @@ public class PayslipModel : PageModel
         var payslips = await _context
             .Payslips.Where(x => x.EmployeeID == payrollEmployeeId)
             .Join(
-                CompanyPayrollRuns,
+                AvailablePayrollRuns,
                 payslip => payslip.PayrollRunID,
                 payroll => payroll.PayrollRunID,
                 (payslip, payroll) => new { Payslip = payslip, Payroll = payroll }
             )
-            .Where(x =>
-                x.Payroll.Status == "Approved"
-                || x.Payroll.Status == "Paid"
-                || x.Payroll.Status == "Bank File Sent" || x.Payroll.Status == "Bank File Generated"
-            )
             .OrderByDescending(x => x.Payroll.PayDate)
+            .ThenBy(x => x.Payslip.PayslipID)
             .ToListAsync();
 
         // =========================================================
@@ -211,6 +221,7 @@ public class PayslipModel : PageModel
         // =========================================================
 
         PayslipHistories = payslips
+            .DistinctBy(x => x.Payslip.PayrollRunID)
             .Select(x => new PayslipHistory
             {
                 Id = x.Payslip.PayslipID,
@@ -228,144 +239,94 @@ public class PayslipModel : PageModel
                 Status = x.Payroll.Status ?? "",
             })
             .ToList();
+        return Page();
     }
 
     // =========================================================
     // GENERATE PAYSLIP
     // =========================================================
 
-    public async Task<IActionResult> OnPostGeneratePayslipAsync()
+    public async Task<IActionResult> OnPostGeneratePayslipAsync(CancellationToken ct)
     {
-        // ---------------------------------------------------------
-        // 2. FIND EMPLOYEE
-        // ---------------------------------------------------------
+        if ((await GetAccessAsync(ct))?.CanViewSensitive != true) return Forbid();
 
         var employee = await GetCurrentEmployeeAsync();
-
-        if (employee == null)
+        if (employee is null)
         {
             TempData["Error"] = Loc.T("Your employee record could not be found.");
-
             return RedirectToPage();
         }
 
-        // ---------------------------------------------------------
-        // 3. FIND LATEST FINALIZED PAYROLL
-        // ---------------------------------------------------------
-
-        var payroll = await CompanyPayrollRuns.Where(x =>
-                x.Status == "Approved" || x.Status == "Paid" || x.Status == "Bank File Sent" || x.Status == "Bank File Generated"
-            )
-            .Where(run => _context.PayrollItems.Any(item => item.PayrollRunId == run.PayrollRunID && item.EmployeeId == employee.Id && !item.IsExcluded))
-            .OrderByDescending(x => x.PayDate)
-            .FirstOrDefaultAsync();
-
-        if (payroll == null)
+        var payrollRunId = await AvailablePayrollRuns.AsNoTracking()
+            .Where(run => _context.PayrollItems.Any(item => item.PayrollRunId == run.PayrollRunID &&
+                item.EmployeeId == employee.Id && !item.IsExcluded))
+            .OrderByDescending(run => run.PayDate)
+            .ThenByDescending(run => run.PayrollRunID)
+            .Select(run => (int?)run.PayrollRunID)
+            .FirstOrDefaultAsync(ct);
+        if (payrollRunId is null)
         {
-            TempData["Error"] = Loc.T(
-                "There is currently no approved payroll available for payslip generation."
-            );
-
+            TempData["Error"] = Loc.T("There is currently no approved payroll available for payslip generation.");
             return RedirectToPage();
         }
 
-        // ---------------------------------------------------------
-        // 4. FIND THIS EMPLOYEE'S PAYROLL ITEM
-        // ---------------------------------------------------------
-
-        var payrollItem = await _context.PayrollItems.FirstOrDefaultAsync(x =>
-            x.PayrollRunId == payroll.PayrollRunID && x.EmployeeId == GetPayrollEmployeeId(employee)
-        );
-
-        if (payrollItem == null)
+        return await PayslipWriteLock.RunAsync<IActionResult>(_context, payrollRunId.Value, async token =>
         {
-            TempData["Error"] = Loc.T(
-                "Payroll information for your employee record could not be found."
-            );
+            var payroll = await AvailablePayrollRuns.AsNoTracking()
+                .FirstOrDefaultAsync(run => run.PayrollRunID == payrollRunId.Value, token);
+            if (payroll is null)
+            {
+                TempData["Error"] = Loc.T("There is currently no approved payroll available for payslip generation.");
+                return RedirectToPage();
+            }
 
+            var payrollItem = await _context.PayrollItems.AsNoTracking().FirstOrDefaultAsync(item =>
+                item.PayrollRunId == payroll.PayrollRunID && item.EmployeeId == employee.Id && !item.IsExcluded, token);
+            if (payrollItem is null)
+            {
+                TempData["Error"] = Loc.T("Payroll information for your employee record could not be found.");
+                return RedirectToPage();
+            }
+
+            if (await _context.Payslips.AnyAsync(slip =>
+                slip.PayrollRunID == payroll.PayrollRunID && slip.EmployeeID == employee.Id, token))
+            {
+                TempData["Info"] = Loc.T("Your payslip for {0} has already been generated.", payroll.PayPeriod);
+                return RedirectToPage();
+            }
+
+            _context.Payslips.Add(new Payslip
+            {
+                PayrollRunID = payroll.PayrollRunID,
+                EmployeeID = employee.Id,
+                BasicSalary = payrollItem.BasicSalary,
+                Allowances = payrollItem.Allowance,
+                Overtime = payrollItem.Overtime,
+                Bonus = payrollItem.Bonus,
+                UnpaidLeaveDays = payrollItem.UnpaidLeaveDays,
+                UnpaidLeaveDeduction = payrollItem.UnpaidLeaveDeduction,
+                GrossPay = payrollItem.GrossSalary,
+                EPF_Deduction = payrollItem.EpfEmployee,
+                SOCSO_Deduction = payrollItem.SocsoEmployee,
+                EIS_Deduction = payrollItem.EisEmployee,
+                PCB_Deduction = payrollItem.Pcb,
+                TotalDeductions = payrollItem.TotalDeductions,
+                NetPay = payrollItem.NetSalary,
+            });
+
+            await _context.SaveChangesAsync(token);
+            TempData["Success"] = Loc.T("Payslip for {0} has been generated successfully.", payroll.PayPeriod);
             return RedirectToPage();
-        }
-
-        // ---------------------------------------------------------
-        // 5. CHECK FOR DUPLICATE PAYSLIP
-        // ---------------------------------------------------------
-
-        var existingPayslip = await _context.Payslips.FirstOrDefaultAsync(x =>
-            x.PayrollRunID == payroll.PayrollRunID && x.EmployeeID == GetPayrollEmployeeId(employee)
-        );
-
-        if (existingPayslip != null)
-        {
-            TempData["Info"] = Loc.T(
-                "Your payslip for {0} has already been generated.",
-                payroll.PayPeriod
-            );
-
-            return RedirectToPage();
-        }
-
-        // ---------------------------------------------------------
-        // 6. CREATE PAYSLIP
-        // ---------------------------------------------------------
-
-        var payslip = new Models.Payslip
-        {
-            PayrollRunID = payroll.PayrollRunID,
-
-            EmployeeID = employee.Id,
-
-            BasicSalary = payrollItem.BasicSalary,
-
-            Allowances = payrollItem.Allowance,
-
-            Overtime = payrollItem.Overtime,
-
-            Bonus = payrollItem.Bonus,
-
-            UnpaidLeaveDays = payrollItem.UnpaidLeaveDays,
-
-            UnpaidLeaveDeduction = payrollItem.UnpaidLeaveDeduction,
-
-            GrossPay = payrollItem.GrossSalary,
-
-            EPF_Deduction = payrollItem.EpfEmployee,
-
-            SOCSO_Deduction = payrollItem.SocsoEmployee,
-
-            EIS_Deduction = payrollItem.EisEmployee,
-
-            PCB_Deduction = payrollItem.Pcb,
-
-            TotalDeductions = payrollItem.TotalDeductions,
-
-            NetPay = payrollItem.NetSalary,
-        };
-        // ---------------------------------------------------------
-        // 7. SAVE
-        // ---------------------------------------------------------
-
-        _context.Payslips.Add(payslip);
-
-        await _context.SaveChangesAsync();
-
-        // ---------------------------------------------------------
-        // 8. SUCCESS
-        // ---------------------------------------------------------
-
-        TempData["Success"] = Loc.T(
-            "Payslip for {0} has been generated successfully.",
-            payroll.PayPeriod
-        );
-
-        return RedirectToPage();
+        }, ct) ?? StatusCode(StatusCodes.Status409Conflict);
     }
 
     // =========================================================
     // VIEW PAYSLIP DETAILS
     // =========================================================
 
-    public async Task<IActionResult> OnGetDetailsAsync(int id)
+    public async Task<IActionResult> OnGetDetailsAsync(int id, CancellationToken ct)
     {
+        if ((await GetAccessAsync(ct))?.CanViewSensitive != true) return Forbid();
         var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
@@ -383,8 +344,9 @@ public class PayslipModel : PageModel
     // DOWNLOAD PDF
     // =========================================================
 
-    public async Task<IActionResult> OnGetDownloadPdfAsync(int id)
+    public async Task<IActionResult> OnGetDownloadPdfAsync(int id, CancellationToken ct)
     {
+        if (await GetAccessAsync(ct) is not { CanViewSensitive: true, CanExport: true }) return Forbid();
         var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
@@ -827,7 +789,7 @@ public class PayslipModel : PageModel
         // 2. FIND PAYROLL RUN
         // ---------------------------------------------------------
 
-        var payroll = await CompanyPayrollRuns.FirstOrDefaultAsync(x =>
+        var payroll = await AvailablePayrollRuns.FirstOrDefaultAsync(x =>
             x.PayrollRunID == payslip.PayrollRunID
         );
 

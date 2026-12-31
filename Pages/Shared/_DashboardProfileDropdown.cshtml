@@ -32,7 +32,7 @@
             <small data-appearance-mode-label>@(appearance.Mode == "dark" ? L["Dark"] : appearance.Mode == "system" ? L["Follow system"] : L["Light"])</small>
         </button>
     }
-    @if (User.Identity?.IsAuthenticated == true)
+    @if (ViewData["CanSwitchCompany"] is true)
     {
         <a class="sb-account-action" asp-page="/ChooseCompany"
            asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)" data-smooth-navigation="off">

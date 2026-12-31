@@ -16,6 +16,9 @@ public sealed class IndexModel(CareerPortalService portalService) : PageModel
     public string? CompanySlug { get; set; }
 
     [BindProperty(SupportsGet = true)]
+    public string? Company { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public string? Department { get; set; }
 
     [BindProperty(SupportsGet = true)]
@@ -27,26 +30,30 @@ public sealed class IndexModel(CareerPortalService portalService) : PageModel
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
 
-    [BindProperty(SupportsGet = true)]
+    [BindProperty(SupportsGet = true, Name = "page")]
     public int PageIndex { get; set; } = 1;
 
     public int PageSize => 20;
     public int TotalCount { get; private set; }
+    public int TotalOpenRoles { get; private set; }
     public int TotalPages => Math.Max(1, (int)Math.Ceiling((double)TotalCount / PageSize));
 
     public IReadOnlyList<PublicCareerJobView> Jobs { get; private set; } = [];
     public IReadOnlyList<PublicCareerFilterOption> Companies { get; private set; } = [];
+    public IReadOnlyList<PublicCareerCompanyCard> CompanyCards { get; private set; } = [];
     public IReadOnlyList<PublicCareerFilterOption> Departments { get; private set; } = [];
     public IReadOnlyList<PublicCareerFilterOption> Locations { get; private set; } = [];
     public IReadOnlyList<PublicCareerFilterOption> EmploymentTypes { get; private set; } = [];
     public CompanyCareerSettings? CompanySettings { get; private set; }
+    public string? CompanyDisplayName { get; private set; }
+    public string? CompanyLogoUrl { get; private set; }
     public bool IsCompanyNotFound { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         Response.Headers["X-Frame-Options"] = "DENY";
 
-        var (jobs, totalCount, companies, departments, locations, employmentTypes, companySettings) =
+        var (jobs, totalCount, totalOpenRoles, companies, companyCards, departments, locations, employmentTypes, companySettings) =
             await portalService.GetPublicJobsAsync(
                 CompanySlug,
                 Department,
@@ -55,7 +62,8 @@ public sealed class IndexModel(CareerPortalService portalService) : PageModel
                 Search,
                 PageIndex,
                 PageSize,
-                ct);
+                ct,
+                companyFilter: string.IsNullOrWhiteSpace(CompanySlug) ? Company : null);
 
         if (!string.IsNullOrWhiteSpace(CompanySlug) && companySettings == null)
         {
@@ -64,9 +72,24 @@ public sealed class IndexModel(CareerPortalService portalService) : PageModel
             return Page();
         }
 
+        if (companySettings != null)
+        {
+            var brand = await portalService.GetActiveCompanyBrandAsync(companySettings.CompanyId, companySettings.PublicSlug, ct);
+            if (brand == null || string.IsNullOrWhiteSpace(brand.Name))
+            {
+                Response.StatusCode = StatusCodes.Status404NotFound;
+                IsCompanyNotFound = true;
+                return Page();
+            }
+            CompanyDisplayName = brand.Name;
+            CompanyLogoUrl = brand.LogoUrl;
+        }
+
         Jobs = jobs;
         TotalCount = totalCount;
+        TotalOpenRoles = totalOpenRoles;
         Companies = companies;
+        CompanyCards = companyCards;
         Departments = departments;
         Locations = locations;
         EmploymentTypes = employmentTypes;

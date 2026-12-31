@@ -48,7 +48,6 @@ public class TaxTablesModel : PageModel
 
     [TempData]
     public bool IsSuccess { get; set; }
-
     public bool CanEdit { get; private set; }
     public bool CanVerify { get; private set; }
     public bool PanelOpen { get; private set; }
@@ -63,18 +62,19 @@ public class TaxTablesModel : PageModel
     public PcbTaxBracket EditBand { get; private set; } = new();
 
     private string Actor => User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+    private const string AccessModule = "payroll-setup"; // same module as Payroll Setup
 
     private async Task<bool> ResolveAccessAsync()
     {
         var access = await _navigation.GetModuleAccessAsync(
             User,
-            "pcb-tax-tables",
+            AccessModule,
             HttpContext.RequestAborted
         );
         if (access == null)
             return false;
-        CanEdit = access.IsSystemAccount && access.CanEdit;
-        CanVerify = access.IsSystemAccount && access.CanApprove;
+        CanEdit = access.IsSystemAccount || access.CanEdit;
+        CanVerify = access.IsSystemAccount || access.CanApprove;
         return true;
     }
 

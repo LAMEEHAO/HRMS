@@ -122,6 +122,37 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
         }
     }
 
+    internal async Task<HashSet<long>> Feedback360ReviewerIdsAsync(long company, CancellationToken ct)
+    {
+        var modules = await db.Modules.AsNoTracking().Where(m => m.IsActive && m.DeletedAt == null)
+            .Select(m => new { m.Id, m.ParentModuleId, m.RouteSlug, m.ModuleCode, m.WorkspaceScope, m.SupportsEdit })
+            .ToListAsync(ct);
+        var target = modules.SingleOrDefault(m => m.RouteSlug == "assigned-360-reviews" &&
+            m.ModuleCode == "ASSIGNED_360_REVIEWS" && m.WorkspaceScope == "COMPANY");
+        if (target is not { SupportsEdit: true }) return [];
+
+        var parents = modules.ToDictionary(m => m.Id, m => m.ParentModuleId);
+        var visited = new HashSet<long>();
+        for (var parentId = target.ParentModuleId; parentId is long parent;)
+            if (!visited.Add(parent) || !parents.TryGetValue(parent, out parentId)) return [];
+
+        var today = await time.GetTodayAsync(ct);
+        var ids = await (from account in db.Users.AsNoTracking()
+                         join employee in db.Employees.AsNoTracking() on account.EmployeeId equals employee.Id
+                         where account.IsActive && account.DeletedAt == null && account.LockedAt == null &&
+                             employee.CompanyId == company && employee.IsActive && employee.DeletedAt == null
+                         where (from membership in db.UserRoles
+                                join role in db.Roles on membership.RoleId equals role.Id
+                                join grant in db.RoleModulePermissions on role.Id equals grant.RoleId
+                                where membership.UserId == account.Id && membership.CompanyId == company &&
+                                    membership.ValidFrom <= today && (membership.ValidUntil == null || membership.ValidUntil >= today) &&
+                                    role.IsActive && role.DeletedAt == null && grant.CompanyId == company &&
+                                    grant.ModuleId == target.Id && grant.CanView && grant.CanEdit
+                                select membership.UserId).Any()
+                         select employee.Id).Distinct().ToListAsync(ct);
+        return ids.ToHashSet();
+    }
+
     private async Task<AppraisalActor> DemandForAccountAsync(string slug, long id, long company, CancellationToken ct)
     {
         var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct)

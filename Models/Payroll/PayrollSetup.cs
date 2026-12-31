@@ -143,6 +143,8 @@ public class PayrollSetup
     [Column(TypeName = "decimal(18,2)")]
     public decimal EpfPercentageCalculationThreshold { get; set; } = 20000m;
     public string EpfCalculationMode { get; set; } = "Formula";
+    public string SocsoCalculationMode { get; set; } = "Formula"; // Formula | Schedule
+    public string EisCalculationMode { get; set; } = "Formula";
 
     // SOCSO / PERKESO
     [Column(TypeName = "decimal(18,6)")]

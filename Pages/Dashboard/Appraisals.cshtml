@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/appraisal-cycle-progress.css" asp-append-version="true" />
 @if (Model.TaskPerformance != null) { <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" /> }
-@if (Model.FeedbackSummaries.Count > 0 || Model.IsStaffRegister || Model.IsAssignmentWorkspace || Model.ShowObjectiveDialog)
+@if (Model.IsSetup || Model.FeedbackSummaries.Count > 0 || Model.IsStaffRegister || Model.IsAssignmentWorkspace || Model.ShowObjectiveDialog)
 {
     <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" />
 }
@@ -175,19 +175,9 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
     }
     @if (Model.IsSetup && Model.Ready && ((Model.Mode is null or "templates") || Model.Can("create", "cycle.manage") || Model.Can("create", "template.manage") || Model.Can("edit", "cycle.manage")))
     {
-        <dialog class="appraisal-create-modal" data-appraisal-create-modal aria-labelledby="appraisal-create-modal-title"
-                data-loading="@L["Loading form…"]" data-load-error="@L["Could not load the form."]"
-                data-discard="@L["Discard your unsaved changes?"]" data-retry-label="@L["Try again"]">
-            <header>
-                <div data-create-heading><h2 id="appraisal-create-modal-title" tabindex="-1"></h2></div>
-                <button type="button" class="appraisal-icon-button" data-create-close aria-label="@L["Close"]">
-                    @await Html.PartialAsync("_CorporateKpiIcon", "clear")
-                </button>
-            </header>
-            <div class="appraisal-create-content" data-create-content></div>
-            <a class="appraisal-create-fallback" data-create-fallback hidden>@L["Open the full form"]</a>
-        </dialog>
+        @await Html.PartialAsync("_AppraisalCreateDialog")
     }
+    @if (Model.IsSetup && Model.Ready) { @await Html.PartialAsync("_AppraisalParticipantProgressDialog") }
     @if (Model.ShowObjectiveDialog && Model.Section != "corporate-kpi") { @await Html.PartialAsync("_AppraisalObjectiveDialog", Model) }
     @if (Model.Ready && Model.Section == "corporate-kpi" && Model.KpiEdit == 1) { @await Html.PartialAsync("_CorporateKpiEditPopup", Model) }
     @if (Model.Ready && (Model.Section == "corporate-kpi" && (Model.Can("create") || Model.Can("edit")) || Model.Section == "site-operational-kpi"))
@@ -234,6 +224,7 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
     @if (Model.ShowAssignmentDialog) { @await Html.PartialAsync("_IndividualAppraisalAssignmentDialog", Model) }
 </div>
 @section Scripts {
+    <script src="~/js/appraisal-cycle-drawer.js" asp-append-version="true" defer></script>
     @if (Model.IsObjective)
     {
         <script src="~/js/sliding-tabs.js" asp-append-version="true" defer></script>
@@ -246,6 +237,6 @@ var createFrom = Model.Request.Query["fromTab"].ToString() is "templates" ? "tem
     }
     <script src="~/js/staff-scorecard-detail.js" asp-append-version="true" defer></script><script src="~/js/staff-scorecard.js" asp-append-version="true" defer></script><script src="~/js/appraisal-cycle-progress.js" asp-append-version="true" defer></script><script src="~/js/appraisals.js" asp-append-version="true" defer></script><script src="~/js/my-scorecard.js" asp-append-version="true" defer></script><script src="~/js/site-kpi.js" asp-append-version="true" defer></script><script src="~/js/appraisal-timeline.js" asp-append-version="true" defer></script>
     @if (personalDetail) { <script src="~/js/my-scorecard-detail.js" asp-append-version="true" defer></script> }
-    @if (Model.IsSetup) { <script src="~/js/appraisal-setup.js" asp-append-version="true" defer></script> }
-    @if (Model.IsAssignmentWorkspace || Model.IsStaffRegister && Model.CanOpenAssignments) { <script src="~/js/appraisal-assignment-dialog.js" asp-append-version="true" defer></script> }
+    @if (Model.IsSetup) { <script src="~/js/feedback.js" asp-append-version="true" defer></script><script src="~/js/appraisal-setup.js" asp-append-version="true" defer></script> }
+    @if (Model.IsSetup || Model.IsAssignmentWorkspace || Model.IsStaffRegister && Model.CanOpenAssignments) { <script src="~/js/appraisal-assignment-dialog.js" asp-append-version="true" defer></script> }
 }

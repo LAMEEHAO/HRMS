@@ -41,12 +41,14 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     public HashSet<string> EditableKinds { get; private set; } = [];
     public List<FeedbackTask> Tasks { get; private set; } = [];
     public List<FeedbackPerson> People { get; private set; } = [];
+    public HashSet<long> FeedbackReviewerIds { get; private set; } = [];
     public List<AppraisalCycle> Cycles { get; private set; } = [];
     public List<FeedbackSummary> Summaries { get; private set; } = [];
     public FeedbackRound? Round { get; private set; }
     public FeedbackTask? Current { get; private set; }
     public string Person(long id) => People.FirstOrDefault(p => p.Id == id)?.Name ?? Loc.T("Former / unavailable employee");
     public string Link(long? id = null, string? tab = null, long? review = null, string? kind = null) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = Section, Id = id, Tab = tab, Review = review, Kind = kind, CycleFilter })!;
+    public static IReadOnlyList<string> RatingLabels { get; } = Array.AsReadOnly(new[] { "Rarely", "Sometimes", "Usually", "Consistently", "Exceptionally" });
     public static string Label(string code) => AppraisalsModel.Label(code);
     public static string State(FeedbackTask task, DateOnly today) => task.Assignment.SubmittedAt != null ? "Submitted" : task.Round.State == "CANCELLED" ? "Cancelled" : task.Round.DueDate < today ? "Overdue" : task.Assignment.SavedAt != null ? "In progress" : "Not started";
     public static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => s[0])).ToUpperInvariant();
@@ -57,12 +59,29 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         Definition = await navigation.GetDefinitionAsync(User, ct) ?? throw new UnauthorizedAccessException();
         Ready = await service.Ready(ct); Today = await time.GetTodayAsync(ct); Zone = await time.GetTimeZoneAsync(ct);
     }
+    private bool CycleCreatePopup => Request.Query["CycleCreatePopup"] == "1";
+
+    private async Task<IActionResult> LoadCycleCreatePopup(CancellationToken ct)
+    {
+        if (!IsHr || !Ready || !Can("create") || CycleFilter is not long cycleId)
+            return Forbid();
+        Cycles = await service.Cycles(ct);
+        if (!Cycles.Any(cycle => cycle.Id == cycleId)) return NotFound();
+        Input.Cycle = cycleId;
+        People = await service.People(Actor.CompanyId, ct);
+        FeedbackReviewerIds = await service.Feedback360ReviewerIdsAsync(Actor.CompanyId, ct);
+        ParticipantCycles = await service.ParticipantCycles(ct);
+        return Partial("_FeedbackCreate", this);
+    }
+
     private async Task Load(bool editor, CancellationToken ct)
     {
         if (!Ready) return;
         if (IsHr)
         {
             People = await service.People(Actor.CompanyId, ct); Cycles = await service.Cycles(ct); ParticipantCycles = await service.ParticipantCycles(ct);
+            if (!Id.HasValue && Can("create"))
+                FeedbackReviewerIds = await service.Feedback360ReviewerIdsAsync(Actor.CompanyId, ct);
             if (CycleFilter.HasValue) {
                 if (editor && !Id.HasValue) Input.Cycle = CycleFilter.Value;
             }
@@ -111,11 +130,29 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
             if (IsHr && Tab == "calculation-guide")
                 return RedirectToPage("/Dashboard/CalculationGuide", new { roleDashboard = Definition.Slug });
             if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Id, Review, Tab, Kind, Search, DueSoon, CycleFilter, Create });
+            if (CycleCreatePopup) return await LoadCycleCreatePopup(ct);
             await Load(true, ct); return Page();
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
     }
+    public async Task<IActionResult> OnGetCycleRoundsAsync(string roleDashboard, CancellationToken ct)
+    {
+        if (!IsHr || CycleFilter is not long cycleId) return NotFound();
+        try
+        {
+            await Initialize(ct);
+            if (!Ready || roleDashboard != Definition.Slug) return NotFound();
+            AllCycles = await service.Cycles(ct, includeClosed: true);
+            if (!AllCycles.Any(cycle => cycle.Id == cycleId)) return NotFound();
+            Rounds = await service.ListRounds(ct, cycleId);
+            Counts = await service.Counts(ct, cycleId);
+            return Partial("_FeedbackCycleRounds", this);
+        }
+        catch (UnauthorizedAccessException) { await service.Denied(cycleId, "Access", ct); return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
     public async Task<IActionResult> OnGetRoundPreviewAsync(long roundId, CancellationToken ct)
     {
         if (!IsHr) return NotFound();
@@ -152,10 +189,17 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         {
             await Initialize(ct);
             if (!Ready) return BadRequest(Loc.T("Feedback setup is required."));
-            if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
+            if (CycleCreatePopup && (!IsHr || !Can("create") || operation != "create" || CycleFilter is null || Input.Cycle != CycleFilter))
+                return Forbid();
+            if (!ModelState.IsValid)
+            {
+                if (CycleCreatePopup) return await LoadCycleCreatePopup(ct);
+                await Load(false, ct);
+                return Page();
+            }
             if (IsHr)
             {
-                if (operation == "create") Id = await service.Create(Input.Name ?? "", Input.Cycle, Input.Due, "360", Input.Questions ?? "", Input.Employees, Input.Reviewers, Input.Perspective ?? "PEER", ct);
+                if (operation == "create") Id = await service.Create(Input.Name ?? "", Input.Cycle, Input.Due, "360", Input.Questions ?? "", Input.Employees, Input.Reviewers, FeedbackService.ReportingRelationships, ct);
                 else if (Id.HasValue && operation == "remind")
                 {
                     var queued = await service.Remind(Id.Value, Input.AssignmentIds, Input.AllPending, ct);
@@ -168,11 +212,24 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
             else if (Review.HasValue && operation is "save" or "submit") await service.Save(Review.Value, Input.Version ?? "", Input.Answers, operation == "submit", ct);
             else return BadRequest();
             Message = operation switch { "create" => Loc.T("Draft round created. Check assignments, then open it when ready."), "open" => Loc.T("Round opened. Reviewers can now start their tasks."), "save" => Loc.T("Draft saved. You can return later."), "submit" => Loc.T("Review submitted. Your answers are now locked."), "release" => Loc.T("Summary released. It is now visible in the employee’s My Appraisal."), "assign" => Loc.T("Reviewer added."), "reassign" => Loc.T("Reviewer reassigned."), "remove" => Loc.T("Draft assignment removed."), "cancel" => Loc.T("Round cancelled. Existing responses are retained."), _ => Loc.T("Changes saved.") };
+            if (CycleCreatePopup)
+            {
+                var message = Message;
+                Message = null;
+                return new JsonResult(new { message, url = Link(Id) });
+            }
             return Redirect(Link(Id, Tab, Review, Kind));
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
-        catch (AppraisalRuleException e) { await service.Denied(Id ?? Review ?? 0, "Validation", ct); ModelState.AddModelError("", e.Message); await Load(false, ct); return Page(); }
+        catch (AppraisalRuleException e)
+        {
+            await service.Denied(Id ?? Review ?? 0, "Validation", ct);
+            ModelState.AddModelError("", e.Message);
+            if (CycleCreatePopup) return await LoadCycleCreatePopup(ct);
+            await Load(false, ct);
+            return Page();
+        }
     }
 }
 public sealed class FeedbackEdit

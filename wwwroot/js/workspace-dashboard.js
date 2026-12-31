@@ -542,6 +542,8 @@
     };
     const getLeavesForDate = (payload, iso) =>
         (payload.approvedLeaves || []).filter(lv => lv.fromDate <= iso && iso <= lv.toDate);
+    const getInterviewsForDate = (payload, iso) =>
+        (payload.bookedInterviews || []).filter(iv => iv.date === iso);
 
     const classifyCalendarDay = (state, year, month, day) => {
         const { payload, patternByDow, labels } = state;
@@ -556,6 +558,8 @@
         const isHolidayWorking = hasHoliday && !payload.observePublicHolidays && isWorkingWeekday;
         const leaves = getLeavesForDate(payload, iso);
         const isLeave = leaves.length > 0 && isWorkingWeekday && !isHolidayOff;
+        const interviews = getInterviewsForDate(payload, iso);
+        const hasInterviews = interviews.length > 0;
 
         let tone = "working";
         let statusLabel = labels.working;
@@ -580,6 +584,8 @@
             isWorkingWeekday,
             holidays,
             leaves,
+            interviews,
+            hasInterviews,
             isHolidayOff,
             isHolidayWorking,
             isLeave,
@@ -632,6 +638,10 @@
                 const ariaParts = [dateFmt.format(cellDate), info.statusLabel];
                 if (info.holidays.length > 0) ariaParts.push(info.holidays.map(h => h.name).join(", "));
                 if (info.isLeave) ariaParts.push(info.leaves.map(l => l.leaveType).join(", "));
+                if (info.hasInterviews) {
+                    const cnt = info.interviews.length;
+                    ariaParts.push(cnt === 1 ? `1 ${labels.interview}` : `${cnt} ${labels.interviews}`);
+                }
                 btn.setAttribute("aria-label", ariaParts.join(" · "));
                 btn.title = ariaParts.join(" · ");
 
@@ -640,7 +650,7 @@
                 num.textContent = String(cd);
                 btn.appendChild(num);
 
-                if (info.holidays.length > 0 || info.isLeave) {
+                if (info.holidays.length > 0 || info.isLeave || info.hasInterviews) {
                     const dots = document.createElement("span");
                     dots.className = "workspace-cal-dots";
                     dots.setAttribute("aria-hidden", "true");
@@ -652,6 +662,11 @@
                     if (info.isLeave) {
                         const d = document.createElement("i");
                         d.className = "is-leave";
+                        dots.appendChild(d);
+                    }
+                    if (info.hasInterviews) {
+                        const d = document.createElement("i");
+                        d.className = "is-interview";
                         dots.appendChild(d);
                     }
                     btn.appendChild(dots);
@@ -704,6 +719,43 @@
                     sub.textContent = notes.join(" — ");
                     detailEl.appendChild(sub);
                 }
+
+                if (info.hasInterviews) {
+                    const list = document.createElement("div");
+                    list.className = "workspace-cal-detail-interviews";
+                    for (const iv of info.interviews) {
+                        const row = document.createElement("div");
+                        row.className = "workspace-cal-interview-item";
+
+                        const timeEl = document.createElement("b");
+                        timeEl.textContent = `${iv.startTime}–${iv.endTime}`;
+
+                        const metaParts = [iv.title || labels.interview];
+                        if (iv.roundNo > 0) metaParts.push(`${labels.round} ${iv.roundNo}`);
+                        if (iv.mode) metaParts.push(iv.mode);
+                        const metaEl = document.createElement("span");
+                        metaEl.textContent = metaParts.join(" · ");
+
+                        row.append(timeEl, metaEl);
+                        list.appendChild(row);
+                    }
+                    if (payload.interviewsUrl) {
+                        const link = document.createElement("a");
+                        link.className = "workspace-cal-interview-link";
+                        try {
+                            const url = new URL(payload.interviewsUrl, window.location.origin);
+                            url.searchParams.set("CalYear", String(parsedSel.year));
+                            url.searchParams.set("CalMonth", String(parsedSel.month));
+                            url.searchParams.set("SelectedCalDate", info.iso);
+                            link.href = url.pathname + url.search;
+                        } catch {
+                            link.href = payload.interviewsUrl;
+                        }
+                        link.textContent = `${labels.openInterviews} →`;
+                        list.appendChild(link);
+                    }
+                    detailEl.appendChild(list);
+                }
             }
         }
 
@@ -745,6 +797,36 @@
                 }
             }
         }
+
+        const interviewsEl = el.querySelector("[data-cal-interviews]");
+        if (interviewsEl) {
+            interviewsEl.replaceChildren();
+            const monthPrefix = `${viewYear}-${String(viewMonth).padStart(2, "0")}-`;
+            const shortFmt = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" });
+            const monthInterviews = (payload.bookedInterviews || []).filter(iv => (iv.date || "").startsWith(monthPrefix));
+            if (monthInterviews.length === 0) {
+                const empty = document.createElement("span");
+                empty.className = "workspace-cal-no-holidays";
+                empty.textContent = labels.noInterviews;
+                interviewsEl.appendChild(empty);
+            } else {
+                for (const iv of monthInterviews) {
+                    const parsed = parseIsoDate(iv.date);
+                    const shortDate = parsed ? shortFmt.format(new Date(parsed.year, parsed.month - 1, parsed.day)) : iv.date;
+                    const chip = document.createElement("button");
+                    chip.type = "button";
+                    chip.className = "workspace-cal-interview-chip" + (iv.date === selectedIso ? " is-selected" : "");
+                    chip.dataset.calDay = iv.date;
+
+                    const dtSpan = document.createElement("b");
+                    dtSpan.textContent = `${shortDate} · ${iv.startTime}`;
+                    const nmSpan = document.createElement("span");
+                    nmSpan.textContent = iv.roundNo > 0 ? `${iv.title} (R${iv.roundNo})` : iv.title;
+                    chip.append(dtSpan, nmSpan);
+                    interviewsEl.appendChild(chip);
+                }
+            }
+        }
     };
 
     const initCalendars = root => {
@@ -777,7 +859,12 @@
                     holiday: el.dataset.labelHoliday || "Holiday (day off)",
                     holidayWorking: el.dataset.labelHolidayWorking || "Public holiday (working shift)",
                     leave: el.dataset.labelLeave || "Approved leave",
+                    interview: el.dataset.labelInterview || "Booked interview",
+                    interviews: el.dataset.labelInterviews || "Booked interviews",
+                    round: el.dataset.labelRound || "Round",
+                    openInterviews: el.dataset.labelOpenInterviews || "Open My Interviews",
                     noHolidays: el.dataset.labelNoHolidays || "No public holidays this month",
+                    noInterviews: el.dataset.labelNoInterviews || "No booked interviews this month",
                     today: el.dataset.labelToday || "Today"
                 }
             });

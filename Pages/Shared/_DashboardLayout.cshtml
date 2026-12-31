@@ -43,6 +43,7 @@
     <link rel="stylesheet" href="~/css/dashboard-back-to-top.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dashboard-panels.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/communications.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/picture-editor.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/profile-settings.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/sidebar-polish.css" asp-append-version="true" />
@@ -74,9 +75,12 @@
             ?? DashboardCatalog.FindByRoleCode(roleCode);
         var feedback = Context.RequestServices.GetService<FeedbackService>();
         var hasFeedbackMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => AppraisalAuthorization.FeedbackSlugs.Contains(i.Slug)) == true;
-        var hasAssignedReviews = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug is "assigned-peer-reviews" or "assigned-360-reviews") == true;
+        var isEmployeeRole = string.Equals(roleCode, "EMPLOYEE", StringComparison.OrdinalIgnoreCase);
+        var hasAssignedQueue = definition is not null && definition.Groups.SelectMany(g => g.Items)
+            .Concat(definition.TopLevelItems).Any(item => AppraisalAuthorization.IsAssignedQueue(item.Slug));
         var feedbackReady = hasFeedbackMenu && PictureDb.CompanyAuthorizationEnabled && feedback != null && await feedback.Ready(Context.RequestAborted);
-        var feedbackPending = feedbackReady && hasAssignedReviews ? await feedback!.Pending(Context.RequestAborted, skipReadyCheck: true) : 0;
+        var pendingCount = hasAssignedQueue && Context.RequestServices.GetService<IAssignedWorkService>() is { } assignedWork
+            ? (await assignedWork.PendingAsync(Context.RequestAborted)).Count : 0;
         var hasAnnouncementsMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug == CommunicationsService.Announcements) == true;
         var commsService = hasAnnouncementsMenu ? Context.RequestServices.GetService<CommunicationsService>() : null;
         var unreadAnnouncements = commsService is not null ? await commsService.UnreadAnnouncementCountAsync(User, Context.RequestAborted) : 0;
@@ -97,7 +101,9 @@
             "team-employee-list" => "team",
             _ => null
         };
-        static string SidebarPage(string slug) => EmployeeDirectoryScope(slug) is not null
+        static string SidebarPage(string slug) => AppraisalAuthorization.IsAssignedQueue(slug)
+            ? "/Dashboard/AssignedWork"
+            : EmployeeDirectoryScope(slug) is not null
             ? "/Dashboard/EmployeeList"
             : slug switch
             {
@@ -185,14 +191,25 @@
         if (accountDisplayName is not null) initials = string.Concat(accountDisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
         var accountLabel = accountDisplayName ?? roleLabel;
         var activePictureCompany = User.GetCompanyId();
+        var canSwitchCompany = User.Identity?.IsAuthenticated == true &&
+            string.Equals(User.FindFirstValue(CompanyClaims.CanSwitch), "true", StringComparison.OrdinalIgnoreCase);
         var isCurrentCompanyEmployee = avatarEmployeeActive && avatarEmployeeCompanyId == activePictureCompany;
+        var showMyTeam = true;
+        if (isEmployeeRole && definition?.Groups.Any(group => group.ModuleCode == "MY_TEAM") == true)
+        {
+            showMyTeam = isCurrentCompanyEmployee && avatarEmployeeId is { } employeeId &&
+                await PictureDb.Employees.AsNoTracking().AnyAsync(report =>
+                    report.CompanyId == activePictureCompany && report.SuperiorId == employeeId &&
+                    report.Id != employeeId && report.IsActive && report.DeletedAt == null, Context.RequestAborted);
+        }
+
         var isUnassigned = string.IsNullOrWhiteSpace(roleCode) || string.Equals(roleCode, "UNASSIGNED", StringComparison.OrdinalIgnoreCase);
         var logoCache = Context.RequestServices.GetService<IMemoryCache>();
         var logoNavOptions = Context.RequestServices.GetService<IOptions<NavigationOptions>>();
         var logoSettingsSignal = Context.RequestServices.GetService<ISettingsCacheSignal>();
         var logoCacheSeconds = logoNavOptions?.Value.CacheSeconds ?? 60;
         string? rawCompanyLogo = null;
-        if (activePictureCompany.HasValue && logoCache is not null && logoCacheSeconds > 0)
+        if (canSwitchCompany && activePictureCompany.HasValue && logoCache is not null && logoCacheSeconds > 0)
         {
             var logoCacheKey = $"hrms:company-logo:v{logoSettingsSignal?.Version ?? 0}:{activePictureCompany.Value}";
             if (!logoCache.TryGetValue(logoCacheKey, out string? cachedLogo))
@@ -205,7 +222,7 @@
             }
             rawCompanyLogo = string.IsNullOrEmpty(cachedLogo) ? null : cachedLogo;
         }
-        else if (activePictureCompany.HasValue)
+        else if (canSwitchCompany && activePictureCompany.HasValue)
         {
             rawCompanyLogo = await PictureDb.Companies.AsNoTracking()
                 .Where(c => c.Id == activePictureCompany && c.DeletedAt == null)
@@ -245,7 +262,7 @@
                         <svg class="sb-profile-selector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
                     </summary>
                     @await Html.PartialAsync("_DashboardProfileDropdown", profile,
-                        new ViewDataDictionary(ViewData) { ["Appearance"] = appearance })
+                        new ViewDataDictionary(ViewData) { ["Appearance"] = appearance, ["CanSwitchCompany"] = canSwitchCompany })
                 </details>
 
                 </div>
@@ -279,8 +296,9 @@
                 <span class="navigation-label">@L["Workspace"]</span>
                 @foreach (var item in definition.TopLevelItems.Select(WithSidebarTitle))
                 {
-                    <div class="nav-menu-row nav-top-page-row">
-                        <a class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
+                    var isAssignedQueue = AppraisalAuthorization.IsAssignedQueue(item.Slug);
+                    <div class="nav-menu-row nav-top-page-row" data-assigned-empty="@(isAssignedQueue ? (pendingCount == 0 ? "true" : "false") : null)">
+                        <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
                            asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug"
                            asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)"
                            asp-route-scope="@EmployeeDirectoryScope(item.Slug)" data-nav-search="@L["Workspace"] @L[item.Title] @L[item.AccessNote] Workspace @item.Title @item.AccessNote">
@@ -297,14 +315,19 @@
                 var administrationHeadingShown = false;
                 @foreach (var group in definition.Groups.OrderBy(g => g.IsWorkspace ? 0 : 1))
                 {
+                    if (!showMyTeam && group.ModuleCode == "MY_TEAM") continue;
+                    var sidebarItems = group.Items;
+                    if (!sidebarItems.Any(item => !item.IsSection)) continue;
+
                     if (!group.IsWorkspace && !administrationHeadingShown)
                     {
                         administrationHeadingShown = true;
-                        <span class="navigation-label">@L["Administration"]</span>
+                        <span class="navigation-label" data-sidebar-administration>@L["Administration"]</span>
                     }
-                    var groupActive = group.Items.Any(x => x.Slug == currentModule || (currentModule ==
+                    var assignedOnly = sidebarItems.Where(item => !item.IsSection).All(item => AppraisalAuthorization.IsAssignedQueue(item.Slug));
+                    var groupActive = sidebarItems.Any(x => x.Slug == currentModule || (currentModule ==
             RecruitmentModuleSlugs.MyInterviews && x.Slug == RecruitmentModuleSlugs.Canonical));
-                    <details class="nav-group" data-nav-group-code="@group.ModuleCode" open="@(groupActive || group.ModuleCode == "MY_SPACE" ? "open" : null)">
+                    <details class="nav-group" data-nav-group-code="@group.ModuleCode" data-assigned-only="@(assignedOnly ? "true" : null)" data-assigned-empty="@(assignedOnly ? (pendingCount == 0 ? "true" : "false") : null)" open="@(groupActive || group.ModuleCode == "MY_SPACE" ? "open" : null)">
                         <template data-nav-group-icon>@await Html.PartialAsync("_DashboardIcon", group.Icon)</template>
                         <summary class="nav-group-summary @(groupActive ? "active" : "")">
                             <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
@@ -313,7 +336,7 @@
                         </summary>
                         <div class="nav-submenu">
                             @{ var inSettingsSection = false; }
-                            @foreach (var item in group.Items.Select(WithSidebarTitle))
+                            @foreach (var item in sidebarItems.Select(WithSidebarTitle))
                             {
                                 if (item.IsSection)
                                 {
@@ -324,7 +347,7 @@
                                     }
                                     if (item.Slug is "LEAVE_SETTINGS" or "PAYSLIP_SETTINGS")
                                     {
-                                        var settingsActive = group.Items.SkipWhile(i => i != item).Skip(1)
+                                        var settingsActive = sidebarItems.SkipWhile(i => i != item).Skip(1)
                                             .TakeWhile(i => !i.IsSection).Any(i => i.Slug == currentModule);
                                         var openAttribute = settingsActive ? "open" : null;
                                         @:<details class="nav-settings" data-nav-section @openAttribute>
@@ -336,8 +359,9 @@
                                 }
                                 else
                                 {
-                                        <div class="nav-menu-row" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
-                                            <a class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@L["{0} pending reviews", feedbackPending]">@feedbackPending</span> } }@if (item.Slug == CommunicationsService.Announcements && unreadAnnouncements > 0) { <span class="feedback-nav-count" data-announcement-unread-badge aria-label="@L["{0} unread announcements", unreadAnnouncements]">@unreadAnnouncements</span> }</a>
+                                        var isAssignedQueue = AppraisalAuthorization.IsAssignedQueue(item.Slug);
+                                        <div class="nav-menu-row" data-assigned-empty="@(isAssignedQueue ? (pendingCount == 0 ? "true" : "false") : null)" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
+                                            <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (isAssignedQueue) { <span class="feedback-nav-count" data-assigned-count aria-label="@L["{0} pending reviews", pendingCount]">@pendingCount</span> } else if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug) && !feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> }@if (item.Slug == CommunicationsService.Announcements && unreadAnnouncements > 0) { <span class="feedback-nav-count" data-announcement-unread-badge aria-label="@L["{0} unread announcements", unreadAnnouncements]">@unreadAnnouncements</span> }</a>
                                             @await Html.PartialAsync("_SidebarPageInformation", item)
                                         </div>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>
@@ -407,19 +431,19 @@
                 </label>
             </div>
             <div class="topbar-actions">
-                @if (!string.IsNullOrWhiteSpace(activeCompanyName))
+                @if (canSwitchCompany && !string.IsNullOrWhiteSpace(activeCompanyName))
                 {
-                    if (User.Identity?.IsAuthenticated == true)
-                    {
-                        <a class="company-context-chip interactive" asp-page="/ChooseCompany"
-                           asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="@(ViewData["CurrentModule"] as string == "staff-scorecard" ? null : L["Switch active company"].Value)"
-                           aria-label="@L["Choose company workspace"]">
-                            <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")"
-                                  data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){
-                                <img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />
-                            }else
+                    <a class="company-context-chip interactive" asp-page="/ChooseCompany"
+                       asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="@(ViewData["CurrentModule"] as string == "staff-scorecard" ? null : L["Switch active company"].Value)"
+                       aria-label="@L["Choose company workspace"]">
+                        <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")"
+                              data-picture-owner="company-@activePictureCompany">
+                            @if (companyPictureUrl != null)
                             {
-
+                                <img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />
+                            }
+                            else
+                            {
                                 @activeCompanyCode
                             }
                         </span>
@@ -427,22 +451,6 @@
                         <b aria-hidden="true">⇄</b>
                     </a>
                 }
-                else
-                {
-                    <span class="company-context-chip" title="@L["Active company"]">
-                        <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")"
-                              data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){
-                            <img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />
-                        }else
-                        {
-
-                            @activeCompanyCode
-                        }
-                    </span>
-                    <span><small>@L["Working in"]</small><strong>@activeCompanyName</strong></span>
-                </span>
-            }
-        }
             @if (activePictureCompany is { } paletteCompanyId && definition is not null &&
                 (Navigation.IsDatabaseDriven
                     ? (await Navigation.GetModuleAccessAsync(User, PictureDb.CompanyAuthorizationEnabled

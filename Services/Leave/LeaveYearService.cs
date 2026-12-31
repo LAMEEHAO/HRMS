@@ -219,13 +219,27 @@ public sealed class LeaveYearService(HrmsDbContext db)
 
         await EnsureStoredAsync(companyId, current, ct);
 
+        if (
+            firstNewStart <= current.End
+            && await db.LeaveApplications.AnyAsync(
+                x =>
+                    x.CompanyId == companyId
+                    && x.ToDate >= firstNewStart
+                    && x.FromDate <= current.End,
+                ct
+            )
+        )
+            throw new InvalidOperationException(
+                "Leave has already been applied for dates that would move into the new leave year."
+            );
+
         var future = await db.Set<LeavePeriod>()
             .Where(p => p.CompanyId == companyId && p.StartDate > current.Start)
             .ToListAsync(ct);
         foreach (var f in future)
-            if (await HasBalancesAsync(companyId, f.Label, ct))
+            if (await IsLockedAsync(companyId, f, ct))
                 throw new InvalidOperationException(
-                    $"Leave balances already exist for {f.Label}. Remove them before changing the leave year."
+                    $"Leave year {f.Label} already has balances, carry-forward elections or leave applications. Remove them before changing the leave year."
                 );
         db.Set<LeavePeriod>().RemoveRange(future);
 
@@ -251,7 +265,7 @@ public sealed class LeaveYearService(HrmsDbContext db)
             LabelBy = labelBy,
         };
         var start = firstNewStart;
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < FutureYears; i++)
         {
             var end = Anchor(rule, start.Year + 1).AddDays(-1);
             var label = labelBy == "EndYear" ? end.Year : start.Year;
@@ -424,7 +438,25 @@ public sealed class LeaveYearService(HrmsDbContext db)
 
         db.Set<LeavePeriod>().RemoveRange(future);
         await db.SaveChangesAsync(ct);
-        await EnsureCurrentAndNextAsync(companyId, ct);
+        await EnsureFutureYearsAsync(companyId, FutureYears, ct);
         return future.Count;
+    }
+
+    public const int FutureYears = 3;
+
+    /// <summary>Stores the current leave year and the next <paramref name="count"/> from the rule.</summary>
+    public async Task EnsureFutureYearsAsync(
+        long companyId,
+        int count = FutureYears,
+        CancellationToken ct = default
+    )
+    {
+        var period = await GetPeriodAsync(companyId, DateTime.Today, ct);
+        await EnsureStoredAsync(companyId, period, ct);
+        for (var i = 0; i < count; i++)
+        {
+            period = await GetPeriodAsync(companyId, period.End.AddDays(1), ct);
+            await EnsureStoredAsync(companyId, period, ct);
+        }
     }
 }

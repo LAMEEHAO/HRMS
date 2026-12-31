@@ -69,7 +69,10 @@ async function fixture(width, validation = '') {
         const request = route.request(), pathname = new URL(request.url()).pathname;
         if (files.has(pathname)) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: files.get(pathname) });
         if (request.method() === 'POST') {
-            posts.push(new URLSearchParams(request.postData()));
+            const submitted = new Response(request.postDataBuffer(), {
+                headers: { 'content-type': request.headers()['content-type'] }
+            });
+            posts.push(await submitted.formData());
             if (validation) return route.fulfill({ contentType: 'text/html', body: html({ error: validation }) });
             return route.fulfill({ contentType: 'text/html; charset=utf-8', headers: { 'x-fixture-final-url': `${url}?mode=view&id=11` }, body: html({ approved: true }) });
         }

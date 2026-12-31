@@ -9,7 +9,7 @@
         @if (row.Outcome != L["Not recorded"].Value) { <span class="audit-outcome">@row.Outcome</span> }
     </div>
     <dl class="audit-detail-facts">
-        <dt>@L["Affected record"]</dt><dd>@L["Record {0}", row.EntityId?.ToString() ?? L["not recorded"].Value]</dd>
+        <dt>@L["Affected record"]</dt><dd>@(row.TargetLabel ?? L["Record {0}", row.EntityId?.ToString() ?? L["not recorded"].Value].Value)</dd>
         <dt>@L["Performed by"]</dt><dd class="audit-person"><span class="audit-avatar" aria-hidden="true">@initials</span><span>@row.ActorLabel @if (row.UserId.HasValue && row.ActorLabel != row.Actor) { <small>@L["User #{0}", row.UserId]</small> }</span></dd>
         <dt>@L["Time"]</dt><dd><time datetime="@row.When.ToString("O")">@row.When.ToString("dd MMM yyyy, HH:mm:ss zzz")</time><small>@zone</small></dd>
         <dt>@L["Audit event ID"]</dt><dd class="audit-id"><span>@row.Source #@row.Id</span><button type="button" class="audit-icon-button" data-audit-copy="@row.Id" data-copy-success="@L["Audit event ID copied"]" data-copy-error="@L["Could not copy the audit event ID"]" aria-label="@L["Copy audit event ID"]">@await Html.PartialAsync("_AuditTrailIcon", "copy")</button></dd>

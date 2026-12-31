@@ -63,30 +63,42 @@ public sealed partial class AppraisalService
     }
     public async Task<(string? Route, int Pending)> AssignedAppraisalQueueAsync(CancellationToken ct)
     {
+        var (route, tasks) = await AssignedAppraisalTasksAsync(ct);
+        return (route, tasks.Count);
+    }
+
+    internal async Task<(string? Route, IReadOnlyList<AssignedWorkItem> Tasks)> AssignedAppraisalTasksAsync(CancellationToken ct)
+    {
         var reviewers = new List<AppraisalActor>();
         foreach (var route in AppraisalAuthorization.AssignedAppraisalRoutes)
         {
             try { reviewers.Add(await AccessAsync(route, ct)); }
             catch (UnauthorizedAccessException) { }
         }
-        if (reviewers.Count == 0) return (null, 0);
-
+        var fallback = reviewers.FirstOrDefault()?.Access.RouteSlug;
         var reviewer = reviewers.FirstOrDefault(candidate => candidate.Access.CanViewSensitive && candidate.EmployeeId.HasValue);
-        if (reviewer == null || !Enabled || !await ReadyAsync(ct)) return (reviewers[0].Access.RouteSlug, 0);
-        var actions = reviewers.Where(candidate => candidate.Access.CanViewSensitive && candidate.Access.CanApprove)
-            .Select(candidate => candidate.Access).ToArray();
-        var canDecideGoals = actions.Any(access => access.AllowedActions.Contains("appraisal.goals.agree") ||
-            access.AllowedActions.Contains("appraisal.goals.return"));
-        var canActOnAssessment = reviewers.Any(candidate => candidate.Access.CanViewSensitive && candidate.Access.CanEdit) ||
-            actions.Any(access => access.AllowedActions.Contains("appraisal.return"));
-        var pending = await (from review in VisibleReviews(reviewer)
-                             join cycle in Cycles(reviewer.CompanyId) on review.AppraisalCycleId equals cycle.Id
-                             where review.WorkflowVersion != 1 && review.EmployeeId != reviewer.EmployeeId &&
-                                   cycle.WorkflowState == "OPEN" &&
-                                   (canDecideGoals && review.WorkflowState == "GOALS_PENDING" ||
-                                    canActOnAssessment && review.WorkflowState == "MANAGER_REVIEW")
-                             select review.Id).CountAsync(ct);
-        return (reviewer.Access.RouteSlug, pending);
+        if (reviewer == null || !Enabled || !await ReadyAsync(ct)) return (fallback, []);
+
+        var grants = reviewers.Where(candidate => candidate.Access.CanViewSensitive).Select(candidate => candidate.Access);
+        var goalsRoute = grants.FirstOrDefault(access => access.CanApprove &&
+            (access.CanDo("appraisal.goals.agree") || access.CanDo("appraisal.goals.return")))?.RouteSlug;
+        var assessmentRoute = grants.FirstOrDefault(access => access.CanEdit)?.RouteSlug;
+        if (goalsRoute == null && assessmentRoute == null) return (reviewer.Access.RouteSlug, []);
+
+        var rows = await (from review in VisibleReviews(reviewer)
+                          join cycle in Cycles(reviewer.CompanyId) on review.AppraisalCycleId equals cycle.Id
+                          join employee in db.Employees on review.EmployeeId equals employee.Id
+                          where employee.CompanyId == reviewer.CompanyId && employee.DeletedAt == null && employee.IsActive
+                              && review.WorkflowVersion != 1 && review.EmployeeId != reviewer.EmployeeId &&
+                              cycle.WorkflowState == "OPEN" &&
+                              (goalsRoute != null && review.WorkflowState == "GOALS_PENDING" ||
+                               assessmentRoute != null && review.WorkflowState == "MANAGER_REVIEW")
+                          select new { review.Id, review.WorkflowState, employee.FullName, cycle.CycleName, cycle.GoalsDue, cycle.ManagerDue })
+            .ToListAsync(ct);
+        return (reviewer.Access.RouteSlug, rows.Select(row => new AssignedWorkItem(
+            row.Id, row.WorkflowState == "GOALS_PENDING" ? goalsRoute! : assessmentRoute!,
+            row.FullName, row.CycleName, row.WorkflowState == "GOALS_PENDING" ? row.GoalsDue : row.ManagerDue,
+            row.WorkflowState == "GOALS_PENDING" ? "Review goals" : "Manager review")).ToArray());
     }
 
     public async Task<IReadOnlyList<AppraisalOrganisation>> RegisterOrganisationAsync(CancellationToken ct)
@@ -418,10 +430,11 @@ public sealed partial class AppraisalService
         return versions.ToDictionary(v => v.Id, v => (v.Sections, v.Weight, v.Cycles));
     }
 
-    public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default)
+    public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default, long? cycleId = null)
     {
         var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
         var query = Cycles(actor.CompanyId).AsNoTracking();
+        if (cycleId.HasValue) query = query.Where(c => c.Id == cycleId.Value);
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(c => c.CycleName.Contains(search) || c.CycleCode.Contains(search));
         if (!string.IsNullOrWhiteSpace(state)) query = query.Where(c => c.WorkflowState == state);
         var total = await query.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25));

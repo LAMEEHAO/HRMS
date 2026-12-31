@@ -30,7 +30,7 @@
     window.addEventListener("resize", repositionOpenMenu);
     function attach() {
         const page = document.querySelector(".corporate-kpi-page");
-        if (!page || page.dataset.redesignReady) return;
+        if (!page || page.hasAttribute("data-redesign-ready")) return;
         page.dataset.redesignReady = "";
         let editor = page.querySelector("[data-kpi-editor]");
         const placeholder = page.querySelector("[data-kpi-editor-placeholder]");
@@ -127,7 +127,11 @@
             if (tree) page.querySelectorAll(".corporate-kpi-branch:not([hidden]) .corporate-kpi-cascade")
                 .forEach(details => setExpanded(details, tree.dataset.kpiTree === "expand"));
             const expand = event.target.closest(".corporate-kpi-branch .corporate-kpi-cascade > summary");
-            if (expand) { event.preventDefault(); setExpanded(expand.parentElement, !expand.parentElement.open); }
+            if (expand && !event.defaultPrevented) {
+                event.preventDefault();
+                const details = expand.parentElement;
+                setExpanded(details, !(expansions.get(details)?.open ?? details.open));
+            }
             const progress = event.target.closest("[data-kpi-progress-open]");
             if (progress) {
                 const panel = document.getElementById(progress.dataset.kpiProgressOpen);
@@ -303,20 +307,24 @@
     }
     const expansions = new WeakMap();
     function setExpanded(details, open) {
-        if (details.open === open && !expansions.has(details)) return;
         const previous = expansions.get(details);
+        if ((previous?.open ?? details.open) === open) return;
         const start = details.getBoundingClientRect().height;
-        previous?.cancel();
-        if (motion.matches) { details.open = open; return; }
+        previous?.animation.cancel();
+        expansions.delete(details);
+        if (motion.matches || typeof details.animate !== "function") {
+            details.open = open;
+            return;
+        }
         details.open = true;
         const style = getComputedStyle(details);
         const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
         const border = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
         const end = open ? details.scrollHeight + border : details.querySelector("summary").offsetHeight + padding + border;
         const animation = details.animate([{ height: `${start}px`, overflow:"hidden" }, { height: `${end}px`, overflow:"hidden" }], { duration:200,easing:"ease-out" });
-        expansions.set(details, animation);
+        expansions.set(details, { animation, open });
         animation.finished.then(() => {
-            if (expansions.get(details) !== animation) return;
+            if (expansions.get(details)?.animation !== animation) return;
             details.open = open;
             expansions.delete(details);
         }, () => {});

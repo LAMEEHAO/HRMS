@@ -36,6 +36,12 @@ public class PayrollSetupModel : PageModel
     public List<(string Part, DateTime EffectiveFrom)> VerifiedEpfSchedules { get; private set; } =
     [];
 
+    public sealed record VerifiedContributionSchedule(string Scheme, DateTime EffectiveFrom);
+
+    public bool ContributionScheduleStatusLoaded { get; private set; }
+    public List<VerifiedContributionSchedule> VerifiedContributionSchedules { get; private set; } =
+    [];
+
     public PayrollSetupModel(
         HrmsDbContext context,
         IHrmsAuditWriter audit,
@@ -98,7 +104,17 @@ public class PayrollSetupModel : PageModel
             .OrderBy(x => x.Part)
             .ToList();
         EpfScheduleStatusLoaded = true;
-
+        VerifiedContributionSchedules = (
+            await _context
+                .ContributionSchedules.AsNoTracking()
+                .Where(s => s.IsVerified && s.EffectiveFrom <= DateTime.Today)
+                .Select(s => new { s.Scheme, s.EffectiveFrom })
+                .ToListAsync(HttpContext.RequestAborted)
+        )
+            .GroupBy(s => s.Scheme)
+            .Select(g => new VerifiedContributionSchedule(g.Key, g.Max(x => x.EffectiveFrom)))
+            .ToList();
+        ContributionScheduleStatusLoaded = true;
         return Page();
     }
 
@@ -139,11 +155,17 @@ public class PayrollSetupModel : PageModel
             SocsoEmployeeRate = setup.SocsoEmployeeRate,
             SocsoEmployerRate = setup.SocsoEmployerRate,
             SocsoWageCeiling = setup.SocsoWageCeiling,
+            SocsoCalculationMode = EpfCalculationModes.IsValid(setup.SocsoCalculationMode)
+                ? setup.SocsoCalculationMode
+                : EpfCalculationModes.Formula,
 
             // EIS
             EisEmployeeRate = setup.EisEmployeeRate,
             EisEmployerRate = setup.EisEmployerRate,
             EisWageCeiling = setup.EisWageCeiling,
+            EisCalculationMode = EpfCalculationModes.IsValid(setup.EisCalculationMode)
+                ? setup.EisCalculationMode
+                : EpfCalculationModes.Formula,
 
             // PCB
             PcbIndividualRelief = setup.PcbIndividualRelief,
@@ -305,9 +327,39 @@ public class PayrollSetupModel : PageModel
         }
         else if (section == "socso")
         {
+            if (!EpfCalculationModes.IsValid(Input.SocsoCalculationMode))
+                return InvalidSection("socsoTab", Loc.T("Select a valid SOCSO calculation mode."));
+            if (
+                Input.SocsoCalculationMode == EpfCalculationModes.Schedule
+                && !await HasVerifiedScheduleAsync(ContributionSchemes.Socso)
+            )
+                return InvalidSection(
+                    "socsoTab",
+                    Loc.T("Verify a SOCSO schedule before switching to Schedule mode.")
+                );
+
+            setup.SocsoCalculationMode = Input.SocsoCalculationMode;
             setup.SocsoEmployeeRate = Input.SocsoEmployeeRate;
             setup.SocsoEmployerRate = Input.SocsoEmployerRate;
             setup.SocsoWageCeiling = Input.SocsoWageCeiling;
+        }
+        else if (section == "eis")
+        {
+            if (!EpfCalculationModes.IsValid(Input.EisCalculationMode))
+                return InvalidSection("eisTab", Loc.T("Select a valid EIS calculation mode."));
+            if (
+                Input.EisCalculationMode == EpfCalculationModes.Schedule
+                && !await HasVerifiedScheduleAsync(ContributionSchemes.Eis)
+            )
+                return InvalidSection(
+                    "eisTab",
+                    Loc.T("Verify an EIS schedule before switching to Schedule mode.")
+                );
+
+            setup.EisCalculationMode = Input.EisCalculationMode;
+            setup.EisEmployeeRate = Input.EisEmployeeRate;
+            setup.EisEmployerRate = Input.EisEmployerRate;
+            setup.EisWageCeiling = Input.EisWageCeiling;
         }
         else if (section == "pcb")
         {
@@ -316,12 +368,6 @@ public class PayrollSetupModel : PageModel
             setup.PcbMinimumAmount = Input.PcbMinimumAmount;
             setup.PcbRoundingUnit = Input.PcbRoundingUnit;
             setup.PcbSpecificationVersion = Input.PcbSpecificationVersion;
-        }
-        else if (section == "eis")
-        {
-            setup.EisEmployeeRate = Input.EisEmployeeRate;
-            setup.EisEmployerRate = Input.EisEmployerRate;
-            setup.EisWageCeiling = Input.EisWageCeiling;
         }
         else if (section == "tabunghaji")
         {
@@ -416,6 +462,18 @@ public class PayrollSetupModel : PageModel
         return Page();
     }
 
+    private IActionResult InvalidSection(string tab, string message)
+    {
+        ActiveTab = tab;
+        TempData["Error"] = message;
+        return Page();
+    }
+
+    private Task<bool> HasVerifiedScheduleAsync(string scheme) =>
+        _context.ContributionSchedules.AnyAsync(s =>
+            s.Scheme == scheme && s.IsVerified && s.EffectiveFrom <= DateTime.Today
+        );
+
     private IActionResult InvalidGeneral(string message)
     {
         ActiveTab = "generalPayrollTab";
@@ -452,10 +510,12 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.SocsoEmployeeRate)] = setup.SocsoEmployeeRate,
             [nameof(PayrollSetup.SocsoEmployerRate)] = setup.SocsoEmployerRate,
             [nameof(PayrollSetup.SocsoWageCeiling)] = setup.SocsoWageCeiling,
+            [nameof(PayrollSetup.SocsoCalculationMode)] = setup.SocsoCalculationMode,
 
             [nameof(PayrollSetup.EisEmployeeRate)] = setup.EisEmployeeRate,
             [nameof(PayrollSetup.EisEmployerRate)] = setup.EisEmployerRate,
             [nameof(PayrollSetup.EisWageCeiling)] = setup.EisWageCeiling,
+            [nameof(PayrollSetup.EisCalculationMode)] = setup.EisCalculationMode,
 
             [nameof(PayrollSetup.PcbIndividualRelief)] = setup.PcbIndividualRelief,
             [nameof(PayrollSetup.PcbEpfReliefLimit)] = setup.PcbEpfReliefLimit,
@@ -585,6 +645,7 @@ public class PayrollSetupModel : PageModel
 
         [Range(typeof(decimal), "0", "1000000")]
         public decimal SocsoWageCeiling { get; set; } = 6000m;
+        public string SocsoCalculationMode { get; set; } = "Formula";
 
         // EIS
         [Range(typeof(decimal), "0", "1")]
@@ -595,6 +656,7 @@ public class PayrollSetupModel : PageModel
 
         [Range(typeof(decimal), "0", "1000000")]
         public decimal EisWageCeiling { get; set; } = 6000m;
+        public string EisCalculationMode { get; set; } = "Formula";
 
         // PCB
         [Range(typeof(decimal), "0", "1000000")]

@@ -40,9 +40,17 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/CalculationGuide", new { roleDashboard });
 
         if (moduleSlug is CommunicationsService.Announcements or CommunicationsService.Circulars)
-            return RedirectToPage("/Dashboard/Communications", new { roleDashboard, section = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/Communications",
+                new { roleDashboard, section = moduleSlug }
+            );
 
-        if (moduleSlug.Equals(DashboardCarouselService.ModuleSlug, StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals(
+                DashboardCarouselService.ModuleSlug,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
             return RedirectToPage("/Dashboard/CarouselSetup", new { roleDashboard });
 
         // Preserve the original sidebar/bookmark URL; the destination enforces live HR access.
@@ -70,7 +78,12 @@ public sealed class ModuleModel(
         // The former promotion, transfer, department/position and history links all
         // opened this same workflow. Canonicalize old bookmarks before looking up
         // their now-inactive module rows.
-        if (RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
+        if (
+            moduleSlug.Equals(
+                RetiredModuleSlugs.EmploymentManagementSlug,
+                StringComparison.OrdinalIgnoreCase
+            ) || RetiredModuleSlugs.IsEmploymentManagement(moduleSlug)
+        )
             return RedirectToPage(
                 "/Dashboard/EmployeeLifecycle",
                 new
@@ -407,10 +420,7 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("employee-leave-balances", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage(
-                "/Leave/LeaveSetup",
-                new { roleDashboard, tab = "balances" }
-            );
+            return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, tab = "balances" });
         }
 
         //Payroll
@@ -459,7 +469,10 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("bonus", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Payroll/RewardAssignment", new { roleDashboard, scope = "Own" });
+            return RedirectToPage(
+                "/Payroll/RewardAssignment",
+                new { roleDashboard, scope = "Own" }
+            );
         }
 
         if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase))
@@ -477,6 +490,10 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
+        if (moduleSlug.Equals("socso-schedules", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/SocsoSchedules", new { roleDashboard });
+        if (moduleSlug.Equals("eis-schedules", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/EisSchedules", new { roleDashboard });
 
         if (moduleSlug.Equals("approval-backups", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(

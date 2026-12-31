@@ -25,10 +25,109 @@
             <div class="field feedback-wide"><label asp-for="Input.Name">@L["Round name"]</label><input asp-for="Input.Name" maxlength="200" required placeholder="@L["e.g. Year-end collaboration feedback"]" /></div>
             <div class="field"><label asp-for="Input.Cycle">@L["Appraisal cycle"]</label><select asp-for="Input.Cycle" required><option value="">@L["Choose a cycle"]</option>@foreach (var cycle in Model.Cycles) { <option value="@cycle.Id">@cycle.CycleName</option> }</select></div>
             <div class="field"><label asp-for="Input.Due">@L["Review deadline"]</label><input asp-for="Input.Due" type="date" min="@Model.Today.ToString("yyyy-MM-dd")" required /></div>
-            <div class="field feedback-wide"><label asp-for="Input.Questions">@L["Questions"]</label><textarea asp-for="Input.Questions" rows="4" maxlength="10000" required></textarea><small>@L["One question per line. Each uses the same labeled 1–5 rating scale. Questions lock when the round opens."]</small></div>
+            <div class="field feedback-wide">
+                <div class="field" data-feedback-question-fallback>
+                    <label asp-for="Input.Questions">@L["Questions"]</label>
+                    <textarea asp-for="Input.Questions" rows="4" maxlength="10000" required></textarea>
+                    <small>@L["One question per line. Each uses the same labeled 1–5 rating scale. Questions lock when the round opens."]</small>
+                </div>
+                <div class="feedback-question-editor" data-feedback-question-editor hidden
+                     data-samples="@L["Communicates clearly and respectfully\nWorks effectively with others\nFollows through on commitments"]"
+                     data-question-label="@L["Question {0}"]"
+                     data-question-error="@L["Enter 1–30 questions, with up to 300 characters each."]">
+                    <header class="feedback-question-header">
+                        <h3>@L["Questions"]</h3>
+                        <small>@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Questions lock when the round opens."]</small>
+                    </header>
+                    <ol class="feedback-question-rows" data-feedback-question-rows></ol>
+                    <template data-feedback-question-row>
+                        <li>
+                            <span data-feedback-question-number aria-hidden="true"></span>
+                            <input type="text" maxlength="300" data-feedback-question-input />
+                            <button type="button" class="feedback-icon-button" data-feedback-question-remove aria-label="@L["Remove question"]">
+                                @await Html.PartialAsync("_CorporateKpiIcon", "trash")
+                            </button>
+                        </li>
+                    </template>
+                    <div class="feedback-question-actions">
+                        <button type="button" class="button-secondary" data-feedback-question-add>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add question"]
+                        </button>
+                        <button type="button" class="button-secondary" data-feedback-question-samples>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "book-open") @L["Use sample questions"]
+                        </button>
+                        <button type="button" class="button-secondary" data-feedback-paste-toggle
+                                aria-expanded="false" aria-controls="feedback-question-paste-panel">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "list") @L["Paste questions"]
+                            <span class="feedback-paste-chevron">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</span>
+                        </button>
+                    </div>
+                    <div id="feedback-question-paste-panel" class="feedback-question-paste field" data-feedback-paste-questions hidden>
+                        <label for="feedback-question-paste">@L["Paste one question per line"]</label>
+                        <textarea id="feedback-question-paste" rows="3" maxlength="10000"></textarea>
+                        <button type="button" class="button-secondary" data-feedback-question-import>@L["Add pasted questions"]</button>
+                    </div>
+                    <p class="feedback-wizard-error" role="alert" data-feedback-question-error></p>
+                </div>
+            </div>
         </div></fieldset>
         <fieldset class="feedback-step" data-feedback-step hidden><legend>@L["Who is receiving feedback?"]</legend><p>@L["Choose any eligible employee. A formal appraisal is optional. Another HR administrator must set up feedback about you."]</p><div class="feedback-choice-list">@foreach (var person in Model.People.Where(p => p.Id != Model.Actor.EmployeeId)) { <label><input type="checkbox" name="Input.Employees" data-feedback-name="@person.Name" data-feedback-superior="@person.SuperiorId" data-feedback-cycles="@string.Join(",", Model.ParticipantCycles.GetValueOrDefault(person.Id) ?? [])" value="@person.Id" checked="@Model.Input.Employees.Contains(person.Id)" /><span class="feedback-avatar">@HrmsLogin.Pages.Dashboard.FeedbackModel.Initials(person.Name)</span><span>@person.Name <small data-feedback-participant-badge hidden="@(!(Model.ParticipantCycles.GetValueOrDefault(person.Id)?.Contains(Model.Input.Cycle) ?? false))">@L["Appraisal participant"]</small></span></label> }</div></fieldset>
-        <fieldset class="feedback-step" data-feedback-step hidden><legend>@L["Who will share their perspective?"]</legend><p>@L["Choose reviewers from the same department, other departments, or a mix of both."]</p><p>@L["Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count."]</p><div class="field"><label asp-for="Input.Perspective">@L["Perspective for these assignments"]</label><select asp-for="Input.Perspective">@foreach (var p in FeedbackService.Perspectives) { <option value="@p">@HrmsLogin.Pages.Dashboard.FeedbackModel.Label(p)</option> }</select></div><div class="feedback-choice-list">@foreach (var person in Model.People) { <label><input type="checkbox" name="Input.Reviewers" data-feedback-cycles="@string.Join(",", Model.ParticipantCycles.GetValueOrDefault(person.Id) ?? [])" data-feedback-superior="@person.SuperiorId" value="@person.Id" checked="@Model.Input.Reviewers.Contains(person.Id)" /><span class="feedback-avatar">@HrmsLogin.Pages.Dashboard.FeedbackModel.Initials(person.Name)</span><span>@person.Name <small data-feedback-participant-badge hidden="@(!(Model.ParticipantCycles.GetValueOrDefault(person.Id)?.Contains(Model.Input.Cycle) ?? false))">@L["Appraisal participant"]</small><small class="feedback-peer-matches" data-feedback-reviewee-matches hidden><span></span></small><small class="feedback-peer-matches" data-feedback-reporting-matches hidden><span></span></small></span></label> }</div></fieldset>
+        <fieldset class="feedback-step" data-feedback-step hidden>
+            <legend>@L["Who will share their perspective?"]</legend>
+            <p>@L["Choose at least 3 reviewers total per reviewee."]</p>
+            <div class="field">
+                <div class="feedback-relationship-heading">
+                    <label for="feedback-reviewer-relationship">@L["Reviewer relationship"]</label>
+                    <button type="button" class="feedback-text-button" popovertarget="feedback-relationship-guide">
+                        @await Html.PartialAsync("_CorporateKpiIcon", "info") @L["Relationship guide"]
+                    </button>
+                    <div id="feedback-relationship-guide" class="feedback-relationship-guide" popover>
+                        <h4>@L["Relationship guide"]</h4>
+                        <dl>
+                            @foreach (var (relationship, icon, description) in new[] {
+                                ("MANAGER", "badge", "The person the reviewee reports to."),
+                                ("DIRECT_REPORT", "user-check", "Someone who reports to the reviewee."),
+                                ("PEER", "user", "Someone who shares the reviewee’s manager."),
+                                ("COLLABORATOR", "messages", "Someone else who has worked with the reviewee.")
+                            })
+                            {
+                                <div class="feedback-relationship-item">
+                                    <dt>
+                                        <span class="feedback-relationship-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                                        @HrmsLogin.Pages.Dashboard.FeedbackModel.Label(relationship)
+                                    </dt>
+                                    <dd>@L[description]</dd>
+                                </div>
+                            }
+                        </dl>
+                    </div>
+                </div>
+                <select id="feedback-reviewer-relationship" data-feedback-relationship>
+                    <option value="">@L["All relationships"]</option>
+                    @foreach (var relationship in FeedbackService.Perspectives)
+                    {
+                        <option value="@relationship">@HrmsLogin.Pages.Dashboard.FeedbackModel.Label(relationship)</option>
+                    }
+                </select>
+            </div>
+            <p class="feedback-muted" data-feedback-no-reviewers hidden>@L["No eligible reviewers for this relationship."]</p>
+            <div class="feedback-choice-list">
+                @foreach (var person in Model.People.Where(p => Model.FeedbackReviewerIds.Contains(p.Id)))
+                {
+                    <label>
+                        <input type="checkbox" name="Input.Reviewers" data-feedback-cycles="@string.Join(",", Model.ParticipantCycles.GetValueOrDefault(person.Id) ?? [])"
+                               data-feedback-superior="@person.SuperiorId" value="@person.Id" checked="@Model.Input.Reviewers.Contains(person.Id)" />
+                        <span class="feedback-avatar">@HrmsLogin.Pages.Dashboard.FeedbackModel.Initials(person.Name)</span>
+                        <span>
+                            @person.Name
+                            <small data-feedback-participant-badge hidden="@(!(Model.ParticipantCycles.GetValueOrDefault(person.Id)?.Contains(Model.Input.Cycle) ?? false))">@L["Appraisal participant"]</small>
+                            <small class="feedback-reviewer-matches" data-feedback-reviewee-matches></small>
+                        </span>
+                    </label>
+                }
+            </div>
+            <ul class="feedback-reviewer-counts" data-feedback-reviewer-counts aria-live="polite"></ul>
+        </fieldset>
         @await Html.PartialAsync("_FeedbackCreateReview", Model)
         <p class="feedback-wizard-error" role="alert" data-feedback-wizard-error></p>
         </div>

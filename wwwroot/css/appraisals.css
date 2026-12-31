@@ -1382,14 +1382,70 @@
   box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
 }
 .corporate-kpi-page .corporate-kpi-popover h3 { margin: 0 0 .6rem; }
+.corporate-kpi-page .corporate-kpi-status-guide {
+  width: min(34rem, calc(100vw - 2rem));
+  padding: clamp(.875rem, 2.5vw, 1.25rem);
+}
+.corporate-kpi-page .corporate-kpi-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .875rem;
+}
+.corporate-kpi-page .corporate-kpi-guide-header h3 { margin: 0; }
+.corporate-kpi-guide-header button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--ap-muted);
+  background: var(--ap-surface);
+  border: 1px solid var(--ap-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.corporate-kpi-guide-header button:hover { color: var(--ap-accent); border-color: currentColor; }
+.corporate-kpi-guide-header button:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; }
 .corporate-kpi-page .corporate-kpi-guide-grid {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  gap: .65rem;
-  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.corporate-kpi-guide-grid li {
+  min-width: 0;
+  display: grid;
   justify-items: start;
+  align-content: start;
+  gap: .375rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--ap-line);
+  border-radius: 10px;
+}
+.corporate-kpi-guide-grid p,
+.corporate-kpi-status-guide footer p {
+  margin: 0;
+  color: var(--ap-muted);
+  font-size: .8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .corporate-kpi-page .corporate-kpi-popover footer { margin-top: .75rem; padding-top: .6rem; border-top: 1px dashed var(--ap-line); }
+.corporate-kpi-page .corporate-kpi-status-guide footer {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  padding: .625rem .75rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dash-blue-soft);
+  color: var(--ap-accent);
+}
+.corporate-kpi-status-guide footer svg { flex: 0 0 auto; margin-top: .15rem; }
 .corporate-kpi-page :is(.corporate-kpi-strip, .appraisal-heading-actions) :is(button, a, input, select):focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 2px; }
 .corporate-kpi-page [data-kpi-record][hidden] { display: none; }
 @media (max-width: 767px) {
@@ -3305,7 +3361,8 @@ html[data-theme="custom"] .kpi-appraisal-page.appraisal-cycles-page {
     margin: 0;
     padding: 6px;
 }
-.create-template-editor .appraisal-section-editor > p { font-size: 12px; color: var(--ap-muted); margin: 0; }
+.create-template-editor .appraisal-section-editor > p,
+.kpi-appraisal-page .appraisal-scoring-hint { font-size: 12px; color: var(--ap-muted); margin: 0; }
 .template-allocation { display: grid; gap: 6px; font-size: 13px; --allocation-color: var(--dash-blue-dark); }
 .template-allocation[data-state="complete"] { --allocation-color: #237247; }
 .template-allocation[data-state="over"] { --allocation-color: #925400; }
@@ -3734,6 +3791,9 @@ html[data-theme="custom"] .kpi-appraisal-page .cycle-detail-dialog {
 }
 .appraisal-create-modal[open] { animation: cycle-modal-enter 160ms ease-out; }
 .appraisal-create-modal::backdrop { background: rgb(18 28 45 / 45%); }
+.feedback-detail:has(.cycle-detail-dialog[open]) .appraisal-create-modal::backdrop {
+    background: rgb(18 28 45 / 24%);
+}
 body:has(.appraisal-create-modal[open]) { overflow: hidden; }
 .appraisal-create-modal > header {
     position: sticky;
@@ -3786,6 +3846,7 @@ html[data-theme="custom"] .kpi-appraisal-page .add-cycle-editor {
 }
 .kpi-appraisal-page.appraisal-cycles-page .add-cycle-editor .company-primary-button:hover { background: var(--wizard-ink); }
 .kpi-appraisal-page.appraisal-cycles-page .add-cycle-editor .company-cancel-button { color: var(--wizard-ink); }
+.kpi-appraisal-page .appraisal-template-create-note { margin: 4px 0 0; font-size: 14px; color: var(--dash-muted); }
 .kpi-appraisal-page .appraisal-create-modal > header .editor-step-caption { margin: 4px 0 0; font-size: 12px; color: var(--dash-muted); }
 .add-cycle-editor .cycle-wizard-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,340px); align-items: start; gap: 24px; }
 .add-cycle-editor .cycle-details-layout { display: block; }
@@ -3837,11 +3898,47 @@ html[data-theme="custom"] .kpi-appraisal-page .add-cycle-editor {
 }
 .cycle-template-card .cycle-wizard-link { justify-self: start; }
 .cycle-template-preview-panel {
-    position: fixed; inset: 0 0 0 auto; margin: auto 0 auto auto; width: min(385px, calc(100vw - 24px)); height: 100dvh;
-    max-height: 100dvh; box-sizing: border-box; padding: 16px; border: 1px solid var(--ap-line); border-radius: 12px 0 0 12px; background: light-dark(white, var(--appearance-dark-surface, #1b2230));
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(460px, calc(100vw - 24px));
+    max-width: none;
+    max-height: min(480px, calc(100dvh - 24px));
+    box-sizing: border-box;
+    padding: 0;
+    border: 1px solid var(--ap-line);
+    border-radius: 12px;
+    background: var(--ap-surface);
+    color: var(--dash-ink);
+    box-shadow: 0 16px 48px rgb(18 28 45 / 20%);
+    overflow: hidden;
 }
+.cycle-template-preview-panel[open] { display: flex; flex-direction: column; }
 .cycle-template-preview-panel::backdrop { background: rgb(18 28 45 / 30%); }
-.cycle-template-preview-panel > button { display: block; margin-inline-start: auto; }
+.cycle-template-preview-panel > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ap-line);
+}
+.cycle-template-preview-panel > header h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.cycle-template-preview-panel > header button { flex: none; }
+.cycle-template-preview-content { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.cycle-template-preview-content > p { margin: 12px 16px; }
+.cycle-template-preview-table { width: 100%; border-collapse: collapse; }
+.cycle-template-preview-table :is(th, td) { padding: 10px 16px; text-align: start; }
+.cycle-template-preview-table th {
+    position: sticky;
+    top: 0;
+    background: var(--ap-surface);
+    color: var(--ap-muted);
+    font-size: 12px;
+}
+.cycle-template-preview-table td { border-top: 1px solid var(--ap-line); overflow-wrap: anywhere; }
+.cycle-template-preview-table :is(th, td):last-child { width: 1%; text-align: end; white-space: nowrap; }
+.cycle-template-preview-table td:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
 .add-cycle-editor .cycle-deadlines, .add-cycle-editor .cycle-deadlines .cycle-date-grid { grid-template-columns: minmax(0,1fr); }
 .kpi-appraisal-page .add-cycle-editor .cycle-deadlines label {
     display: grid; grid-template-columns: 32px minmax(0,1fr); align-items: center; gap: 4px 8px;
@@ -3920,7 +4017,7 @@ html[data-theme="custom"] .kpi-appraisal-page .add-cycle-editor {
     overscroll-behavior: contain;
     padding: 16px var(--setup-editor-padding) 24px;
 }
-.kpi-appraisal-page.appraisal-cycles-page .appraisal-create-modal :is(.add-cycle-editor, .edit-cycle-editor) .appraisal-cycle-actions {
+.kpi-appraisal-page .appraisal-create-modal :is(.add-cycle-editor, .edit-cycle-editor) .appraisal-cycle-actions {
     position: relative;
     flex: none;
     padding: 12px var(--setup-editor-padding);
@@ -3977,9 +4074,21 @@ html[data-theme="custom"] .kpi-appraisal-page .add-cycle-editor {
 }
 
 .add-cycle-editor .cycle-manager-list { max-height: 240px; }
-.add-cycle-editor .cycle-manager-list.can-scroll-down {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+.cycle-manager-list.can-scroll-down {
+    box-shadow: inset 0 -10px 10px -12px var(--ap-muted);
 }
+.kpi-appraisal-page .cycle-manager-scroll-hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 2px 0 0;
+    color: var(--ap-muted);
+    font-size: 12px;
+}
+.kpi-appraisal-page :is(.cycle-manager-scroll-hint, .cycle-manager-list .cycle-manager-row)[hidden] { display: none; }
+.cycle-manager-scroll-hint svg { width: 14px; height: 14px; }
+.cycle-manager-list:focus-visible { outline: 2px solid var(--wizard-primary); outline-offset: 2px; }
 .kpi-appraisal-page .add-cycle-editor .cycle-manager-options .cycle-manager-row {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr) 16px;
@@ -4501,10 +4610,29 @@ html[data-theme="custom"] .kpi-appraisal-page .appraisal-create-modal[data-creat
 }
 .cycle-edit-fields .cycle-edit-notice { margin-bottom: 16px; }
 .cycle-edit-save-error { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; background: light-dark(#fff0ed, color-mix(in srgb, #fff0ed 12%, #161d29)); color: light-dark(#942b23, color-mix(in srgb, #942b23 29%, #edf1f8)); }
-.cycle-edit-fields .cycle-period-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
-.cycle-edit-fields .cycle-period-fields { flex: 1 1 260px; min-width: 0; }
+.cycle-edit-period { container-type: inline-size; }
+.cycle-edit-period-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+.cycle-edit-period-dates {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+    align-items: end;
+    gap: 12px;
+}
+.cycle-edit-period-dates label { min-width: 0; }
+.cycle-edit-period-dates input { width: 100%; min-width: 0; }
+.cycle-edit-period-dates .cycle-period-arrow svg { width: 16px; height: 16px; }
 .cycle-edit-fields :is(.cycle-length-chip, .cycle-edit-lock) { color: var(--wizard-ink); }
-.cycle-edit-fields .cycle-length-chip { background: var(--wizard-tint); }
+.cycle-edit-period .cycle-length-chip { background: var(--wizard-tint); font-size: 13px; }
+@container (max-width: 390px) {
+    .cycle-edit-period-dates { grid-template-columns: minmax(0, 1fr); }
+    .cycle-edit-period-dates .cycle-period-arrow { display: none; }
+}
 .cycle-edit-fields .cycle-manager-list { max-height: 240px; overflow: auto; border: 1px solid var(--ap-line); border-radius: 12px; }
 .kpi-appraisal-page .cycle-edit-fields .cycle-manager-options .cycle-manager-row {
     display: grid;
@@ -4525,7 +4653,19 @@ html[data-theme="custom"] .kpi-appraisal-page .appraisal-create-modal[data-creat
     justify-content: space-between;
     gap: 8px 12px;
 }
-.cycle-edit-template { padding: 10px 12px; border: 1px solid var(--ap-line); border-radius: 12px; }
+.cycle-edit-template {
+    gap: 12px 20px;
+    padding: 16px;
+    border: 1px solid var(--ap-line);
+    border-radius: 12px;
+}
+.cycle-edit-template [data-edit-template-summary] {
+    display: grid;
+    flex: 1 1 300px;
+    gap: 10px;
+    min-width: 0;
+}
+.cycle-edit-template [data-edit-template-summary] > strong { font-size: 15px; line-height: 1.4; }
 .cycle-edit-template :is(strong, code), .cycle-edit-template-option :is(strong, code) { overflow-wrap: anywhere; }
 .cycle-edit-template .cycle-template-meta, .cycle-edit-template-option .cycle-template-meta {
     display: flex;
@@ -4536,6 +4676,9 @@ html[data-theme="custom"] .kpi-appraisal-page .appraisal-create-modal[data-creat
     font-size: 12px;
 }
 .cycle-edit-template .cycle-template-meta code, .cycle-edit-template-option code { border-radius: 6px; background: var(--wizard-tint); color: var(--wizard-ink); padding: 2px 5px; }
+.cycle-edit-template .cycle-template-meta { gap: 8px 14px; line-height: 1.5; }
+.cycle-edit-template .cycle-template-meta code { max-width: 100%; padding: 3px 8px; }
+.cycle-edit-template .cycle-template-meta > span { white-space: nowrap; }
 .cycle-edit-template-picker {
     width: min(520px, calc(100vw - 24px));
     max-height: calc(100dvh - 32px);
@@ -4696,3 +4839,26 @@ html[data-theme="custom"] .kpi-appraisal-page .appraisal-create-modal[data-creat
     vertical-align: middle;
     margin-inline-end: 6px;
 }
+
+.kpi-appraisal-page .cycle-assignment-popup {
+    width: min(760px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
+    visibility: visible;
+}
+.cycle-assignment-popup[open] { display: flex; flex-direction: column; }
+.cycle-assignment-popup > header { flex: none; }
+.cycle-assignment-popup > header p { margin: 4px 0 0; color: var(--ap-muted); }
+.cycle-detail-dialog:has(.cycle-assignment-popup[open]),
+.cycle-detail-dialog:has(.cycle-assignment-popup[open])::backdrop { visibility: hidden; }
+.cycle-assignment-popup-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.kpi-appraisal-page .cycle-assignment-popup .assignment-management-form-section {
+    padding: clamp(14px, 3vw, 24px);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.cycle-assignment-popup .appraisal-bulk-people { max-height: 240px; overflow: auto; }
+.cycle-assignment-popup-body > .assignment-management-notice { margin: 12px 16px; }
+.cycle-assignment-popup-body > button { margin: 0 16px 16px; }
+.cycle-detail-dialog :is([data-cycle-inline-empty], [data-participant-progress-open])[hidden] { display: none; }

@@ -1,0 +1,39 @@
+@page "/Dashboard/{roleDashboard}/assigned-work"
+@model HrmsLogin.Pages.Dashboard.AssignedWorkModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Assigned to Me"].Value;
+    ViewData["CurrentModule"] = Model.CurrentModule;
+    ViewData["DashboardDefinition"] = Model.Definition;
+}
+<div class="company-page setup-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["KPI & Appraisal"].Value, L["Assigned to Me"].Value))
+    <header class="page-heading company-page-heading">
+        <div><h1>@L["Assigned to Me"]</h1></div>
+    </header>
+    <section class="content-card">
+        @if (Model.Tasks.Count == 0)
+        {
+            <p>@L["No pending assignments."]</p>
+        }
+        else
+        {
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead><tr><th>@L["Task"]</th><th>@L["Reviewee"]</th><th>@L["Round"]</th><th>@L["Deadline"]</th></tr></thead>
+                    <tbody>
+                    @foreach (var task in Model.Tasks)
+                    {
+                        <tr>
+                            <td><a href="@Model.TaskUrl(task)">@L[task.Action]</a></td>
+                            <td>@(task.Employee ?? "—")</td>
+                            <td>@task.Context</td>
+                            <td>@(task.Due?.ToString("d") ?? "—")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>

@@ -28,6 +28,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         b.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();b.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();b.Services.AddSingleton<ISystemThemeService,KpiTheme>();
         b.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();b.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();b.Services.AddScoped<ICompanyContextService,CompanyContextService>();b.Services.AddScoped<ISystemParameterService,SystemParameterService>();
         b.Services.AddScoped<INavigationPermissionService>(sp=>Navigation(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<IHttpContextAccessor>()));b.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();b.Services.AddScoped<AppraisalAuthorization>();b.Services.AddScoped<AppraisalService>();b.Services.AddScoped<FeedbackService>();b.Services.AddScoped<NotificationAccess>();b.Services.AddScoped<NotificationInbox>();
+        b.Services.AddScoped<IAssignedWorkService, AssignedWorkService>();
         var host=b.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseAuthorization();host.MapRazorPages();host.MapHub<NotificationHub>("/notifications/hub");
         await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));return host;
     }
@@ -54,6 +55,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         var bridge = WebUtility.HtmlDecode(await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?FocusCycleId={cycle}"));
         Assert.Contains("360° feedback", bridge);
         Assert.Contains("/feedback/appraisal-360", bridge);
+        var roundDetails = WebUtility.HtmlDecode(await Get(path+$"appraisal-360?Id={round}"));
+        Assert.Contains($"/appraisal/appraisal-cycles?FocusCycleId={cycle}", roundDetails);
+        var preview = await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?handler=CyclePreview&FocusCycleId={cycle}");
+        Assert.Contains($"id=\"feedback-cycle-{cycle}\"", preview);
+        Assert.DoesNotContain("dashboard-page-content", preview);
+        var filteredBridge = await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?Search=no-matching-cycle&FocusCycleId={cycle}");
+        Assert.Contains($"id=\"cycle-roadmap-{cycle}\"", filteredBridge);
         var prefilled=await Get(path+$"appraisal-360?CycleFilter={cycle}&Create=true");
         Assert.Contains("Appraisal participant",prefilled);Assert.Contains("A formal appraisal is optional",prefilled);
         Assert.Contains("data-feedback-auto=\"true\"",prefilled);
@@ -65,7 +73,8 @@ public sealed partial class CompanyScopedAuthorizationTests
             Assert.DoesNotContain("not available",await response.Content.ReadAsStringAsync(),StringComparison.OrdinalIgnoreCase);
         }
         var register=await Get(path+"appraisal-360");Assert.Contains("data-feedback-wizard",register);Assert.Contains("Feedback rounds",register);
-        Assert.Contains("/module/team-appraisals", register);
+        Assert.Contains("/Dashboard/kpi-tester/assigned-work", register);
+        Assert.DoesNotContain("/module/team-appraisals", register);
         Assert.Contains("Assigned to Me", register);
         Assert.DoesNotContain("/module/assigned-peer-reviews", register);
         Assert.DoesNotContain("/module/assigned-360-reviews", register);

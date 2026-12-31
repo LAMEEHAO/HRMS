@@ -164,6 +164,7 @@ run_sql_file Database/208_UseEmployeeListCreatePermission.sql
 run_sql_file Database/209_Communications.sql
 run_sql_file Database/210_OfferLetterPdfAndTemplates.sql
 run_sql_file Database/211_CommunicationAudienceAndAcknowledgements.sql
+run_sql_file Database/233_AnnouncementIndividualRecipients.sql
 run_sql_file Database/212_AppraisalResultRelease.sql
 run_sql_file Database/213_AppraisalCycleManagers.sql
 run_sql_file Database/214_CompanyAppearance.sql

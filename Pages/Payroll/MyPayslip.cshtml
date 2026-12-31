@@ -41,48 +41,51 @@
         </div>
     }
 
-    <!-- Payslip Summary Card Grid -->
-    <section class="company-metric-grid" aria-label="@L["Payslip summary"]">
-        <!-- Net Pay Summary Card -->
-        <article>
-            <span class="company-metric-icon active">
-                <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                    <circle cx="12" cy="12" r="2.5"></circle>
-                    <path d="M6 12h.01"></path>
-                    <path d="M18 12h.01"></path>
-                </svg>
-            </span>
-            <div>
-                <strong>RM @Model.LatestNetPay.ToString("N2")</strong>
-                <small>@L["Net Pay — {0} (pay date {1})", Model.LatestMonth, Model.LatestPayDate]</small>
-            </div>
-        </article>
+    @if (Model.CanViewAmounts)
+    {
+        <!-- Payslip Summary Card Grid -->
+        <section class="company-metric-grid" aria-label="@L["Payslip summary"]">
+            <!-- Net Pay Summary Card -->
+            <article>
+                <span class="company-metric-icon active">
+                    <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                        <circle cx="12" cy="12" r="2.5"></circle>
+                        <path d="M6 12h.01"></path>
+                        <path d="M18 12h.01"></path>
+                    </svg>
+                </span>
+                <div>
+                    <strong>RM @Model.LatestNetPay.ToString("N2")</strong>
+                    <small>@L["Net Pay — {0} (pay date {1})", Model.LatestMonth, Model.LatestPayDate]</small>
+                </div>
+            </article>
 
-        <!-- YTD Gross Earnings-->
-        <article>
-            <span class="company-metric-icon info">
-                <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-                    <polyline points="17 6 23 6 23 12"></polyline>
-                </svg>
-            </span>
-            <div><strong>RM @Model.YtdGross.ToString("N2")</strong><small>@L["YTD Gross Earnings"]</small></div>
-        </article>
+            <!-- YTD Gross Earnings-->
+            <article>
+                <span class="company-metric-icon info">
+                    <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                        <polyline points="17 6 23 6 23 12"></polyline>
+                    </svg>
+                </span>
+                <div><strong>RM @Model.YtdGross.ToString("N2")</strong><small>@L["YTD Gross Earnings"]</small></div>
+            </article>
 
-        <!-- YTD EPF Contribution-->
-        <article>
-            <span class="company-metric-icon total">
-                <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                </svg>
-            </span>
-            <div><strong>RM @Model.YtdEpf.ToString("N2")</strong><small>@L["YTD EPF Contribution"]</small></div>
-        </article>
-    </section>
+            <!-- YTD EPF Contribution-->
+            <article>
+                <span class="company-metric-icon total">
+                    <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                </span>
+                <div><strong>RM @Model.YtdEpf.ToString("N2")</strong><small>@L["YTD EPF Contribution"]</small></div>
+            </article>
+        </section>
+    }
 
     <div class="company-workspace">
         <!-- Payslip History -->
@@ -92,7 +95,10 @@
                     <span>@L["History"]</span>
                     <h2>@L["Payslip History"]</h2>
                 </div>
-                <small>@L["Click View for the full statement"]</small>
+                @if (Model.CanViewAmounts)
+                {
+                    <small>@L["Click View for the full statement"]</small>
+                }
             </header>
 
             <div class="company-table-wrap">
@@ -100,18 +106,24 @@
                     <thead>
                         <tr>
                             <th>@L["Month"]</th>
-                            <th class="num">@L["Gross"]</th>
-                            <th class="num">@L["Deductions"]</th>
-                            <th class="num">@L["Net Pay"]</th>
+                            @if (Model.CanViewAmounts)
+                            {
+                                <th class="num">@L["Gross"]</th>
+                                <th class="num">@L["Deductions"]</th>
+                                <th class="num">@L["Net Pay"]</th>
+                            }
                             <th>@L["Status"]</th>
-                            <th class="num">@L["Actions"]</th>
+                            @if (Model.CanViewAmounts)
+                            {
+                                <th class="num">@L["Actions"]</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
                         @if (!Model.PayslipHistories.Any())
                         {
                             <tr>
-                                <td colspan="6">
+                                <td colspan="@(Model.CanViewAmounts ? 6 : 2)">
                                     <div class="company-empty">
                                         <span>▤</span><strong>@L["No payslips yet"]</strong><small>@L["Your payslips will appear here once payroll is processed."]</small>
                                     </div>
@@ -122,9 +134,12 @@
                         {
                             <tr>
                                 <td><strong class="company-cell-primary">@payslip.Month</strong></td>
-                                <td class="num">RM @payslip.Gross.ToString("N2")</td>
-                                <td class="num">RM @payslip.Deductions.ToString("N2")</td>
-                                <td class="num"><strong>RM @payslip.NetPay.ToString("N2")</strong></td>
+                                @if (Model.CanViewAmounts)
+                                {
+                                    <td class="num">RM @payslip.Gross.ToString("N2")</td>
+                                    <td class="num">RM @payslip.Deductions.ToString("N2")</td>
+                                    <td class="num"><strong>RM @payslip.NetPay.ToString("N2")</strong></td>
+                                }
                                 <td>
                                     @if (payslip.Status == "Paid")
                                     {
@@ -135,18 +150,24 @@
                                         <span class="company-status pending"><i></i>@L["Processing"]</span>
                                     }
                                 </td>
-                                <td class="num actions">
-                                    <div class="module-actions end">
-                                        <button type="button" class="ms-mini-button sm primary payslip-view-btn"
-                                                onclick="openPayslip(@payslip.Id)">
-                                            @L["View"]
-                                        </button>
-                                        <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id"
-                                           class="ms-mini-button sm payslip-pdf-btn">
-                                            PDF
-                                        </a>
-                                    </div>
-                                </td>
+                                @if (Model.CanViewAmounts)
+                                {
+                                    <td class="num actions">
+                                        <div class="module-actions end">
+                                            <button type="button" class="ms-mini-button sm primary payslip-view-btn"
+                                                    onclick="openPayslip(@payslip.Id)">
+                                                @L["View"]
+                                            </button>
+                                            @if (Model.CanDownload)
+                                            {
+                                                <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id"
+                                                   class="ms-mini-button sm payslip-pdf-btn">
+                                                    PDF
+                                                </a>
+                                            }
+                                        </div>
+                                    </td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -330,10 +351,13 @@
                 <div class="module-panel-footer">
                     <button type="button" class="dashboard-button company-cancel-button"
                             onclick="closePayslip()">@L["Close"]</button>
-                    <a id="modalDownloadButton" href="#"
-                       class="dashboard-button company-primary-button payslip-download-button">
-                        @L["Download PDF"]
-                    </a>
+                    @if (Model.CanDownload)
+                    {
+                        <a id="modalDownloadButton" href="#"
+                           class="dashboard-button company-primary-button payslip-download-button">
+                            @L["Download PDF"]
+                        </a>
+                    }
                 </div>
             </aside>
         </div>
@@ -559,8 +583,8 @@
                 // PDF LINK
                 // -------------------------------------------------
 
-                document.getElementById("modalDownloadButton").href =
-                    `?handler=DownloadPdf&id=${id}`;
+                const download = document.getElementById("modalDownloadButton");
+                if (download) download.href = `?handler=DownloadPdf&id=${id}`;
 
 
                 // -------------------------------------------------

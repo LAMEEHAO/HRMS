@@ -51,6 +51,7 @@ public static class AuditTrailCatalog
                 "EmployeeReporting",
                 "EmployeeExit",
                 "EmployeePersonalProfile",
+                "EmployeeStatutoryProfile",
                 "EmployeeContactDetail",
                 "EmployeeEmergencyContact",
                 "EmployeeDependent",
@@ -64,7 +65,7 @@ public static class AuditTrailCatalog
                 "EmployeeImport",
                 "UserAccount",
             ],
-            "Shows recorded employee and staff-linked login events. Unattributable historical account events are excluded; sensitive values are never inferred."
+            "Shows recorded staff changes and staff-linked login activity. Older events may have limited details. Private profile values are kept out of audit history."
         ),
         new(
             "recruitment-audit-trail",

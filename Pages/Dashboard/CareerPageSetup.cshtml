@@ -105,10 +105,10 @@
                 <label>
                     <span>@L["Theme accent colour"]</span>
                     <div style="display:flex;align-items:center;gap:8px;">
-                        <input type="color" value="@(string.IsNullOrWhiteSpace(Model.Input.AccentColour) ? "#0f766e" : Model.Input.AccentColour)"
+                        <input type="color" value="@(string.IsNullOrWhiteSpace(Model.Input.AccentColour) ? "#1E3A5F" : Model.Input.AccentColour)"
                                onchange="document.getElementById('accent_hex_input').value = this.value"
                                style="width:40px;height:38px;padding:2px;border:1px solid #ccc;border-radius:6px;cursor:pointer;" />
-                        <input asp-for="Input.AccentColour" id="accent_hex_input" placeholder="#0f766e" maxlength="10" style="flex:1;font-family:monospace;" />
+                        <input asp-for="Input.AccentColour" id="accent_hex_input" placeholder="#1E3A5F" maxlength="10" style="flex:1;font-family:monospace;" />
                     </div>
                     <span asp-validation-for="Input.AccentColour"></span>
                     <small style="color:var(--dash-muted,#666);">@L["Hex colour used for buttons, links, and highlights on your career pages."]</small>
@@ -116,14 +116,16 @@
 
                 <label class="span-two">
                     <span>@L["Intro headline"]</span>
-                    <input asp-for="Input.IntroHeadline" maxlength="200" placeholder="@L["e.g. Join our team and make an impact"]" />
+                    <input asp-for="Input.IntroHeadline" maxlength="200" placeholder="@L["Careers at {0}", Model.CompanyName]" />
                     <span asp-validation-for="Input.IntroHeadline"></span>
+                    <small style="color:var(--dash-muted,#666);">@L["Optional. Leave blank to automatically show “Careers at {0}” and stay synced when the company name changes.", Model.CompanyName]</small>
                 </label>
 
                 <label class="span-two">
                     <span>@L["Intro text / About our company"]</span>
-                    <textarea asp-for="Input.IntroText" rows="4" maxlength="2000" placeholder="@L["Tell candidates what makes working at your company special..."]"></textarea>
+                    <textarea asp-for="Input.IntroText" rows="4" maxlength="2000" placeholder="@L["Explore exciting career opportunities and grow with our team at {0}.", Model.CompanyName]"></textarea>
                     <span asp-validation-for="Input.IntroText"></span>
+                    <small style="color:var(--dash-muted,#666);">@L["Optional. Leave blank to use the default introduction with your current company name."]</small>
                 </label>
 
                 <label>

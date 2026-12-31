@@ -38,10 +38,17 @@
     </div>
     @if (Model.CanViewCycle)
     {
-        <a class="button-secondary" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
-           asp-route-section="appraisal-cycles" asp-route-Mode="cycle" asp-route-Id="@round.CycleId">
-            @await Html.PartialAsync("_CorporateKpiIcon", "calendar") @L["View appraisal cycle"]
+        <a class="button-secondary" data-smooth-navigation="off" aria-haspopup="dialog"
+           data-feedback-cycle-preview="@Url.Page("/Dashboard/Appraisals", "CyclePreview", new { roleDashboard = Model.Definition.Slug, section = "appraisal-cycles", FocusCycleId = round.CycleId })"
+           asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
+           asp-route-section="appraisal-cycles" asp-route-FocusCycleId="@round.CycleId">
+            @await Html.PartialAsync("_CorporateKpiIcon", "calendar")
+            <span data-cycle-link-label>@L["View appraisal cycle"]</span>
+            <span data-cycle-link-loading role="status">@L["Loading…"]</span>
         </a>
+        @await Html.PartialAsync("_AppraisalCreateDialog")
+        @await Html.PartialAsync("_AppraisalParticipantProgressDialog")
+        <span data-feedback-cycle-error role="alert" hidden>@L["The page could not be opened. Your current page is still here."]</span>
     }
 </nav>
 <section class="feedback-card detail-hero">

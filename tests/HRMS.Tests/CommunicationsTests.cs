@@ -22,7 +22,7 @@ namespace HRMS.Tests;
 public sealed class CommunicationAudienceQueryTests
 {
     [Fact]
-    public void Employee_visibility_and_recipients_translate_department_filters()
+    public void Employee_visibility_and_recipients_translate_audience_filters()
     {
         using var db = new HrmsLogin.Data.HrmsDbContext(new DbContextOptionsBuilder<HrmsLogin.Data.HrmsDbContext>()
             .UseSqlServer("Server=localhost;Database=QueryTranslationOnly;Integrated Security=true").Options);
@@ -35,6 +35,8 @@ public sealed class CommunicationAudienceQueryTests
 
         Assert.Contains("communication_audience_department", visibility);
         Assert.Contains("communication_audience_department", recipients);
+        Assert.Contains("communication_audience_recipient", visibility);
+        Assert.Contains("communication_audience_recipient", recipients);
     }
 }
 
@@ -72,7 +74,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             db.UserRoles.Add(new UserRole { UserId = userId, RoleId = adminRole.Id, ValidFrom = new DateOnly(2020, 1, 1) });
             await db.SaveChangesAsync();
             await db.Database.ExecuteSqlRawAsync("""
-                DROP TABLE dbo.communication_audience_department, dbo.communication_read, dbo.communication_history, dbo.communication_file,
+                DROP TABLE dbo.communication_audience_recipient, dbo.communication_audience_department, dbo.communication_read, dbo.communication_history, dbo.communication_file,
                     dbo.communication_delivery, dbo.communication_audience, dbo.communication_templates, dbo.communication_items;
                 """);
             var migration = await File.ReadAllTextAsync(Path.Combine(root, "Database/209_Communications.sql"));
@@ -81,6 +83,9 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             var audienceMigration = await File.ReadAllTextAsync(Path.Combine(root, "Database/211_CommunicationAudienceAndAcknowledgements.sql"));
             await db.Database.ExecuteSqlRawAsync(audienceMigration);
             await db.Database.ExecuteSqlRawAsync(audienceMigration);
+            var individualMigration = await File.ReadAllTextAsync(Path.Combine(root, "Database/233_AnnouncementIndividualRecipients.sql"));
+            await db.Database.ExecuteSqlRawAsync(individualMigration);
+            await db.Database.ExecuteSqlRawAsync(individualMigration);
             Assert.Equal(3, await db.Set<CommunicationTemplate>().CountAsync());
         }
 
@@ -207,13 +212,52 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         };
         using (var scheduled = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(scheduledData)))
             Assert.Equal(HttpStatusCode.Redirect, scheduled.StatusCode);
+        // Select an employee outside the original department audience.
+        const string individualTitle = "Individual announcement";
+        Assert.Contains("comms-excluded@example.com", admin);
+        var individualData = new Dictionary<string, string>(data)
+        {
+            ["Input.Title"] = individualTitle, ["Input.RecipientUserIds"] = excludedUserId.ToString()
+        };
+        using (var mixed = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(individualData)))
+        {
+            Assert.Equal(HttpStatusCode.OK, mixed.StatusCode);
+            Assert.Contains("Select only available individual recipients", await mixed.Content.ReadAsStringAsync());
+        }
+        individualData.Remove("Input.DepartmentIds");
+        using (var targeted = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(individualData)))
+            Assert.Equal(HttpStatusCode.Redirect, targeted.StatusCode);
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HrmsLogin.Data.HrmsDbContext>();
+            var service = scope.ServiceProvider.GetRequiredService<CommunicationsService>();
+            var item = await db.Set<CommunicationItem>().SingleAsync(i => i.Title == individualTitle);
+            ClaimsPrincipal EmployeePrincipal(long id) => new(new ClaimsIdentity([
+                new Claim(ClaimTypes.NameIdentifier, id.ToString()),
+                new Claim(CompanyClaims.CompanyId, company.Id.ToString())
+            ], "CommsTest"));
+            var selected = await service.DashboardAnnouncementsAsync(EmployeePrincipal(excludedUserId), [], default);
+            var unselected = await service.DashboardAnnouncementsAsync(EmployeePrincipal(userId), [], default);
+            Assert.Contains(selected.Recent, row => row.Id == item.Id && row.Unread);
+            Assert.DoesNotContain(unselected.Recent, row => row.Id == item.Id);
+            var notification = Assert.Single(await db.NotificationRecipients.Where(n => n.State == item.Id.ToString()).ToListAsync());
+            Assert.Equal(excludedUserId, notification.UserId);
+            var notificationAccess = ActivatorUtilities.CreateInstance<NotificationAccess>(scope.ServiceProvider);
+            Assert.True(await notificationAccess.CanViewAsync(notification, default));
+            notification.UserId = userId;
+            Assert.False(await notificationAccess.CanViewAsync(notification, default));
+            var email = Assert.Single(await db.Set<CommunicationDelivery>().Where(d => d.ItemId == item.Id).ToListAsync());
+            Assert.Equal(excludedUserId, email.UserId);
+        }
+
         using (var worker = new CommunicationsEmailWorker(host.Services.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new NotificationOptions()), Microsoft.Extensions.Logging.Abstractions.NullLogger<CommunicationsEmailWorker>.Instance))
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
             await worker.StartAsync(timeout.Token);
             await using var deliveryCheck = fixture.NewContext();
-            while (!await deliveryCheck.Set<CommunicationDelivery>().AnyAsync(delivery => delivery.State == "Sent", timeout.Token))
+            while (await deliveryCheck.Set<CommunicationDelivery>().CountAsync(delivery => delivery.State == "Sent", timeout.Token) < 2)
                 await Task.Delay(150, timeout.Token);
             await worker.StopAsync(timeout.Token);
 
@@ -223,6 +267,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             Assert.Contains("Planned maintenance", delivered.Html);
             Assert.Contains("View announcement", delivered.Html);
             Assert.DoesNotContain(mail.Messages, message => message.Subject == "Scheduled maintenance");
+            Assert.Equal("comms-excluded@example.com", Assert.Single(mail.Messages, message => message.Subject == individualTitle).To);
             Assert.Equal(1, await deliveryCheck.Set<CommunicationDelivery>().CountAsync(delivery => delivery.State == "Queued"));
         }
 

@@ -52,7 +52,7 @@
   "Couldn't save changes.": "无法保存更改。",
   "Create 360° round": "创建一轮 360° 反馈",
   "Create a draft appraisal cycle before assigning appraisals.": "分配评估前请先创建草稿评估周期。",
-  "Create an editable draft from this version.": "基于此版本创建可编辑草稿。",
+  "Create an editable draft from this version. Existing appraisals keep their current scoring rules.": "基于此版本创建可编辑草稿。现有绩效评估将继续使用当前的评分规则。",
   "Cycle actions": "周期操作",
   "Cycle lifecycle": "周期各阶段",
   "Cycle managers": "周期管理员",

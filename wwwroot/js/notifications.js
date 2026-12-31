@@ -64,7 +64,13 @@
             const row = node('article', '', 'notification-item' + (!item.read ? ' is-unread' : ''));
             row.dataset.notificationId = String(item.id);
             const url = recordUrl(item.url), link = node(url ? 'a' : 'div', '', 'notification-record');
-            if (url) link.href = url;
+            if (url) {
+                link.href = url;
+                if (item.category === 'communications') {
+                    link.dataset.announcementPreviewLink = '';
+                    link.setAttribute('aria-haspopup', 'dialog');
+                }
+            }
             const symbol = node('span', '', 'notification-symbol'); symbol.append(icon(iconPaths[item.category] || iconPaths.general));
             const main = node('div', '', 'notification-copy');
             if (!item.read) main.append(node('span', t('Unread.') + ' ', 'sr-only'));
@@ -100,7 +106,55 @@
         }
     }
     function statusFor(list) { return list.closest('[data-notification-centre]')?.querySelector('[data-notification-centre-status]') || root.querySelector('[data-notification-status]'); }
+    function formatAnnouncementDates(scope) {
+        for (const time of scope.querySelectorAll('[data-dashboard-announcement-date]')) {
+            const date = new Date(time.dateTime);
+            if (Number.isNaN(date.getTime())) continue;
+            const days = Math.floor(Math.max(0, Date.now() - date.getTime()) / 86400000);
+            time.textContent = days >= 7 ? t('{0} days ago', days) : relativeTime(date);
+            time.title = date.toLocaleString(document.documentElement.lang || undefined, {
+                dateStyle: 'long', timeStyle: 'short'
+            });
+        }
+    }
+    let announcementRequest = 0;
+    async function refreshAnnouncementPanel() {
+        const recent = document.querySelector('[data-dashboard-announcement-slot="recent"]');
+        if (!recent) return;
+        const tabContent = recent.hasAttribute('data-announcement-tab-content');
+        const query = new URLSearchParams({ handler: 'AnnouncementPanel', tabContent: String(tabContent) });
+        if (tabContent) {
+            formatAnnouncementDates(recent);
+            recent.setAttribute('aria-busy', 'true');
+        }
+        for (const id of (recent.dataset.featuredAnnouncements || '').split(',').filter(Boolean))
+            query.append('featured', id);
+        const currentRequest = ++announcementRequest;
+        try {
+            const response = await fetch(endpoint + '?' + query, {
+                credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html' }
+            });
+            if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html')) return;
+            const html = await response.text();
+            if (currentRequest !== announcementRequest || !recent.isConnected) return;
+            const next = new DOMParser().parseFromString(html, 'text/html');
+            if (tabContent) formatAnnouncementDates(next);
+            for (const slot of document.querySelectorAll('[data-dashboard-announcement-slot]')) {
+                const update = next.querySelector(`[data-announcement-update="${slot.dataset.dashboardAnnouncementSlot}"]`);
+                if (!update || slot.contains(document.activeElement)) continue;
+                const incoming = [...update.children];
+                const existing = [...slot.children];
+                if (incoming.length !== existing.length || incoming.some((child, index) => !child.isEqualNode(existing[index])))
+                    slot.replaceChildren(...incoming);
+            }
+        } catch {
+            // Preserve the visible announcements and retry on the next inbox refresh.
+        } finally {
+            if (tabContent && currentRequest === announcementRequest) recent.removeAttribute('aria-busy');
+        }
+    }
     async function refresh() {
+        void refreshAnnouncementPanel();
         const current = ++seq;
         try {
             const isOpen = toggle.getAttribute('aria-expanded') === 'true';
@@ -172,7 +226,97 @@
         const button = event.target.closest('[data-notification-read-all]');
         if (button) { button.disabled = true; try { await request('ReadAll', {}, true); await refresh(); } catch { (button.closest('[data-notification-centre]')?.querySelector('[data-notification-centre-status]') || root.querySelector('[data-notification-status]')).textContent = t('Could not mark notifications read.'); } finally { button.disabled = latestUnread === 0; } }
     });
-    document.addEventListener('hrms:page-ready', attachCentre);
+    let announcementPreviewRequest;
+    document.addEventListener('click', async event => {
+        const opener = event.target.closest('a[data-announcement-preview-link]');
+        if (!opener || event.defaultPrevented || event.button !== 0 ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+            typeof HTMLDialogElement.prototype.showModal !== 'function') return;
+        const url = new URL(opener.href);
+        if (url.origin !== location.origin) return;
+
+        event.preventDefault();
+        announcementPreviewRequest?.abort();
+        const request = new AbortController();
+        announcementPreviewRequest = request;
+        const fallbackFocus = root.contains(opener) ? toggle : document.querySelector('#workspace-announcements-tab');
+        const currentPage = location.href;
+        let dialog;
+        try {
+            url.searchParams.set('handler', 'Preview');
+            const response = await fetch(url, { signal: request.signal, credentials: 'same-origin', cache: 'no-store' });
+            if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html'))
+                throw new Error('Preview unavailable');
+            const markup = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (request.signal.aborted || currentPage !== location.href) return;
+            dialog = markup.querySelector('dialog[data-announcement-preview]');
+            if (!dialog) throw new Error('Preview unavailable');
+
+            dialog.addEventListener('close', () => {
+                dialog.remove();
+                const focusTarget = opener.isConnected && opener.getClientRects().length ? opener : fallbackFocus;
+                focusTarget?.focus({ preventScroll: true });
+            }, { once: true });
+            dialog.querySelector('[data-close-comms]')?.addEventListener('click', () => dialog.close());
+            const acknowledgement = dialog.querySelector('form[data-preview-acknowledged]');
+            acknowledgement?.addEventListener('submit', async event => {
+                event.preventDefault();
+                const button = acknowledgement.querySelector('button');
+                button.disabled = true;
+                const status = acknowledgement.querySelector('[role="status"]') || node('p', '', 'comms-muted');
+                status.setAttribute('role', 'status');
+                acknowledgement.append(status);
+                status.textContent = '';
+                try {
+                    const response = await fetch(acknowledgement.action, {
+                        method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' },
+                        body: new FormData(acknowledgement)
+                    });
+                    if (response.status !== 204) throw new Error('Acknowledgement unavailable');
+                    button.remove();
+                    status.textContent = acknowledgement.dataset.previewAcknowledged;
+                    scheduleRefresh();
+                } catch {
+                    status.textContent = t('Could not save. Please retry.');
+                    button.disabled = false;
+                }
+            });
+            document.body.append(dialog);
+            dialog.showModal();
+        } catch {
+            dialog?.remove();
+            if (!request.signal.aborted && currentPage === location.href) {
+                const error = node('dialog', '', 'comms-sheet comms-notification-preview');
+                error.setAttribute('aria-label', t('Announcements'));
+                const close = node('button', t('Close'), 'dashboard-button company-cancel-button');
+                close.type = 'button';
+                close.addEventListener('click', () => error.close());
+                error.append(node('p', t('Could not load notifications. Please try again.')), close);
+                error.addEventListener('close', () => {
+                    error.remove();
+                    (opener.isConnected ? opener : fallbackFocus)?.focus({ preventScroll: true });
+                }, { once: true });
+                document.body.append(error);
+                error.showModal();
+            }
+            return;
+        }
+
+        try {
+            url.searchParams.set('handler', 'Read');
+            const read = await fetch(url, {
+                method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                headers: { 'RequestVerificationToken': root.dataset.token }
+            });
+            if (read.status === 204) scheduleRefresh();
+        } catch {
+            // Keep the notice open. A future open can retry recording the read.
+        }
+    });
+    document.addEventListener('hrms:page-ready', () => {
+        attachCentre();
+        void refreshAnnouncementPanel();
+    });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRefresh(); });
     window.addEventListener('online', scheduleRefresh);
     async function startHub() {

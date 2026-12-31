@@ -14,7 +14,7 @@
             data-person-grade="@gradeDescription" data-person-manager="@row.ReportsTo" data-person-issue="@row.Issue" data-profile-url="@Model.ProfileUrl">
         <span class="reporting-avatar" aria-hidden="true">
             <span>@(initials.Length > 0 ? initials : "?")</span>
-            @if (photo is not null) { <img src="@photo" alt="" referrerpolicy="no-referrer" draggable="false" /> }
+            @if (photo is not null) { <img src="@photo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" /> }
         </span>
         <span class="reporting-node-text">
             <strong title="@(Model.PositionView ? person.Position : person.Name)">@(Model.PositionView ? person.Position : person.Name)</strong>

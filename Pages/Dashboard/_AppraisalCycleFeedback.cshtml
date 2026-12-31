@@ -10,7 +10,7 @@
     <header class="cycle-section-heading">
         <div><h2>@L["Feedback"]</h2><p>@L["Supporting perspectives for this cycle. Official scores and feedback release stay separate."]</p></div>
         @if (canCreate)
-        { <a class="dashboard-button company-primary-button cycle-flat-primary" href="@Model.FeedbackLink(create: true)">@L["Create feedback round"]</a> }
+        { <a class="dashboard-button company-primary-button cycle-flat-primary" href="@Model.FeedbackLink(create: true)" data-cycle-create-feedback data-smooth-navigation="off" aria-haspopup="dialog">@L["Create feedback round"]</a> }
     </header>
     @if (rounds.Any(group => group.First().State is "DRAFT" or "OPEN"))
     {

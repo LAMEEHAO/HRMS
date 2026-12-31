@@ -319,8 +319,14 @@
                                             @if (application.FromDate.Date == application.ToDate.Date)
                                             {
                                                 @application.FromDate.ToString("dd MMM yyyy")
-                                            }
-                                            else
+                                                -
+                                                @application.ToDate.ToString("dd MMM yyyy")
+                                            </span>
+                                        }
+                                        @if (Model.LeaveYearTags.TryGetValue(application.Id, out var yearTags))
+                                        {
+                                            var split = yearTags.Count > 1;
+                                            @foreach (var tag in yearTags)
                                             {
                                                 <span>@application.FromDate.ToString("dd MMM yyyy") - @application.ToDate.ToString("dd MMM yyyy")</span>
                                             }
@@ -440,189 +446,230 @@
                                                 </option>
                                             }
                                         }
-                                    </select>
-                                </label>
-                                <noscript>
-                                    <button type="submit" class="company-filter-button">@L["View Calendar"]</button>
-                                </noscript>
-                            </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
-                            <div class="module-calendar-scroll">
-                                <div class="module-calendar">
-                                    <div class="module-calendar-weekdays">
-                                        <div>@L["MON"]</div>
-                                        <div>@L["TUE"]</div>
-                                        <div>@L["WED"]</div>
-                                        <div>@L["THU"]</div>
-                                        <div>@L["FRI"]</div>
-                                        <div>@L["SAT"]</div>
-                                        <div>@L["SUN"]</div>
-                                    </div>
+            <section class="content-cards company-list-card module-calendar-card">
+                <header class="company-card-header">
+                    <div>
+                        <span>@L["Coverage calendar"]</span>
+                        <h2>
+                            @L["Leave Calendar — {0}", DateTime.Today.ToString("Y",
+                        System.Globalization.CultureInfo.CurrentUICulture)]
+                        </h2>
+                    </div>
+                    <small>@Model.SelectedBranchName</small>
+                </header>
 
-                                    <div class="module-calendar-grid">
-                                        @{
-                                            var year = DateTime.Today.Year;
-                                            var month = DateTime.Today.Month;
+                <form method="get" class="company-filter-bar module-filter-bar">
+                    <label>
+                        <span class="sr-only">@L["Branch"]</span>
+                        <select id="SelectedBranchId" name="SelectedBranchId" aria-label="@L["Filter calendar by branch"]"
+                                onchange="this.form.submit()">
+                            <option value="">@L["All branches"]</option>
+                            @foreach (var branch in Model.Branches)
+                            {
+                                if (Model.SelectedBranchId == branch.Id)
+                                {
+                                    <option value="@branch.Id" selected>
+                                        @branch.SiteName
+                                    </option>
+                                }
+                                else
+                                {
+                                    <option value="@branch.Id">
+                                        @branch.SiteName
+                                    </option>
+                                }
+                            }
+                        </select>
+                    </label>
+                    <noscript>
+                        <button type="submit" class="company-filter-button">@L["View Calendar"]</button>
+                    </noscript>
+                </form>
 
-                                            var firstDay =
-                                                new DateTime(year, month, 1);
+                <div class="module-calendar-scroll">
+                    <div class="module-calendar">
+                        <div class="module-calendar-weekdays">
+                            <div>@L["MON"]</div>
+                            <div>@L["TUE"]</div>
+                            <div>@L["WED"]</div>
+                            <div>@L["THU"]</div>
+                            <div>@L["FRI"]</div>
+                            <div>@L["SAT"]</div>
+                            <div>@L["SUN"]</div>
+                        </div>
 
-                                            // Convert Sunday=0 to Monday=0
-                                            var startOffset =
-                                                ((int)firstDay.DayOfWeek + 6) % 7;
+                        <div class="module-calendar-grid">
+                            @{
+                                var year = DateTime.Today.Year;
+                                var month = DateTime.Today.Month;
 
-                                            var daysInMonth =
-                                                DateTime.DaysInMonth(year, month);
+                                var firstDay =
+                                    new DateTime(year, month, 1);
 
-                                            // Empty cells before the first day of the month
-                                            for (int i = 0; i < startOffset; i++)
+                                // Convert Sunday=0 to Monday=0
+                                var startOffset =
+                                    ((int)firstDay.DayOfWeek + 6) % 7;
+
+                                var daysInMonth =
+                                    DateTime.DaysInMonth(year, month);
+
+                                // Empty cells before the first day of the month
+                                for (int i = 0; i < startOffset; i++)
+                                {
+                                    <div class="module-calendar-day empty"></div>
+                                }
+
+                                for (int day = 1; day <= daysInMonth; day++)
+                                {
+                                    var currentDate =
+                                        new DateTime(year, month, day);
+
+                                    var leaves =
+                                        Model.LeaveEntries
+                                            .Where(x => x.Date.Date == currentDate.Date)
+                                            .ToList();
+
+                                    <div class="module-calendar-day @(day == DateTime.Today.Day ? "today" : "")">
+                                        <div class="day-number">
+                                            @day
+                                            @if (day == DateTime.Today.Day)
                                             {
-                                                <div class="module-calendar-day empty"></div>
+                                                <span>@L["Today"]</span>
                                             }
+                                        </div>
 
-                                            for (int day = 1; day <= daysInMonth; day++)
-                                            {
-                                                var currentDate =
-                                                    new DateTime(year, month, day);
-
-                                                var leaves =
-                                                    Model.LeaveEntries
-                                                        .Where(x => x.Date.Date == currentDate.Date)
-                                                        .ToList();
-
-                                                <div class="module-calendar-day @(day == DateTime.Today.Day ? "today" : "")">
-                                                    <div class="day-number">
-                                                        @day
-                                                        @if (day == DateTime.Today.Day)
-                                                        {
-                                                            <span>@L["Today"]</span>
-                                                        }
-                                                    </div>
-
-                                                    @foreach (var leave in leaves)
-                                                    {
-                                                        var leaveTypeConfig = Model.LeaveTypes
-                                                            .FirstOrDefault(x =>
-                                                                string.Equals(
-                                                                    x.Name?.Trim(),
-                                                                    leave.LeaveType?.Trim(),
-                                                                    StringComparison.OrdinalIgnoreCase));
-
-                                                        string leaveColor;
-
-                                                        // -------------------------------------------------
-                                                        // STANDARD LEAVE
-                                                        // Use the color configured in Leave Setup.
-                                                        // -------------------------------------------------
-                                                        if (leaveTypeConfig?.IsStandardLeave == true)
-                                                        {
-                                                            leaveColor = leaveTypeConfig.ColorCode;
-
-                                                            if (string.IsNullOrWhiteSpace(leaveColor))
-                                                            {
-                                                                leaveColor = "#64748B";
-                                                            }
-                                                        }
-                                                        // -------------------------------------------------
-                                                        // UNPAID LEAVE
-                                                        // Hard-coded color.
-                                                        // -------------------------------------------------
-                                                        else if (leaveTypeConfig?.IsPaid == false)
-                                                        {
-                                                            leaveColor = "#DC2626";
-                                                        }
-                                                        // -------------------------------------------------
-                                                        // OTHER PAID LEAVE
-                                                        // Hard-coded color.
-                                                        // -------------------------------------------------
-                                                        else
-                                                        {
-                                                            leaveColor = "#2563EB";
-                                                        }
-
-                                                        <div class="module-leave-entry"
-                                                             style="background-color: @leaveColor; border-left-color: @leaveColor;">
-                                                            @leave.EmployeeName · @leave.ShortCode
-                                                        </div>
-                                                    }
-                                                </div>
-                                            }
-
-                                            // Fill remaining cells
-                                            var totalCells =
-                                                startOffset + daysInMonth;
-
-                                            var remaining =
-                                                (7 - (totalCells % 7)) % 7;
-
-                                            for (int i = 0; i < remaining; i++)
-                                            {
-                                                <div class="module-calendar-day empty"></div>
-                                            }
-                                        }
-                                    </div>
-
-                                    <div class="module-calendar-legend">
-                                        @foreach (var leaveType in Model.LeaveTypes
-                                            .Where(x => x.IsStandardLeave && x.IsActive)
-                                            .OrderBy(x => x.Name))
+                                        @foreach (var leave in leaves)
                                         {
-                                            var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
-                                                ? "#64748B"
-                                                : leaveType.ColorCode;
+                                            var leaveTypeConfig = Model.LeaveTypes
+                                                .FirstOrDefault(x =>
+                                                    string.Equals(
+                                                        x.Name?.Trim(),
+                                                        leave.LeaveType?.Trim(),
+                                                        StringComparison.OrdinalIgnoreCase));
 
-                                            <div class="module-legend-item">
-                                                <span class="module-legend-box" style="background-color: @color;"></span>
-                                                @L[leaveType.Name]
+                                            string leaveColor;
+
+                                            // -------------------------------------------------
+                                            // STANDARD LEAVE
+                                            // Use the color configured in Leave Setup.
+                                            // -------------------------------------------------
+                                            if (leaveTypeConfig?.IsStandardLeave == true)
+                                            {
+                                                leaveColor = leaveTypeConfig.ColorCode;
+
+                                                if (string.IsNullOrWhiteSpace(leaveColor))
+                                                {
+                                                    leaveColor = "#64748B";
+                                                }
+                                            }
+                                            // -------------------------------------------------
+                                            // UNPAID LEAVE
+                                            // Hard-coded color.
+                                            // -------------------------------------------------
+                                            else if (leaveTypeConfig?.IsPaid == false)
+                                            {
+                                                leaveColor = "#DC2626";
+                                            }
+                                            // -------------------------------------------------
+                                            // OTHER PAID LEAVE
+                                            // Hard-coded color.
+                                            // -------------------------------------------------
+                                            else
+                                            {
+                                                leaveColor = "#2563EB";
+                                            }
+
+                                            <div class="module-leave-entry"
+                                                 style="background-color: @leaveColor; border-left-color: @leaveColor;">
+                                                @leave.EmployeeName · @leave.ShortCode
                                             </div>
                                         }
-
-                                        <div class="module-legend-item">
-                                            <span class="module-legend-box" style="background-color: #2563EB;"></span>
-                                            @L["Other Leaves"]
-                                        </div>
-
-                                        <div class="module-legend-item">
-                                            <span class="module-legend-box" style="background-color: #DC2626;"></span>
-                                            @L["Unpaid Leaves"]
-                                        </div>
                                     </div>
+                                }
+
+                                // Fill remaining cells
+                                var totalCells =
+                                    startOffset + daysInMonth;
+
+                                var remaining =
+                                    (7 - (totalCells % 7)) % 7;
+
+                                for (int i = 0; i < remaining; i++)
+                                {
+                                    <div class="module-calendar-day empty"></div>
+                                }
+                            }
+                        </div>
+
+                        <div class="module-calendar-legend">
+                            @foreach (var leaveType in Model.LeaveTypes
+                                .Where(x => x.IsStandardLeave && x.IsActive)
+                                .OrderBy(x => x.Name))
+                            {
+                                var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
+                                    ? "#64748B"
+                                    : leaveType.ColorCode;
+
+                                <div class="module-legend-item">
+                                    <span class="module-legend-box" style="background-color: @color;"></span>
+                                    @L[leaveType.Name]
                                 </div>
+                            }
+
+                            <div class="module-legend-item">
+                                <span class="module-legend-box" style="background-color: #2563EB;"></span>
+                                @L["Other Leaves"]
                             </div>
-                        </section>
+
+                            <div class="module-legend-item">
+                                <span class="module-legend-box" style="background-color: #DC2626;"></span>
+                                @L["Unpaid Leaves"]
+                            </div>
+                        </div>
                     </div>
                 </div>
+            </section>
+        </div>
+    </div>
 
-                @if (TempData["Error"] != null)
-                {
-                    <div id="leaveErrorMessage" data-toast="error" data-message="@TempData["Error"]">
-                    </div>
+    @if (TempData["Error"] != null)
+    {
+        <div id="leaveErrorMessage" data-toast="error" data-message="@TempData["Error"]">
+        </div>
+    }
+
+    @if (TempData["Success"] != null)
+    {
+        <div id="leaveSuccessMessage" data-toast="success" data-message="@TempData["Success"]">
+        </div>
+    }
+
+    @section Scripts {
+        <script>
+            document.addEventListener("DOMContentLoaded", function () {
+
+                const errorMessage =
+                    document.getElementById("leaveErrorMessage");
+
+                if (errorMessage) {
+                    if (!errorMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
                 }
 
-                @if (TempData["Success"] != null)
-                {
-                    <div id="leaveSuccessMessage" data-toast="success" data-message="@TempData["Success"]">
-                    </div>
+                const successMessage =
+                    document.getElementById("leaveSuccessMessage");
+
+                if (successMessage) {
+                    if (!successMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
                 }
 
-                @section Scripts {
-                    <script>
-                        document.addEventListener("DOMContentLoaded", function () {
-
-                            const errorMessage =
-                                document.getElementById("leaveErrorMessage");
-
-                            if (errorMessage) {
-                                if (!errorMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
-                            }
-
-                            const successMessage =
-                                document.getElementById("leaveSuccessMessage");
-
-                            if (successMessage) {
-                                if (!successMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
-                            }
-
-                        });
-                    </script>
-                }
+            });
+        </script>
+    }
