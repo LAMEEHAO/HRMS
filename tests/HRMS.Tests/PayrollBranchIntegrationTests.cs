@@ -82,7 +82,7 @@ public sealed partial class LeavePayrollMergeTests
         var prior = new EmployeePcbHistory { EmployeeId = employee.Id, TaxYear = 2026, TaxMonth = 10, MtdPaid = 1m };
         db.Add(prior);
         await db.SaveChangesAsync();
-        var service = new PayrollCalculationService(db, new WorkingCalendarService(db), new EpfScheduleService(db));
+        var service = new PayrollCalculationService(db, new WorkingCalendarService(db), new EpfScheduleService(db), new ContributionScheduleService(db));
 
         var fresh = await service.LoadRunInputsAsync([employee.Id], start, end, null, default);
         var refresh = await service.LoadRunInputsAsync([employee.Id], start, end, currentRun.PayrollRunID, default);
