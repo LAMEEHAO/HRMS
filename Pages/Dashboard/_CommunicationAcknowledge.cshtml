@@ -8,8 +8,7 @@
     else
     {
         <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Acknowledge"
-              asp-all-route-data="@Model.Workspace.Routes(Model.Item.Id, area: "employee")"
-              data-preview-acknowledged="@L["Acknowledged"]">
+              asp-all-route-data="@Model.Workspace.Routes(Model.Item.Id, area: "employee")">
             <button class="dashboard-button company-cancel-button">Acknowledge reading</button>
         </form>
     }

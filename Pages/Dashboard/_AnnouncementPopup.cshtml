@@ -5,7 +5,6 @@
     var workspace = Model.Workspace;
     var preview = ViewData["AnnouncementPreview"] is true;
     var detail = Model.Detail;
-    var canAcknowledge = workspace.CanAcknowledge && workspace.PublishedForReading(detail);
     var date = workspace.ShownDate(detail);
     var popupId = $"announcement-detail-{detail.Id}";
     var closeLink = Model.DeepLink
@@ -38,7 +37,7 @@
         </button>
     </header>
     <div class="comms-announcement-content">
-        <div class="comms-message">@detail.Message</div>
+        <div class="comms-message comms-announcement-message">@detail.Message</div>
         @if (imageFiles.Length > 0)
         {
             <div class="comms-inline-gallery @(imageFiles.Length == 1 ? "is-single" : null)">
@@ -79,17 +78,13 @@
             </section>
         }
     </div>
-    @if (preview || canAcknowledge)
+    @if (preview)
     {
         <footer class="comms-announcement-footer">
-            @if (preview)
-            {
-                <a class="comms-announcement-view-all" asp-page="/Dashboard/Communications"
-                   asp-all-route-data="@workspace.Routes(area: "employee", clear: true)">
-                    @L["View all announcements"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
-                </a>
-            }
-            @await Html.PartialAsync("_CommunicationAcknowledge", (workspace, detail))
+            <a class="comms-announcement-view-all" asp-page="/Dashboard/Communications"
+               asp-all-route-data="@workspace.Routes(area: "employee", clear: true)">
+                @L["View all announcements"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
+            </a>
         </footer>
     }
 </dialog>

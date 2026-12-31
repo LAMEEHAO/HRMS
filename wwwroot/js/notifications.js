@@ -258,29 +258,6 @@
                 focusTarget?.focus({ preventScroll: true });
             }, { once: true });
             dialog.querySelector('[data-close-comms]')?.addEventListener('click', () => dialog.close());
-            const acknowledgement = dialog.querySelector('form[data-preview-acknowledged]');
-            acknowledgement?.addEventListener('submit', async event => {
-                event.preventDefault();
-                const button = acknowledgement.querySelector('button');
-                button.disabled = true;
-                const status = acknowledgement.querySelector('[role="status"]') || node('p', '', 'comms-muted');
-                status.setAttribute('role', 'status');
-                acknowledgement.append(status);
-                status.textContent = '';
-                try {
-                    const response = await fetch(acknowledgement.action, {
-                        method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' },
-                        body: new FormData(acknowledgement)
-                    });
-                    if (response.status !== 204) throw new Error('Acknowledgement unavailable');
-                    button.remove();
-                    status.textContent = acknowledgement.dataset.previewAcknowledged;
-                    scheduleRefresh();
-                } catch {
-                    status.textContent = t('Could not save. Please retry.');
-                    button.disabled = false;
-                }
-            });
             document.body.append(dialog);
             dialog.showModal();
         } catch {

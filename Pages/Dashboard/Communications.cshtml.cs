@@ -384,12 +384,6 @@ public sealed class CommunicationsModel(
         Attachments = await db.Set<CommunicationFile>().AsNoTracking().Where(file => file.ItemId == id)
             .OrderByDescending(file => file.Main)
             .Select(file => new AttachmentRow(file.Id, file.Name, file.Main, file.Size)).ToListAsync(ct);
-        CanAcknowledge = await communications.ActiveAccounts().AnyAsync(account =>
-            account.CompanyId == Access.CompanyId && account.Id == Access.UserId, ct);
-        if (CanAcknowledge && await db.Set<CommunicationRead>().AnyAsync(read =>
-            read.ItemId == id && read.UserId == Access.UserId && read.AcknowledgedAt != null, ct))
-            Acknowledged = new HashSet<Guid> { id };
-
         ViewData["AnnouncementPreview"] = true;
         return Partial("_AnnouncementPopup", (this, item, false));
     }
