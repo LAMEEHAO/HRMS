@@ -23,6 +23,9 @@
                 Going away? Choose a backup approver →
             </a>
         </div>
+        <span class="access-badge">
+            @L["{0} pending", Model.Summary.PendingApproval + Model.CancellationRows.Count]
+        </span>
     </header>
 
     <section class="company-metric-grid cols-4" aria-label="@L["Leave approval summary"]">
@@ -43,7 +46,8 @@
                     <polyline points="20 6 9 17 4 12"></polyline>
                 </svg>
             </span>
-            <div><strong>@Model.Summary.ApprovedCurrMonth</strong><small>@L["Approved ({0})", DateTime.Today.ToString("MMMM", System.Globalization.CultureInfo.CurrentUICulture)]</small></div>
+            <div><strong>@Model.Summary.ApprovedCurrMonth</strong><small>@L["Approved ({0})",
+                                                                        DateTime.Today.ToString("MMMM", System.Globalization.CultureInfo.CurrentUICulture)]</small></div>
             </article>
             <article>
                 <span class="company-metric-icon total">
@@ -99,11 +103,207 @@
                                 <tr>
                                     <td colspan="8">
                                         <div class="company-empty"><span>✓</span><strong>@L["No leave requests"]</strong><small>@L["There are no leave requests to review right now."]</small></div>
+                                    </td>
+                                </tr>
+                            }
+                            @foreach (var application in Model.LeaveApplications)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="company-identity">
+                                            <span class="company-logo initials">@application.EmployeeInitials</span>
+                                            <div>
+                                                <strong>@application.EmployeeName</strong>
+                                                <small>@(application.EmployeePosition ?? L["unassigned"].Value)</small>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td>
+                                        <span class="company-status info"><i></i>@L[application.LeaveType]</span>
+                                    </td>
+
+                                    <td class="wrap" style="width: 10%;">
+                                        @if (application.FromDate.Date == application.ToDate.Date)
+                                        {
+                                            @application.FromDate.ToString("dd MMM yyyy")
+                                        }
+                                        else
+                                        {
+                                            <span>
+                                                @application.FromDate.ToString("dd MMM yyyy")
+                                                -
+                                                @application.ToDate.ToString("dd MMM yyyy")
+                                            </span>
+                                        }
+                                    </td>
+
+                                    <td class="num">@application.Days</td>
+
+                                    <td class="approval-reason" style="width: 5%;">@application.Reason</td>
+
+                                    <td class="num">
+                                        @if (Model.BalancesAfter.TryGetValue(application.Id, out var balancesAfter))
+                                        {
+                                            @foreach (var balance in balancesAfter)
+                                            {
+                                                <div class="@(balance.Remaining < 0 ? "module-negative" : "")">
+                                                    @(balancesAfter.Count > 1 ? $"{balance.Year} · " :
+                             "")@balance.Remaining.ToString("0.##") d
+                                                </div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">—</span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(application.AttachmentPath))
+                                        {
+                                            <a asp-page-handler="Attachment" asp-route-id="@application.Id" target="_blank" rel="noopener noreferrer"
+                                               class="module-link attachment-link">
+                                                @L["View"]
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">—</span>
+                                        }
+                                    </td>
+
+                                    <td class="approval-action">
+                                        @if (application.Status == "Approved")
+                                        {
+                                            <span class="company-status approved"><i></i>@L["Approved"]</span>
+                                        }
+                                        else if (application.Status == "Rejected")
+                                        {
+                                            <span class="company-status rejected"><i></i>@L["Rejected"]</span>
+                                        }
+                                        else
+                                        {
+                                            var flow = Model.FlowRequests.GetValueOrDefault(application.Id);
+
+                                            if (flow != null)
+                                            {
+                                                <div class="approval-flow">
+                                                    <div>
+                                                        <strong>@flow.FlowName</strong>
+                                                        &middot; @L["level {0} of {1}", flow.CurrentLevel, flow.TotalLevels]
+                                                    </div>
+                                                    <ul class="approval-flow-steps">
+                                                        @foreach (var step in flow.Steps)
+                                                        {
+                                                            <li class="@(step.Status == "Pending" ? "is-current" : "is-other")">
+                                                                @(step.Status switch
+                                                                {
+                                                                    "Approved" => "✓",
+                                                                    "Pending" => "●",
+                                                                    "Rejected" => "✕",
+                                                                    "Skipped" => "–",
+                                                                    _ => "○",
+                                                                })
+                                                                L@(step.LevelOrder) @step.LevelName
+                                                                <span>(@step.AssignedLabel)</span>
+                                                                @if (!string.IsNullOrEmpty(step.DecidedByName))
+                                                                {
+                                                                    <span>&mdash; @step.DecidedByName</span>
+                                                                }
+                                                            </li>
+                                                        }
+                                                    </ul>
+                                                </div>
+                                            }
+
+                                            if (!Model.CanApproveLeave)
+                                            {
+                                                <span class="module-muted">@L["View only"]</span>
+                                            }
+                                            else if (flow != null && !Model.CanDecide.Contains(application.Id))
+                                            {
+                                                var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
+
+                                                <div class="approval-flow-note">
+                                                    @if (Model.DecidedEarlier.Contains(application.Id))
+                                                    {
+                                                        <text>@L["You already approved an earlier level. A different approver must decide level {0} ({1}).", flow.CurrentLevel, waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
+                                                    }
+                                                    else
+                                                    {
+                                                        <text>@L["Waiting for {0}. Only the approver at this level can decide it.",
+                                                                                                                                                                                                                                waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
+                                                        }
+                                                    </div>
+                                                }
+                                                        else
+                                                {
+                                                    @if (Model.DecidingAsBackup.TryGetValue(application.Id, out var coveredFor))
+                                                    {
+                                                        <div class="approval-flow-note">You are deciding as backup for @coveredFor.</div>
+                                                    }
+                                                    <div class="approval-actions">
+                                                        <form method="post" asp-page-handler="Approve">
+                                                            <input type="hidden" name="id" value="@application.Id" />
+                                                            <button type="submit" class="ms-mini-button sm success btn-approve">
+                                                                <span>✓</span> @L["Approve"]
+                                                            </button>
+                                                        </form>
+
+                                                        <form method="post" asp-page-handler="Reject" class="module-inline-form">
+                                                            <input type="hidden" name="id" value="@application.Id" />
+                                                            <button type="submit" class="ms-mini-button sm danger btn-reject">
+                                                                <span>✕</span> @L["Reject"]
+                                                            </button>
+                                                            <input type="text" name="comment" placeholder="@L["Reason"]" class="module-cell-input"
+                                                                   required />
+                                                  
+                                                        </form>
+                                                    </div>
+                                                }
+                                            }
                                         </td>
                                     </tr>
                                 }
-                                @foreach (var application in Model.LeaveApplications)
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="content-cards company-list-card">
+                    <header class="company-card-header">
+                        <div><span>@L["Approved leave"]</span>
+                            <h2>@L["Cancellation Requests"]</h2>
+                        </div>
+                        <small>@L["{0} pending", Model.CancellationRows.Count]</small>
+                    </header>
+
+                    <div class="company-table-wrap">
+                        <table class="company-table">
+                            <thead>
+                                <tr>
+                                    <th>@L["Staff"]</th>
+                                    <th>@L["Type"]</th>
+                                    <th>@L["Dates"]</th>
+                                    <th class="num">@L["Days"]</th>
+                                    <th>@L["Request"]</th>
+                                    <th>@L["Action"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.CancellationRows.Any())
                                 {
+                                    <tr>
+                                        <td colspan="6">
+                                            <div class="company-empty"><span>✓</span><strong>@L["No cancellation requests"]</strong><small>@L["Nobody has asked to cancel approved leave."]</small></div>
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var row in Model.CancellationRows)
+                                {
+                                    var application = row.Application;
+                                    var flow = row.Request;
                                     <tr>
                                         <td>
                                             <div class="company-identity">
@@ -114,161 +314,107 @@
                                                 </div>
                                             </div>
                                         </td>
-
-                                        <td>
-                                            <span class="company-status info"><i></i>@L[application.LeaveType]</span>
-                                        </td>
-
-                                        <td class="wrap" style="width: 10%;">
+                                        <td><span class="company-status info"><i></i>@L[application.LeaveType]</span></td>
+                                        <td class="wrap">
                                             @if (application.FromDate.Date == application.ToDate.Date)
                                             {
                                                 @application.FromDate.ToString("dd MMM yyyy")
                                             }
                                             else
                                             {
-                                                <span>
-                                                    @application.FromDate.ToString("dd MMM yyyy")
-                                                    -
-                                                    @application.ToDate.ToString("dd MMM yyyy")
-                                                </span>
+                                                <span>@application.FromDate.ToString("dd MMM yyyy") - @application.ToDate.ToString("dd MMM yyyy")</span>
                                             }
                                         </td>
-
                                         <td class="num">@application.Days</td>
-
-                                        <td class="approval-reason" style="width: 5%;">@application.Reason</td>
-
-                                        <td class="num">
-                                            @if (Model.BalancesAfter.TryGetValue(application.Id, out var balancesAfter))
-                                            {
-                                                @foreach (var balance in balancesAfter)
-                                                {
-                                                    <div class="@(balance.Remaining < 0 ? "module-negative" : "")">
-                                                        @(balancesAfter.Count > 1 ? $"{balance.Year} · " : "")@balance.Remaining.ToString("0.##") d
-                                                    </div>
-                                                }
-                                            }
-                                            else
-                                            {
-                                                <span class="module-muted">—</span>
-                                            }
-                                        </td>
-
-                                        <td>
-                                            @if (!string.IsNullOrWhiteSpace(application.AttachmentPath))
-                                            {
-                                                <a asp-page-handler="Attachment" asp-route-id="@application.Id" target="_blank" rel="noopener noreferrer"
-                                                   class="module-link attachment-link">
-                                                    @L["View"]
-                                                </a>
-                                            }
-                                            else
-                                            {
-                                                <span class="module-muted">—</span>
-                                            }
-                                        </td>
-
+                                        <td class="approval-reason">@flow.Summary</td>
                                         <td class="approval-action">
-                                            @if (application.Status == "Approved")
-                                            {
-                                                <span class="company-status approved"><i></i>@L["Approved"]</span>
-                                            }
-                                            else if (application.Status == "Rejected")
-                                            {
-                                                <span class="company-status rejected"><i></i>@L["Rejected"]</span>
-                                            }
-                                            else
-                                            {
-                                                var flow = Model.FlowRequests.GetValueOrDefault(application.Id);
-
-                                                if (flow != null)
-                                                {
-                                                    <div class="approval-flow">
-                                                        <div>
-                                                            <strong>@flow.FlowName</strong>
-                                                            &middot; @L["level {0} of {1}", flow.CurrentLevel, flow.TotalLevels]
-                                                        </div>
-                                                        <ul class="approval-flow-steps">
-                                                            @foreach (var step in flow.Steps)
+                                            <div class="approval-flow">
+                                                <div>
+                                                    <strong>@flow.FlowName</strong>
+                                                    &middot; @L["level {0} of {1}", flow.CurrentLevel, flow.TotalLevels]
+                                                </div>
+                                                <ul class="approval-flow-steps">
+                                                    @foreach (var step in flow.Steps)
+                                                    {
+                                                        <li class="@(step.Status == "Pending" ? "is-current" : "is-other")">
+                                                            @(step.Status switch
                                                             {
-                                                                <li class="@(step.Status == "Pending" ? "is-current" : "is-other")">
-                                                                    @(step.Status switch
-                                                                    {
-                                                                        "Approved" => "✓",
-                                                                        "Pending" => "●",
-                                                                        "Rejected" => "✕",
-                                                                        "Skipped" => "–",
-                                                                        _ => "○",
-                                                                    })
-                                                                    L@(step.LevelOrder) @step.LevelName
-                                                                    <span>(@step.AssignedLabel)</span>
-                                                                    @if (!string.IsNullOrEmpty(step.DecidedByName))
-                                                                    {
-                                                                        <span>&mdash; @step.DecidedByName</span>
-                                                                    }
-                                                                </li>
+                                                                "Approved" => "✓",
+                                                                "Pending" => "●",
+                                                                "Rejected" => "✕",
+                                                                "Skipped" => "–",
+                                                                _ => "○",
+                                                            })
+                                                            L@(step.LevelOrder) @step.LevelName
+                                                            <span>(@step.AssignedLabel)</span>
+                                                            @if (!string.IsNullOrEmpty(step.DecidedByName))
+                                                            {
+                                                                <span>&mdash; @step.DecidedByName</span>
                                                             }
-                                                        </ul>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            </div>
+
+                                            @if (!Model.CanApproveLeave)
+                                            {
+                                                <span class="module-muted">@L["View only"]</span>
+                                            }
+                                            else if (!Model.CancellationCanDecide.Contains(flow.Id))
+                                            {
+                                                var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
+                                                <div class="approval-flow-note">
+                                                    @if (Model.CancellationDecidedEarlier.Contains(flow.Id))
+                                                    {
+                                                        <text>@L["You already approved an earlier level. A different approver must decide level {0} ({1}).", flow.CurrentLevel, waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
+                                                    }
+                                                    else
+                                                    {
+                                                        <text>@L["Waiting for {0}. Only the approver at this level can decide it.",
+                                                                                                                                                                                                                                waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
+                                                        }
                                                     </div>
                                                 }
-
-                                                if (!Model.CanApproveLeave)
+                            else
                                                 {
-                                                    <span class="module-muted">@L["View only"]</span>
-                                                }
-                                                else if (flow != null && !Model.CanDecide.Contains(application.Id))
-                                                {
-                                                    var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
-
-                                                    <div class="approval-flow-note">
-                                                        @if (Model.DecidedEarlier.Contains(application.Id))
-                                                        {
-                                                            <text>@L["You already approved an earlier level. A different approver must decide level {0} ({1}).", flow.CurrentLevel, waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
-                                                            }
-                                                else
-                                                            {
-                                                                <text>@L["Waiting for {0}. Only the approver at this level can decide it.", waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
-                                                                }
-                                                            </div>
-                                                        }
-                                                        else
-                                                        {
-                                                            @if (Model.DecidingAsBackup.TryGetValue(application.Id, out var coveredFor))
-                                                            {
-                                                                <div class="approval-flow-note">You are deciding as backup for @coveredFor.</div>
-                                                            }
-                                                            <div class="approval-actions">
-                                                                <form method="post" asp-page-handler="Approve">
-                                                                    <input type="hidden" name="id" value="@application.Id" />
-                                                                    <button type="submit" class="ms-mini-button sm success btn-approve">
-                                                                        <span>✓</span> @L["Approve"]
-                                                                    </button>
-                                                                </form>
-
-                                                                <form method="post" asp-page-handler="Reject" class="module-inline-form">
-                                                                    <input type="hidden" name="id" value="@application.Id" />
-                                                                    <button type="submit" class="ms-mini-button sm danger btn-reject">
-                                                                        <span>✕</span> @L["Reject"]
-                                                                    </button>
-                                                                    <input type="text" name="comment" placeholder="@L["Reason"]" class="module-cell-input"
-                                                                           required />
-                                                  
-                                                                </form>
-                                                            </div>
-                                                        }
+                                                    @if (Model.CancellationAsBackup.TryGetValue(flow.Id, out var coveredFor))
+                                                    {
+                                                        <div class="approval-flow-note">@L["You are deciding as backup for {0}.", coveredFor]
+                                                        </div>
                                                     }
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
+                                                    <div class="approval-actions">
+                                                        <form method="post" asp-page-handler="ApproveCancellation"
+                                                              onsubmit="return confirm('@L["Approve this cancellation? The leave will be cancelled and the days returned to the balance."]');">
+                                                            <input type="hidden" name="requestId" value="@flow.Id" />
+                                                            <button type="submit" class="ms-mini-button sm success">
+                                                                <span>✓</span> @L["Approve"]
+                                                            </button>
+                                                        </form>
 
-                        <section class="content-cards company-list-card module-calendar-card">
-                            <header class="company-card-header">
-                                <div><span>@L["Coverage calendar"]</span>
-                                    <h2>@L["Leave Calendar — {0}", DateTime.Today.ToString("Y", System.Globalization.CultureInfo.CurrentUICulture)]</h2>
+                                                        <form method="post" asp-page-handler="RejectCancellation"
+                                                              class="module-inline-form">
+                                                            <input type="hidden" name="requestId" value="@flow.Id" />
+                                                            <button type="submit" class="ms-mini-button sm danger">
+                                                                <span>✕</span> @L["Reject"]
+                                                            </button>
+                                                            <input type="text" name="comment" placeholder="@L["Reason"]"
+                                                                   class="module-cell-input" required />
+                                                        </form>
+                                                    </div>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="content-cards company-list-card module-calendar-card">
+                        <header class="company-card-header">
+                            <div><span>@L["Coverage calendar"]</span>
+                                <h2>@L["Leave Calendar — {0}", DateTime.Today.ToString("Y",
+                                                                                                                                        System.Globalization.CultureInfo.CurrentUICulture)]</h2>
                                 </div>
                                 <small>@Model.SelectedBranchName</small>
                             </header>

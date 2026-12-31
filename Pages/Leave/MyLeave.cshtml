@@ -43,11 +43,15 @@
 
     @if (TempData["LeaveCancellationError"] is string cancellationError)
     {
-        <div class="company-alert error" role="alert"><p>@cancellationError</p></div>
+        <div class="company-alert error" role="alert">
+            <p>@cancellationError</p>
+        </div>
     }
     @if (TempData["LeaveCancellationSuccess"] is string cancellationSuccess)
     {
-        <div class="company-alert success" role="status"><p>@cancellationSuccess</p></div>
+        <div class="company-alert success" role="status">
+            <p>@cancellationSuccess</p>
+        </div>
     }
 
     @if (TempData["CarryMessage"] is string carryMsg)
@@ -88,7 +92,7 @@
                         <div class="carry-election-options">
                             <label class="module-check">
                                 <input type="radio" name="choice" value="Carry" checked="@(c.Choice == "Carry")" required />
-                                <span>@L["Carry forward {0} day(s)", c.WouldCarry.ToString("0.##")]@(c.WouldForfeit > 0 ? " · "                   + L["{0} forfeited", c.WouldForfeit.ToString("0.##")].Value : "")</span>
+                                <span>@L["Carry forward {0} day(s)", c.WouldCarry.ToString("0.##")]@(c.WouldForfeit > 0 ? " · "                          + L["{0} forfeited", c.WouldForfeit.ToString("0.##")].Value : "")</span>
                             </label>
                             <label class="module-check">
                                 <input type="radio" name="choice" value="Forfeit" checked="@(c.Choice == "Forfeit")" />
@@ -99,7 +103,7 @@
                             @if (c.Choice != null)
                             {
                                 <small class="module-muted">@L["Your choice: {0}", c.Choice == "Carry" ? L["Carry forward"].Value :
-                                                                                                L["Forfeit"].Value]</small>
+                                                                                                                                                                                                            L["Forfeit"].Value]</small>
                                 }
                                 <button type="submit" class="ms-mini-button sm primary">@L["Save choice"]
                                 </button>
@@ -154,7 +158,7 @@
                         <strong class="module-balance-value">
                             @(Math.Floor(leave.Remaining) + (leave.Remaining - Math.Floor(leave.Remaining) >= 0.5m ? 0.5m : 0m))
                             <span>/ @(Math.Floor(leave.Entitlement) + (leave.Entitlement - Math.Floor(leave.Entitlement) >= 0.5m
-                                                                                                                                                                                                                                    ? 0.5m : 0m)) d</span>
+                                                                                                                                                                                                                                                                                                                                    ? 0.5m : 0m)) d</span>
                             </strong>
                             <small>@L["{0} remaining", L[leave.LeaveType]]</small>
                             <div class="module-progress">
@@ -202,7 +206,7 @@
                                     @(Math.Floor(totalRemaining) +
                                         (totalRemaining - Math.Floor(totalRemaining) >= 0.5m ? 0.5m : 0m))
                                     <span>/ @(Math.Floor(totalEntitlement) + (totalEntitlement - Math.Floor(totalEntitlement) >= 0.5m ?
-                                                                                                                                                                                                                                                                                            0.5m : 0m)) d</span>
+                                                                                                                                                                                                                                                                                                                                                                                                                    0.5m : 0m)) d</span>
                                     </strong>
                                     <small>@L[group.Title]</small>
                                     <div class="module-progress">
@@ -243,7 +247,16 @@
                             <div><span>@L["History"]</span>
                                 <h2>@L["Leave History"]</h2>
                             </div>
-                            <small>@L["Leaves applied in {0}", DateTime.Today.Year]</small>
+                            <small>
+                                @if (Model.CurrentLeavePeriod != null)
+                                {
+                                    @L["Leave applications for {0}", Model.CurrentLeavePeriod.Label]
+                                    <span>
+                                        (@Model.CurrentLeavePeriod.Start.ToString("dd MMM yyyy")
+                                        - @Model.CurrentLeavePeriod.End.ToString("dd MMM yyyy"))
+                                    </span>
+                                }
+                            </small>
                         </header>
 
                         <div class="company-table-wrap">
@@ -261,9 +274,7 @@
                                 </thead>
                                 <tbody>
                                     @{
-                                        var currentYearApplications = Model.MyLeaveApplications
-                                            .Where(x => x.FromDate.Year == DateTime.Today.Year)
-                                            .ToList();
+                                        var currentYearApplications = Model.MyLeaveApplications;
                                     }
 
                                     @if (currentYearApplications.Any())
@@ -337,12 +348,37 @@
                                                     }
                                                 </td>
                                                 <td>
-                                                    @if (application.Status is "Pending" or "Approved")
+                                                    @if (Model.PendingCancellations.TryGetValue(
+                                                        application.Id,
+                                                        out var cancelRequest))
+                                                    {
+                                                        var waitingOn = cancelRequest.Steps
+                                                            .FirstOrDefault(s => s.LevelOrder == cancelRequest.CurrentLevel)
+                                                            ?.AssignedLabel;
+
+                                                        <span class="company-status pending">
+                                                            <i></i>
+                                                            @L["Cancellation awaiting {0}", waitingOn ?? "approver"]
+                                                        </span>
+                                                    }
+                                                    else if (application.Status is "Pending" or "Approved")
                                                     {
                                                         <details>
-                                                            <summary>@L["Cancel leave"]</summary>
+                                                            <summary>
+                                                                @(application.Status == "Approved"
+                                                                    ? L["Request cancellation"]
+                                                                    : L["Cancel leave"])
+                                                            </summary>
+
                                                             <form method="post" asp-page-handler="Cancel" asp-route-id="@application.Id">
-                                                                <button type="submit" class="dashboard-button company-cancel-button">@L["Confirm cancellation"]</button>
+
+                                                                <button type="submit" class="dashboard-button company-cancel-button">
+
+                                                                    @(application.Status == "Approved"
+                                                                        ? L["Send cancellation request"]
+                                                                        : L["Confirm cancellation"])
+
+                                                                </button>
                                                             </form>
                                                         </details>
                                                     }
@@ -355,7 +391,7 @@
                                         <tr>
                                             <td colspan="7">
                                                 <div class="company-empty"><span>⌕</span><strong>@L["No leave applications"]</strong><small>@L["No leave applications found for {0}.",
-                                                                                                                                                                                                DateTime.Today.Year]</small></div>
+                                                                                                                                                                                                                                                                                                                                                            DateTime.Today.Year]</small></div>
                                                 </td>
                                             </tr>
                                         }
