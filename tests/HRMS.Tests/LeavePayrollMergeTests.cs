@@ -148,6 +148,12 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         await db.Database.OpenConnectionAsync();
         await db.Database.ExecuteSqlRawAsync(
             "EXEC sys.sp_set_session_context @key=N'ApproveMergedBranchSetup',@value=1; CREATE TABLE dbo.hrms_setup_versions(version_key varchar(150) PRIMARY KEY);");
+        // Compatibility migration 179 also reads the legacy SQL-only entitlement tier table.
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE dbo.LeaveEntitlementTiers (
+                Id int IDENTITY PRIMARY KEY, LeaveTypeID int NOT NULL,
+                MinYearsOfService decimal(9,2) NOT NULL, Days decimal(18,2) NOT NULL);
+            """);
         foreach (var script in new[]
         {
             "Leave/143_LeaveAccrualTransactions.sql",
@@ -580,6 +586,78 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         await mine.OnPostCancelAsync(foreignClaim.Id);
         Assert.Equal("Pending", foreignClaim.Status);
         Assert.IsType<ForbidResult>(await mine.OnPostSubmitAsync("Travel", DateTime.Today, 10, "Wrong company", null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Approved_leave_updates_calendar_and_payroll_only_for_the_current_company(bool paid)
+    {
+        await using var db = fixture.NewContext();
+        var company = Company();
+        var priorCompany = Company();
+        db.AddRange(company, priorCompany);
+        await db.SaveChangesAsync();
+        var today = DateTime.Today;
+        var start = new DateTime(today.Year, today.Month, 1);
+        var end = start.AddMonths(1).AddDays(-1);
+        var day = Enumerable.Range(0, 7).Select(offset => start.AddDays(offset)).First(d => d.DayOfWeek == DayOfWeek.Tuesday);
+        var employee = new Employee { CompanyId = company.Id, EmployeeNo = "LEAVE-SMOKE", FullName = "Sample employee", DateOfJoining = new DateOnly(today.Year - 1, 1, 1), IsActive = true };
+        var type = new LeaveType { CompanyId = company.Id, Name = paid ? "Test paid leave" : "Test unpaid leave", IsPaid = paid, IsActive = true };
+        db.AddRange(employee, type);
+        db.Add(new LeavePeriod { CompanyId = company.Id, Label = today.Year, StartDate = new DateTime(today.Year, 1, 1), EndDate = new DateTime(today.Year, 12, 31) });
+        await db.SaveChangesAsync();
+        var user = new UserAccount { EmployeeId = employee.Id, Email = $"leave-{Guid.NewGuid():N}@example.invalid", IsActive = true };
+        var balance = new LeaveBalance { EmployeeID = employee.Id, LeaveTypeID = type.LeaveTypeID, Year = today.Year, TotalDays = 10 };
+        db.AddRange(user, balance, new EmployeeSalaryHistory { EmployeeId = employee.Id, EffectiveFrom = employee.DateOfJoining, BasicSalary = 2600m });
+        await db.SaveChangesAsync();
+        var request = new LeaveApplication { CompanyId = company.Id, UserId = user.Id.ToString(), EmployeeName = employee.FullName, LeaveType = type.Name, FromDate = day, ToDate = day, Status = "Pending", Days = 1, Reason = "Test only" };
+        db.Add(request);
+        await db.SaveChangesAsync();
+        var calendar = new WorkingCalendarService(db);
+        var payroll = new PayrollCalculationService(db, calendar, new EpfScheduleService(db));
+        var setup = new PayrollSetup { UnpaidLeaveBasis = "Fixed", UnpaidLeaveFixedDays = 26 };
+        Task<PayrollBreakdown> Breakdown() => payroll.GetBreakdownAsync(employee.Id, start, end, setup);
+        Task<List<DateTime>> Coverage() => LeaveCoverage.ReadAsync(db, calendar, company.Id, db.Employees.Where(e => e.Id == employee.Id), (date, _) => date, default);
+        Assert.Empty(await Coverage());
+        Assert.Equal(0m, (await Breakdown()).UnpaidLeaveDays);
+        var outcome = new LeaveApprovalOutcomeHandler(db, calendar, new LeaveYearService(db), new CompanyScope(company.Id));
+        Assert.Null(await outcome.ApplyAsync(new ApprovalFlowRequest { CompanyId = company.Id, ApplicantEmployeeId = employee.Id, ApplicantUserId = user.Id, EntityId = request.Id }, true, user.Id, null, default));
+        await db.SaveChangesAsync();
+        Assert.Equal(1m, balance.UsedDays);
+        Assert.Equal(day, Assert.Single(await Coverage()));
+        var applied = await Breakdown();
+        Assert.Equal(paid ? 0m : 1m, applied.UnpaidLeaveDays);
+        Assert.Equal(paid ? 0m : 100m, applied.UnpaidLeaveTotal);
+        if (!paid)
+        {
+            // Seed a retained application from the employee's previous company.
+            db.Add(new LeaveApplication { CompanyId = priorCompany.Id, UserId = user.Id.ToString(), EmployeeName = employee.FullName, LeaveType = type.Name, FromDate = day.AddDays(1), ToDate = day.AddDays(1), Status = "Approved", Days = 1, Reason = "Previous company" });
+            await db.SaveChangesAsync();
+            Assert.Equal(day, Assert.Single(await Coverage()));
+            Assert.Equal(1m, (await Breakdown()).UnpaidLeaveDays);
+        }
+
+        var http = Context("EMPLOYEE");
+        ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()));
+        var scope = new CompanyScope(company.Id);
+        var years = new LeaveYearService(db);
+        var balances = new LeaveBalanceService(db, years);
+        var audit = new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http });
+        var page = new HrmsLogin.Pages.Leave.MyLeave.LeaveModel(db, calendar, balances, scope,
+            new ApprovalFlowService(db, [], audit, TestApprovalNotifier(db)),
+            new LeaveCarryElectionService(db, years, balances, audit), years)
+        {
+            PageContext = new PageContext { HttpContext = http },
+            TempData = new TempDataDictionary(http, new EmptyTempData())
+        };
+        Assert.IsType<RedirectToPageResult>(await page.OnPostCancelAsync(request.Id, audit, default));
+        Assert.Equal("Cancelled", (await db.LeaveApplications.AsNoTracking().SingleAsync(a => a.Id == request.Id)).Status);
+        Assert.Equal(0m, (await db.LeaveBalances.AsNoTracking().SingleAsync(b => b.BalanceID == balance.BalanceID)).UsedDays);
+        Assert.Empty(await Coverage());
+        Assert.Equal(0m, (await Breakdown()).UnpaidLeaveTotal);
+        Assert.IsType<RedirectToPageResult>(await page.OnPostCancelAsync(request.Id, audit, default));
+        Assert.Equal(0m, (await db.LeaveBalances.AsNoTracking().SingleAsync(b => b.BalanceID == balance.BalanceID)).UsedDays);
     }
 
     [Fact]

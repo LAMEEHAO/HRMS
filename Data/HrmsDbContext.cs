@@ -74,6 +74,7 @@ public sealed partial class HrmsDbContext(
 
     // e-Leave
     public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
+    public DbSet<LeaveApprovalBalanceSnapshot> LeaveApprovalBalanceSnapshots => Set<LeaveApprovalBalanceSnapshot>();
     public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
     public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();

@@ -10,6 +10,7 @@ public static class ApprovalProcess
     public const string Leave = "LEAVE";
     public const string Overtime = "OVERTIME";
     public const string Bonus = "BONUS";
+    public const string LeaveCancellation = "LeaveCancellation";
 }
 
 /// <summary>How the approver of one level is chosen.</summary>

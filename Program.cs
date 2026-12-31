@@ -573,6 +573,7 @@ builder.Services.AddScoped<EaStatementService>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, ClaimApprovalOutcomeHandler>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, LeaveApprovalOutcomeHandler>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
+builder.Services.AddScoped<IApprovalOutcomeHandler, LeaveCancellationOutcomeHandler>();
 builder.Services.AddScoped<ApprovalFlowService>();
 builder.Services.AddScoped<ApprovalNotifier>();
 
