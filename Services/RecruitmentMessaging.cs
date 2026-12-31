@@ -793,14 +793,14 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                         {row.Status="CANCELLED";row.LastError=null;row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
                     }
                 }
-                if (HasPublicUrlPlaceholder(mail))
-                    mail = ExpandPlaceholder(mail, "{{RECRUITMENT_PUBLIC_URL}}",
-                        scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'));
+                if(mail.Body.Contains("{{RECRUITMENT_PUBLIC_URL}}"))
+                    mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/')),
+                        Html=mail.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
                 if(mail.PasswordSetupEmail is {} login)
                 {
                     var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct,PasswordResetService.SetupLifetime);
                     if(token==null){row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
-                    mail = ExpandPlaceholder(mail, "{{PASSWORD_SETUP_TOKEN}}", Uri.EscapeDataString(token));
+                    mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token)),Html=mail.Html?.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
                 }
                 IReadOnlyList<EmailInlineImage>? inlineImages = null;
                 if (mail.InlineImageIds is { Count: > 0 })
@@ -828,9 +828,9 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                var retry = row.Attempts < 5 && CanRetryDelivery(ex);
+                var retry = !(ex is EmployeeRuleException || row.Attempts >= 5);
                 row.Status = retry ? retryStatus : "FAILED";
-                row.LastError = SafeDeliveryError(ex, retry);
+                row.LastError = SafeDeliveryError(ex);
                 if (retry) row.NextAttemptAt = DateTimeOffset.UtcNow.Add(RetryDelay(row.Attempts));
                 log.LogWarning("Recruitment message {Id} delivery failed on attempt {Attempt}.", id, row.Attempts);
             }
@@ -842,33 +842,22 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
     private static TimeSpan RetryDelay(int attempt) =>
         TimeSpan.FromSeconds(Math.Min(60, 5 * Math.Pow(2, Math.Max(0, attempt - 1))));
 
-    internal static bool HasPublicUrlPlaceholder(RecruitmentMail mail) =>
-        mail.Body.Contains("{{RECRUITMENT_PUBLIC_URL}}", StringComparison.Ordinal) ||
-        mail.Html?.Contains("{{RECRUITMENT_PUBLIC_URL}}", StringComparison.Ordinal) == true;
-
-    internal static RecruitmentMail ExpandPlaceholder(RecruitmentMail mail, string placeholder, string value) =>
-        mail with { Body = mail.Body.Replace(placeholder, value, StringComparison.Ordinal),
-            Html = mail.Html?.Replace(placeholder, value, StringComparison.Ordinal) };
-
-    internal static bool CanRetryDelivery(Exception exception) =>
-        exception is not (EmployeeRuleException or MailKit.Security.AuthenticationException) &&
-        (exception is not MailKit.Net.Smtp.SmtpCommandException command || (int)command.StatusCode < 500);
-
-    internal static string SafeDeliveryError(Exception exception, bool retry)
+    private static string SafeDeliveryError(Exception exception)
     {
         if (exception is EmployeeRuleException rule) return rule.Message;
-        var retryNote = retry ? " HRMS will retry automatically." : "";
-        if (exception is MailKit.Net.Smtp.SmtpCommandException command)
-            return $"The SMTP relay rejected the request (status {(int)command.StatusCode}, {command.ErrorCode})." + retryNote;
-        if (exception is MailKit.Security.AuthenticationException)
-            return "The SMTP server rejected the configured mailbox credentials.";
-        if (exception.GetBaseException() is System.Security.Authentication.AuthenticationException
-            || exception is MailKit.Security.SslHandshakeException)
+        var root = exception.GetBaseException();
+        if (exception.Message.Contains("421", StringComparison.OrdinalIgnoreCase)
+            || exception.Message.Contains("server is busy", StringComparison.OrdinalIgnoreCase)
+            || exception.Message.Contains("unexpectedly disconnected", StringComparison.OrdinalIgnoreCase)
+            || exception.GetType().Name.Contains("SmtpProtocol", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP server is temporarily busy (421) or disconnected unexpectedly. HRMS will retry automatically.";
+        if (root is System.Security.Authentication.AuthenticationException
+            || exception.GetType().Name.Contains("SslHandshake", StringComparison.OrdinalIgnoreCase))
             return "The SMTP TLS certificate could not be verified. Ask the administrator to review the mail-server certificate.";
-        if (exception is MailKit.Net.Smtp.SmtpProtocolException || exception.GetBaseException() is System.Net.Sockets.SocketException or TimeoutException)
-            return "The connection to the SMTP relay could not be completed." + retryNote;
-        if (exception is System.Security.Cryptography.CryptographicException)
-            return "The saved email could not be decrypted. Ask the administrator to check the application's data-protection keys.";
-        return $"Delivery could not complete ({exception.GetType().Name})." + retryNote;
+        if (root is System.Net.Sockets.SocketException or TimeoutException)
+            return "The SMTP server could not be reached. HRMS will retry automatically.";
+        if (exception.Message.Contains("authentication", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP server rejected the configured mailbox credentials.";
+        return "Delivery failed. Check SMTP configuration, mail-server availability and the recipient address.";
     }
 }

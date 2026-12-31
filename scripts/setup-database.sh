@@ -180,7 +180,6 @@ run_sql_file Database/225_ScheduledEmployeeAssignments.sql
 run_sql_file Database/226_PayrollClaimCarryOverUniqueness.sql
 run_sql_file Database/228_OrganizeLeaveNavigation.sql
 run_sql_file Database/229_OrganizePayslipClaimsNavigation.sql
-run_sql_file Database/Leave/234_LeaveCancellation.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

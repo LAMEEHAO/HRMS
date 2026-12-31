@@ -1,4 +1,3 @@
-using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 
@@ -79,15 +78,7 @@ public sealed class SmtpHrmsEmailSender(
         if (!string.IsNullOrWhiteSpace(effective.Username))
             await smtp.AuthenticateAsync(effective.Username, effective.Password ?? string.Empty, ct);
         await smtp.SendAsync(message, ct);
-        // The relay has accepted the message. A disconnect failure must not trigger a resend.
-        try
-        {
-            await smtp.DisconnectAsync(true, ct);
-        }
-        catch (Exception ex) when (ex is IOException or SmtpProtocolException or SmtpCommandException or OperationCanceledException)
-        {
-            logger.LogDebug("SMTP disconnect did not finish after the relay accepted the message ({ErrorType}).", ex.GetType().Name);
-        }
+        await smtp.DisconnectAsync(true, ct);
     }
 
     private ResolvedEmailSenderConfig? ResolveFromConfigurationOnly()

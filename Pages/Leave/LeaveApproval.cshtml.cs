@@ -64,73 +64,6 @@ public class LeaveApprovalsModel : PageModel
     // Applications where the signed-in user already decided an earlier level (so cannot decide this one).
     public HashSet<int> DecidedEarlier { get; private set; } = new();
 
-    public sealed record CancellationRow(ApprovalFlowRequest Request, LeaveApplication Application);
-
-    public List<CancellationRow> CancellationRows { get; private set; } = new();
-    public HashSet<long> CancellationCanDecide { get; private set; } = new();
-    public HashSet<long> CancellationDecidedEarlier { get; private set; } = new();
-    public Dictionary<long, string> CancellationAsBackup { get; private set; } = new();
-
-    private async Task LoadCancellationsAsync(long companyId, List<string> companyUserIds)
-    {
-        var ct = HttpContext.RequestAborted;
-        CancellationRows = new();
-        CancellationCanDecide = new();
-        CancellationDecidedEarlier = new();
-        CancellationAsBackup = new();
-
-        var requests = await _context
-            .ApprovalFlowRequests.AsNoTracking()
-            .Include(r => r.Steps)
-            .Where(r =>
-                r.CompanyId == companyId
-                && r.ProcessCode == ApprovalProcess.LeaveCancellation
-                && r.Status == ApprovalStatuses.Pending
-            )
-            .OrderBy(r => r.SubmittedAt)
-            .ToListAsync(ct);
-        if (requests.Count == 0)
-            return;
-
-        var ids = requests.Select(r => (int)r.EntityId).ToList();
-        var applications = await _context
-            .LeaveApplications.AsNoTracking()
-            .Where(a =>
-                ids.Contains(a.Id) && a.Status == "Approved" && companyUserIds.Contains(a.UserId)
-            )
-            .ToDictionaryAsync(a => a.Id, ct);
-        await FillMissingPositionsAsync(applications.Values);
-
-        ApproverContext? me = null;
-        if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-            me = await _approvals.GetContextAsync(userId, ct, companyId);
-
-        foreach (var request in requests)
-        {
-            if (!applications.TryGetValue((int)request.EntityId, out var application))
-                continue;
-
-            request.Steps = request.Steps.OrderBy(s => s.LevelOrder).ToList();
-            CancellationRows.Add(new CancellationRow(request, application));
-
-            var step = request.Steps.FirstOrDefault(s => s.LevelOrder == request.CurrentLevel);
-            if (step == null || me == null)
-                continue;
-
-            if (ApprovalFlowService.DecidedEarlierLevel(request, step, userId))
-                CancellationDecidedEarlier.Add(request.Id);
-            else if (ApprovalFlowService.CanAct(me, request, step))
-            {
-                CancellationCanDecide.Add(request.Id);
-                if (
-                    step.AssignedUserId is long assigned
-                    && me.BackupForUserIds?.Contains(assigned) == true
-                )
-                    CancellationAsBackup[request.Id] = step.AssignedLabel;
-            }
-        }
-    }
-
     private async Task LoadFlowsAsync(long companyId)
     {
         CanDecide = new HashSet<int>();
@@ -323,7 +256,7 @@ public class LeaveApprovalsModel : PageModel
 
         await LoadFlowsAsync(companyId);
 
-        await LoadCancellationsAsync(companyId, companyUserIds);
+        await LoadLeaveYearTagsAsync(companyId);
 
         await LoadBalanceAfter(companyId);
         return Page();
@@ -331,48 +264,6 @@ public class LeaveApprovalsModel : PageModel
 
     // Applications submitted before the position was stored have an empty EmployeePosition.
     // Fill it in from the employee's current position so the page never shows a blank.
-    public Task<IActionResult> OnPostApproveCancellationAsync(long requestId, string? comment) =>
-        DecideCancellationAsync(requestId, true, comment);
-
-    public Task<IActionResult> OnPostRejectCancellationAsync(long requestId, string? comment) =>
-        DecideCancellationAsync(requestId, false, comment);
-
-    private async Task<IActionResult> DecideCancellationAsync(
-        long requestId,
-        bool approve,
-        string? comment
-    )
-    {
-        if (!await HasAccessAsync(true))
-            return Forbid();
-        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-            return Forbid();
-
-        var companyId = _currentCompanyContext.RequireCompanyId();
-        var request = await _context
-            .ApprovalFlowRequests.AsNoTracking()
-            .FirstOrDefaultAsync(r =>
-                r.Id == requestId
-                && r.CompanyId == companyId
-                && r.ProcessCode == ApprovalProcess.LeaveCancellation
-            );
-        if (request == null)
-            return NotFound();
-
-        // The leave must belong to this company, like every other decision on this page.
-        var applicationId = (int)request.EntityId;
-        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
-        var belongs = await _context.LeaveApplications.AnyAsync(a =>
-            a.Id == applicationId && companyUserIds.Contains(a.UserId)
-        );
-        if (!belongs)
-            return NotFound();
-
-        var result = await _approvals.DecideAsync(companyId, requestId, userId, approve, comment);
-        TempData[result.Success ? "Success" : "Error"] = result.Message;
-        return RedirectToPage();
-    }
-
     private async Task FillMissingPositionsAsync(IEnumerable<LeaveApplication> applications)
     {
         var missingUserIds = applications

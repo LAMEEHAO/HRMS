@@ -1360,7 +1360,6 @@ public sealed class PayrollCalculationService
         var applications = await _context
             .LeaveApplications.Where(x =>
                 userIds.Contains(x.UserId)
-                && (x.CompanyId == null || x.CompanyId == employee.CompanyId)
                 && x.Status == "Approved"
                 && x.FromDate <= periodEnd
                 && x.ToDate >= periodStart
