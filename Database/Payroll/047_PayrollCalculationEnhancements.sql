@@ -8,7 +8,8 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 -- PayrollSetup: statutory incomplete-month mode for unpaid leave.
-IF COL_LENGTH(N'dbo.PayrollSetup', N'UnpaidLeaveBasis') IS NOT NULL
+IF ISNULL(TRY_CONVERT(bit, SESSION_CONTEXT(N'PersonalPayrollSchemaOnly')), 0) = 0
+    AND COL_LENGTH(N'dbo.PayrollSetup', N'UnpaidLeaveBasis') IS NOT NULL
 BEGIN
     UPDATE dbo.PayrollSetup
     SET UnpaidLeaveBasis = N'StatutoryIncompleteMonth'

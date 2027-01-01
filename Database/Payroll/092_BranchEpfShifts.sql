@@ -12,7 +12,8 @@ FROM   dbo.PayrollItems AS i
        INNER JOIN
        dbo.PayrollRuns AS r
        ON r.PayrollRunID = i.PayrollRunId
-WHERE  i.EmployeeConfirmed = 1
+WHERE  ISNULL(TRY_CONVERT(bit, SESSION_CONTEXT(N'PersonalPayrollSchemaOnly')), 0) = 0
+       AND i.EmployeeConfirmed = 1
        AND r.Status IN ('Calculated', 'Validated', 'Approved');
 
 IF OBJECT_ID('dbo.EmployeeEpfSettings', 'U') IS NULL

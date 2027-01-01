@@ -39,6 +39,8 @@ IF COL_LENGTH(N'dbo.EmployeeDeduction', N'GeneralPayrollItemID') IS NULL
     ALTER TABLE dbo.EmployeeDeduction
         ADD GeneralPayrollItemID INT NULL;
 
+GO
+
 IF NOT EXISTS (SELECT 1
                FROM   sys.foreign_keys
                WHERE  name = N'FK_EmployeeAllowance_GeneralPayrollItems')

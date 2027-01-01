@@ -80,6 +80,12 @@ complete_personal_schema() {
     run_approved_sql ApproveFeedbackReviews Database/177_FeedbackReviews.sql
     run_approved_sql ApprovePayrollSettingsAndLoginHardening Database/Payroll/173_PayrollSettingsAndLoginHardening.sql
     run_approved_sql ApprovePayrollAge60EpfSettings Database/Payroll/139_PayrollAge60EpfSettings.sql
+    run_approved_sql PersonalPayrollSchemaOnly Database/Payroll/047_PayrollCalculationEnhancements.sql
+    run_sql_file Database/Payroll/119_ApprovalFlowLeaveOvertimeBonus.sql
+    run_sql_file Database/Payroll/135_GeneralPayrollItems.sql
+    run_sql_file Database/PersonalDemoPayrollCompatibility.sql
+    run_approved_sql PersonalPayrollSchemaOnly Database/Payroll/092_BranchEpfShifts.sql
+    run_sql_file Database/PersonalDemoPcbSchema.sql
     run_sql_file Database/Payroll/TabungHaji.sql
     run_sql_file Database/Payroll/EpfSchedule.sql
     {
