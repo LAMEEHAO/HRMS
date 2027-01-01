@@ -9,7 +9,7 @@ if (mode == "--apply" && !args.Contains("--approved")) throw new InvalidOperatio
 var root = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(root, "HRMS.Login.csproj"))) throw new InvalidOperationException("Run from the HQHRMS repository root.");
 var config = new ConfigurationBuilder().SetBasePath(root).AddJsonFile("appsettings.json").AddJsonFile("appsettings.Development.json", true)
-    .AddUserSecrets("hqhrms-local-development").AddEnvironmentVariables().Build();
+    .AddUserSecrets("lameehao-hrms-personal-development").AddEnvironmentVariables().Build();
 var connection = new SqlConnectionStringBuilder(config.GetConnectionString("HRMS") ?? throw new InvalidOperationException("HRMS connection missing."));
 if (connection.InitialCatalog != "HRMS") throw new InvalidOperationException("This deployment tool only targets the explicitly approved HRMS database.");
 await using var sql = new SqlConnection(connection.ConnectionString); await sql.OpenAsync();

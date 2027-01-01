@@ -1,0 +1,251 @@
+SET XACT_ABORT ON;
+/* Generic system lookups only. No company, employee or candidate data. */
+INSERT dbo.reference_types(type_code,name,is_system,is_active,created_at)
+SELECT s.code,s.name,1,1,SYSDATETIMEOFFSET()
+FROM (VALUES
+    (N'EMPLOYMENT_TYPE',N'Employment Type'),
+    (N'EMPLOYMENT_STATUS',N'Employment Status'),
+    (N'GENDER',N'Gender'),
+    (N'MARITAL_STATUS',N'Marital Status'),
+    (N'NATIONALITY',N'Nationality'),
+    (N'RACE',N'Race'),
+    (N'RELIGION',N'Religion'),
+    (N'DOCUMENT_TYPE',N'Document Type'),
+    (N'BANK',N'Bank'),
+    (N'LEAVE_TYPE',N'Leave Type'),
+    (N'EXIT_TYPE',N'Exit Type'),
+    (N'EXIT_REASON',N'Exit Reason'),
+    (N'APPLICATION_STATUS',N'Application Status'),
+    (N'APPLICATION_SOURCE',N'Application Source'),
+    (N'OFFER_STATUS',N'Offer Status'),
+    (N'VACANCY_STATUS',N'Vacancy Status'),
+    (N'INTERVIEW_STATUS',N'Interview Status'),
+    (N'ONBOARDING_STATUS',N'Onboarding Status'),
+    (N'TASK_STATUS',N'Task Status'),
+    (N'APPRAISAL_STATUS',N'Appraisal Status'),
+    (N'TAX_RESIDENCY',N'Tax Residency'),
+    (N'RELATIONSHIP',N'Relationship'),
+    (N'CLEARANCE_STATUS',N'Clearance Status'),
+    (N'EDUCATION_LEVEL',N'Education Level'),
+    (N'INTERVIEW_TYPE',N'Interview Type'),
+    (N'INTERVIEW_OUTCOME',N'Interview Outcome'),
+    (N'APPRAISAL_CYCLE_TYPE',N'Appraisal Cycle Type'),
+    (N'APPRAISAL_FORM_STATUS',N'Appraisal Form Status'),
+    (N'APPRAISAL_CATEGORY',N'Appraisal Category'),
+    (N'APPRAISAL_DEFINED_BY',N'Appraisal Defined By'),
+    (N'APPRAISAL_ACTION_TYPE',N'Appraisal HR Action Type'),
+    (N'APPRAISAL_ACTION_STATUS',N'Appraisal HR Action Status'),
+    (N'SALARY_CHANGE_REASON',N'Salary Change Reason'),
+    (N'EMPLOYEE_CHANGE_TYPE',N'Employee Change Type'),
+    (N'EMPLOYEE_CHANGE_REASON',N'Employee Change Reason'),
+    (N'SALARY_TYPE',N'Salary Type'),
+    (N'SENSITIVE_DATA_TYPE',N'Sensitive Data Type'),
+    (N'SENSITIVE_ACCESS_TYPE',N'Sensitive Access Type'),
+    (N'AUDIT_ACTION_TYPE',N'Audit Action Type')
+) s(code,name)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.reference_types t WHERE t.type_code=s.code);
+
+INSERT dbo.reference_values(reference_type_id,value_code,value_name,sort_order,is_system,is_active,created_at)
+SELECT t.id,s.code,s.name,s.sort_order,1,1,SYSDATETIMEOFFSET()
+FROM (VALUES
+    (N'EMPLOYMENT_TYPE',N'FULL_TIME',N'Full Time',1),
+    (N'EMPLOYMENT_TYPE',N'PART_TIME',N'Part Time',2),
+    (N'EMPLOYMENT_TYPE',N'CONTRACT',N'Contract',3),
+    (N'EMPLOYMENT_TYPE',N'INTERN',N'Intern',4),
+    (N'EMPLOYMENT_STATUS',N'ACTIVE',N'Active',1),
+    (N'EMPLOYMENT_STATUS',N'PROBATION',N'Probation',2),
+    (N'EMPLOYMENT_STATUS',N'RESIGNED',N'Resigned',3),
+    (N'EMPLOYMENT_STATUS',N'TERMINATED',N'Terminated',4),
+    (N'EMPLOYMENT_STATUS',N'INACTIVE',N'Inactive',5),
+    (N'GENDER',N'MALE',N'Male',1),
+    (N'GENDER',N'FEMALE',N'Female',2),
+    (N'GENDER',N'NON_BINARY',N'Non-Binary',3),
+    (N'GENDER',N'PREFER_NOT_TO_SAY',N'Prefer Not To Say',4),
+    (N'MARITAL_STATUS',N'SINGLE',N'Single',1),
+    (N'MARITAL_STATUS',N'MARRIED',N'Married',2),
+    (N'MARITAL_STATUS',N'DIVORCED',N'Divorced',3),
+    (N'MARITAL_STATUS',N'WIDOWED',N'Widowed',4),
+    (N'NATIONALITY',N'MALAYSIAN',N'Malaysian',1),
+    (N'NATIONALITY',N'SINGAPOREAN',N'Singaporean',2),
+    (N'NATIONALITY',N'INDONESIAN',N'Indonesian',3),
+    (N'NATIONALITY',N'CHINESE',N'Chinese',4),
+    (N'NATIONALITY',N'OTHER',N'Other',5),
+    (N'RACE',N'MALAY',N'Malay',1),
+    (N'RACE',N'CHINESE',N'Chinese',2),
+    (N'RACE',N'INDIAN',N'Indian',3),
+    (N'RACE',N'OTHER',N'Other',4),
+    (N'RELIGION',N'ISLAM',N'Islam',1),
+    (N'RELIGION',N'BUDDHISM',N'Buddhism',2),
+    (N'RELIGION',N'CHRISTIANITY',N'Christianity',3),
+    (N'RELIGION',N'HINDUISM',N'Hinduism',4),
+    (N'RELIGION',N'OTHER',N'Other',5),
+    (N'DOCUMENT_TYPE',N'NRIC',N'NRIC',1),
+    (N'DOCUMENT_TYPE',N'PASSPORT',N'Passport',2),
+    (N'DOCUMENT_TYPE',N'EDUCATION_CERT',N'Education Certificate',3),
+    (N'DOCUMENT_TYPE',N'EMPLOYMENT_LETTER',N'Employment Letter',4),
+    (N'DOCUMENT_TYPE',N'OTHER',N'Other',5),
+    (N'BANK',N'MAYBANK',N'Maybank',1),
+    (N'BANK',N'CIMB',N'CIMB Bank',2),
+    (N'BANK',N'PUBLIC_BANK',N'Public Bank',3),
+    (N'BANK',N'RHB',N'RHB Bank',4),
+    (N'BANK',N'OTHER',N'Other',5),
+    (N'LEAVE_TYPE',N'ANNUAL',N'Annual Leave',1),
+    (N'LEAVE_TYPE',N'MEDICAL',N'Medical Leave',2),
+    (N'LEAVE_TYPE',N'MATERNITY',N'Maternity Leave',3),
+    (N'LEAVE_TYPE',N'PATERNITY',N'Paternity Leave',4),
+    (N'LEAVE_TYPE',N'UNPAID',N'Unpaid Leave',5),
+    (N'EXIT_TYPE',N'RESIGNATION',N'Resignation',1),
+    (N'EXIT_TYPE',N'TERMINATION',N'Termination',2),
+    (N'EXIT_TYPE',N'RETIREMENT',N'Retirement',3),
+    (N'EXIT_REASON',N'CAREER',N'Career Opportunity',1),
+    (N'EXIT_REASON',N'PERSONAL',N'Personal Reasons',2),
+    (N'EXIT_REASON',N'PERFORMANCE',N'Performance',3),
+    (N'EXIT_REASON',N'RETIREMENT',N'Retirement',4),
+    (N'EXIT_REASON',N'OTHER',N'Other',5),
+    (N'APPLICATION_STATUS',N'NEW',N'Unprocessed',1),
+    (N'APPLICATION_STATUS',N'SCREENING',N'Screening',2),
+    (N'APPLICATION_STATUS',N'INTERVIEW',N'Interview',3),
+    (N'APPLICATION_STATUS',N'OFFER',N'Offer',4),
+    (N'APPLICATION_STATUS',N'HIRED',N'Hired',5),
+    (N'APPLICATION_STATUS',N'REJECTED',N'Rejected',6),
+    (N'APPLICATION_STATUS',N'WITHDRAWN',N'Withdrawn',7),
+    (N'APPLICATION_SOURCE',N'JOB_PORTAL',N'Job Portal',1),
+    (N'APPLICATION_SOURCE',N'CAREER_PAGE',N'Career Page',2),
+    (N'APPLICATION_SOURCE',N'REFERRAL',N'Referral',3),
+    (N'APPLICATION_SOURCE',N'AGENCY',N'Recruitment Agency',4),
+    (N'OFFER_STATUS',N'DRAFT',N'Draft',1),
+    (N'OFFER_STATUS',N'SENT',N'Sent',2),
+    (N'OFFER_STATUS',N'ACCEPTED',N'Accepted',3),
+    (N'OFFER_STATUS',N'REJECTED',N'Rejected',4),
+    (N'OFFER_STATUS',N'EXPIRED',N'Expired',5),
+    (N'VACANCY_STATUS',N'DRAFT',N'Draft',1),
+    (N'VACANCY_STATUS',N'OPEN',N'Open',2),
+    (N'VACANCY_STATUS',N'CLOSED',N'Closed',3),
+    (N'VACANCY_STATUS',N'CANCELLED',N'Cancelled',4),
+    (N'INTERVIEW_STATUS',N'SCHEDULED',N'Scheduled',1),
+    (N'INTERVIEW_STATUS',N'COMPLETED',N'Completed',2),
+    (N'INTERVIEW_STATUS',N'CANCELLED',N'Cancelled',3),
+    (N'INTERVIEW_STATUS',N'RESCHEDULED',N'Rescheduled',4),
+    (N'ONBOARDING_STATUS',N'NOT_STARTED',N'Not Started',1),
+    (N'ONBOARDING_STATUS',N'IN_PROGRESS',N'In Progress',2),
+    (N'ONBOARDING_STATUS',N'COMPLETED',N'Completed',3),
+    (N'ONBOARDING_STATUS',N'CANCELLED',N'Cancelled',4),
+    (N'TASK_STATUS',N'PENDING',N'Pending',1),
+    (N'TASK_STATUS',N'IN_PROGRESS',N'In Progress',2),
+    (N'TASK_STATUS',N'COMPLETED',N'Completed',3),
+    (N'TASK_STATUS',N'SKIPPED',N'Skipped',4),
+    (N'APPRAISAL_STATUS',N'DRAFT',N'Draft',1),
+    (N'APPRAISAL_STATUS',N'SUBMITTED',N'Submitted',2),
+    (N'APPRAISAL_STATUS',N'HR_REVIEW',N'HR Review',3),
+    (N'APPRAISAL_STATUS',N'COMPLETED',N'Completed',4),
+    (N'TAX_RESIDENCY',N'RESIDENT',N'Tax Resident',1),
+    (N'TAX_RESIDENCY',N'NON_RESIDENT',N'Non-Resident',2),
+    (N'RELATIONSHIP',N'PARENT',N'Parent',1),
+    (N'RELATIONSHIP',N'SIBLING',N'Sibling',2),
+    (N'RELATIONSHIP',N'SPOUSE',N'Spouse',3),
+    (N'RELATIONSHIP',N'CHILD',N'Child',4),
+    (N'RELATIONSHIP',N'OTHER',N'Other',5),
+    (N'CLEARANCE_STATUS',N'PENDING',N'Pending',1),
+    (N'CLEARANCE_STATUS',N'IN_PROGRESS',N'In Progress',2),
+    (N'CLEARANCE_STATUS',N'CLEARED',N'Cleared',3),
+    (N'EDUCATION_LEVEL',N'SECONDARY',N'Secondary School',1),
+    (N'EDUCATION_LEVEL',N'DIPLOMA',N'Diploma',2),
+    (N'EDUCATION_LEVEL',N'BACHELOR',N'Bachelor''s Degree',3),
+    (N'EDUCATION_LEVEL',N'MASTER',N'Master''s Degree',4),
+    (N'EDUCATION_LEVEL',N'PHD',N'PhD',5),
+    (N'EDUCATION_LEVEL',N'PROFESSIONAL',N'Professional Qualification',6),
+    (N'INTERVIEW_TYPE',N'PHONE',N'Phone Interview',1),
+    (N'INTERVIEW_TYPE',N'VIDEO',N'Video Interview',2),
+    (N'INTERVIEW_TYPE',N'IN_PERSON',N'In-Person Interview',3),
+    (N'INTERVIEW_OUTCOME',N'PENDING',N'Pending',1),
+    (N'INTERVIEW_OUTCOME',N'PASS',N'Pass',2),
+    (N'INTERVIEW_OUTCOME',N'FAIL',N'Fail',3),
+    (N'INTERVIEW_OUTCOME',N'FURTHER_REVIEW',N'Further Review',4),
+    (N'APPRAISAL_CYCLE_TYPE',N'ANNUAL',N'Annual Appraisal',1),
+    (N'APPRAISAL_CYCLE_TYPE',N'PROBATION',N'Probation Appraisal',2),
+    (N'APPRAISAL_CYCLE_TYPE',N'MID_YEAR',N'Mid-Year Review',3),
+    (N'APPRAISAL_FORM_STATUS',N'DRAFT',N'Draft',1),
+    (N'APPRAISAL_FORM_STATUS',N'PUBLISHED',N'Published',2),
+    (N'APPRAISAL_FORM_STATUS',N'ARCHIVED',N'Archived',3),
+    (N'APPRAISAL_CATEGORY',N'TECHNICAL',N'Technical Skills',1),
+    (N'APPRAISAL_CATEGORY',N'QUALITY',N'Work Quality',2),
+    (N'APPRAISAL_CATEGORY',N'TEAMWORK',N'Teamwork',3),
+    (N'APPRAISAL_CATEGORY',N'COMMUNICATION',N'Communication',4),
+    (N'APPRAISAL_CATEGORY',N'LEADERSHIP',N'Leadership',5),
+    (N'APPRAISAL_DEFINED_BY',N'HR',N'Human Resources',1),
+    (N'APPRAISAL_DEFINED_BY',N'MANAGEMENT',N'Management',2),
+    (N'APPRAISAL_DEFINED_BY',N'DEPARTMENT',N'Department',3),
+    (N'APPRAISAL_ACTION_TYPE',N'ACKNOWLEDGE',N'Acknowledge Appraisal',1),
+    (N'APPRAISAL_ACTION_TYPE',N'SALARY_REVIEW',N'Salary Review',2),
+    (N'APPRAISAL_ACTION_TYPE',N'PROMOTION_REVIEW',N'Promotion Review',3),
+    (N'APPRAISAL_ACTION_TYPE',N'PERFORMANCE_PLAN',N'Performance Improvement Plan',4),
+    (N'APPRAISAL_ACTION_STATUS',N'PENDING',N'Pending',1),
+    (N'APPRAISAL_ACTION_STATUS',N'COMPLETED',N'Completed',2),
+    (N'APPRAISAL_ACTION_STATUS',N'CANCELLED',N'Cancelled',3),
+    (N'SALARY_CHANGE_REASON',N'ANNUAL_INCREMENT',N'Annual Increment',1),
+    (N'SALARY_CHANGE_REASON',N'PROMOTION',N'Promotion',2),
+    (N'SALARY_CHANGE_REASON',N'ADJUSTMENT',N'Salary Adjustment',3),
+    (N'SALARY_CHANGE_REASON',N'OTHER',N'Other',4),
+    (N'EMPLOYEE_CHANGE_TYPE',N'PROFILE_UPDATE',N'Profile Update',1),
+    (N'EMPLOYEE_CHANGE_TYPE',N'CONTACT_UPDATE',N'Contact Update',2),
+    (N'EMPLOYEE_CHANGE_TYPE',N'EMPLOYMENT_UPDATE',N'Employment Update',3),
+    (N'EMPLOYEE_CHANGE_TYPE',N'BANK_UPDATE',N'Bank Information Update',4),
+    (N'EMPLOYEE_CHANGE_REASON',N'EMPLOYEE_REQUEST',N'Employee Request',1),
+    (N'EMPLOYEE_CHANGE_REASON',N'HR_CORRECTION',N'HR Correction',2),
+    (N'EMPLOYEE_CHANGE_REASON',N'MANAGEMENT_DECISION',N'Management Decision',3),
+    (N'EMPLOYEE_CHANGE_REASON',N'ADMIN_UPDATE',N'Administrative Update',4),
+    (N'SALARY_TYPE',N'MONTHLY',N'Monthly Salary',1),
+    (N'SALARY_TYPE',N'DAILY',N'Daily Salary',2),
+    (N'SALARY_TYPE',N'HOURLY',N'Hourly Salary',3),
+    (N'SENSITIVE_DATA_TYPE',N'IDENTITY',N'Identity Information',1),
+    (N'SENSITIVE_DATA_TYPE',N'BANK_ACCOUNT',N'Bank Account Information',2),
+    (N'SENSITIVE_DATA_TYPE',N'STATUTORY',N'Statutory Information',3),
+    (N'SENSITIVE_DATA_TYPE',N'PERSONAL',N'Personal Information',4),
+    (N'SENSITIVE_DATA_TYPE',N'DOCUMENT',N'Employee Document',5),
+    (N'SENSITIVE_ACCESS_TYPE',N'VIEW',N'View',1),
+    (N'SENSITIVE_ACCESS_TYPE',N'EXPORT',N'Export',2),
+    (N'SENSITIVE_ACCESS_TYPE',N'DOWNLOAD',N'Download',3),
+    (N'AUDIT_ACTION_TYPE',N'CREATE',N'Create',1),
+    (N'AUDIT_ACTION_TYPE',N'UPDATE',N'Update',2),
+    (N'AUDIT_ACTION_TYPE',N'DELETE',N'Delete',3),
+    (N'AUDIT_ACTION_TYPE',N'VIEW',N'View',4),
+    (N'AUDIT_ACTION_TYPE',N'LOGIN',N'Login',5)
+) s(type_code,code,name,sort_order)
+JOIN dbo.reference_types t ON t.type_code=s.type_code
+WHERE NOT EXISTS (SELECT 1 FROM dbo.reference_values v WHERE v.reference_type_id=t.id AND v.value_code=s.code);
+
+IF EXISTS (SELECT 1 FROM dbo.companies WHERE company_code = 'PERSONAL_DEMO') RETURN;
+IF EXISTS (SELECT 1 FROM dbo.companies) OR EXISTS (SELECT 1 FROM dbo.users)
+    THROW 51000, 'The personal seed requires an empty database.', 1;
+BEGIN TRANSACTION;
+DECLARE @now datetimeoffset = SYSDATETIMEOFFSET();
+INSERT dbo.companies(company_code,company_name,default_currency_code,timezone,is_active,created_at)
+VALUES ('PERSONAL_DEMO',N'Fictional Demo Company','MYR','Asia/Kuala_Lumpur',1,@now);
+DECLARE @company bigint = (SELECT id FROM dbo.companies WHERE company_code='PERSONAL_DEMO');
+INSERT dbo.branches(company_id,branch_code,branch_name,is_head_office,is_active,created_at)
+VALUES (@company,'DEMO_SITE',N'Demo Office',1,1,@now);
+DECLARE @branch bigint = (SELECT id FROM dbo.branches WHERE company_id=@company AND branch_code='DEMO_SITE');
+INSERT dbo.departments(company_id,department_code,department_name,branch_id,is_active,created_at)
+VALUES (@company,'DEMO_OPS',N'Demo Operations',@branch,1,@now);
+DECLARE @department bigint = (SELECT id FROM dbo.departments WHERE company_id=@company AND department_code='DEMO_OPS');
+INSERT dbo.job_grades(grade_code,grade_name,grade_level,is_active,created_at)
+VALUES ('DEMO_G1',N'Demo Grade',1,1,@now);
+DECLARE @grade bigint = (SELECT id FROM dbo.job_grades WHERE grade_code='DEMO_G1');
+INSERT dbo.positions(company_id,department_id,job_grade_id,position_code,position_title,minimum_headcount,is_active,created_at)
+VALUES (@company,@department,@grade,'DEMO_ASSOC',N'Demo Associate',0,1,@now);
+DECLARE @position bigint = (SELECT id FROM dbo.positions WHERE company_id=@company AND position_code='DEMO_ASSOC');
+INSERT dbo.employees(company_id,employee_no,full_name,date_of_joining,position_id,department_id,job_grade_id,branch_id,is_active,created_at)
+VALUES (@company,'DEMO-001',N'Alex Example','2023-01-01',@position,@department,@grade,@branch,1,@now),
+       (@company,'DEMO-002',N'Jordan Sample','2024-01-01',@position,@department,@grade,@branch,1,@now);
+INSERT dbo.roles(role_code,role_name,is_system_role,is_active,created_at)
+SELECT demo.code,demo.name,1,1,@now
+FROM (VALUES ('SYSTEM_DEVELOPER',N'System Developer'),('SUPER_ADMIN',N'Super Admin'),
+    ('HR_MANAGER',N'HR Manager'),('MANAGER_SUPERVISOR',N'Manager / Supervisor'),('EMPLOYEE',N'Employee'),
+    ('CANDIDATE',N'Candidate')) demo(code,name)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.roles WHERE role_code=demo.code);
+INSERT dbo.users(email,password_hash,failed_login_attempts,must_change_password,is_active,created_at,password_changed_at)
+VALUES ('developer@hrms.example.invalid',N'__DEMO_PASSWORD_HASH__',0,0,1,@now,@now);
+DECLARE @user bigint = (SELECT id FROM dbo.users WHERE email='developer@hrms.example.invalid');
+INSERT dbo.user_roles(user_id,role_id,is_primary,valid_from)
+SELECT @user,id,1,'2020-01-01' FROM dbo.roles WHERE role_code='SYSTEM_DEVELOPER';
+COMMIT;

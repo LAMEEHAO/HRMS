@@ -6,7 +6,7 @@
     <!-- Avoid stale shared-compiler Razor state during repeated local/watch builds. -->
     <UseSharedCompilation>false</UseSharedCompilation>
     <RootNamespace>HrmsLogin</RootNamespace>
-    <UserSecretsId>hqhrms-local-development</UserSecretsId>
+    <UserSecretsId>lameehao-hrms-personal-development</UserSecretsId>
     <!-- Ignore a repository cloned inside this project directory. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);HQHRMS/**</DefaultItemExcludes>
   </PropertyGroup>

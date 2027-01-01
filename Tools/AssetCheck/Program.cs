@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 var config = new ConfigurationBuilder()
-    .AddUserSecrets("hqhrms-local-development")
+    .AddUserSecrets("lameehao-hrms-personal-development")
     .AddEnvironmentVariables()
     .Build();
 var connection =

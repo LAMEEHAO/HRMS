@@ -11,39 +11,23 @@ if [[ -f .env ]]; then
     set +a
 fi
 
-# The default mode targets the same existing SQL Server configured for the web
-# application through ASP.NET user secrets (or ConnectionStrings__HRMS). Docker
-# remains available explicitly for teammates who want an isolated local server.
-if [[ "${1:-}" != "--docker" ]]; then
-    if [[ -n "${1:-}" && "${1:-}" != "--existing" ]]; then
-        echo "Usage: ./scripts/setup-database.sh [--existing|--docker]" >&2
-        exit 2
-    fi
-
-    echo "Using the HRMS connection from ASP.NET user secrets or ConnectionStrings__HRMS."
-    dotnet run \
-        --project Tools/DatabaseSetup/Hrms.DatabaseSetup.csproj \
-        -- \
-        --project-dir "$project_dir"
-
-    echo
-    echo "Database setup is complete. Start the website with:"
-    echo "dotnet run"
-    exit 0
+if [[ "${1:-}" != "--docker" || "${HRMS_SQL_CONTAINER:-}" != "lameehao-hrms-sqlserver" || "${MSSQL_PORT:-}" != "14345" ]]; then
+    echo "Personal setup requires --docker and the dedicated container and port in .env." >&2
+    exit 2
 fi
 
-: "${MSSQL_SA_PASSWORD:?Docker mode requires MSSQL_SA_PASSWORD or a .env copied from .env.example.}"
+: "${MSSQL_SA_PASSWORD:?Run python3 scripts/configure-personal-docker.py to create local credentials.}"
 
 if ! command -v docker >/dev/null 2>&1; then
-    echo "Docker was not found. Install Docker Desktop or run setup without --docker to use your configured SQL Server." >&2
+    echo "Docker was not found. Start Docker Desktop to use the personal SQL Server container." >&2
     exit 1
 fi
 
 sql_container="${HRMS_SQL_CONTAINER:-hqhrms-sqlserver}"
 database_name="${HRMS_DATABASE:-HRMS}"
 
-if [[ ! "$database_name" =~ ^[A-Za-z0-9_]+$ ]]; then
-    echo "HRMS_DATABASE may contain only letters, numbers, and underscores." >&2
+if [[ "$database_name" != "HRMS" ]]; then
+    echo "The personal Docker database must be named HRMS." >&2
     exit 1
 fi
 
@@ -54,7 +38,7 @@ elif [[ "$(docker inspect -f '{{.State.Running}}' "$sql_container")" != "true" ]
 fi
 
 sqlcmd=(docker exec -i "$sql_container" /opt/mssql-tools18/bin/sqlcmd
-    -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b)
+    -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -I)
 
 echo "Waiting for SQL Server container '$sql_container'..."
 for attempt in {1..60}; do
@@ -72,10 +56,26 @@ done
 
 "${sqlcmd[@]}" -Q "IF DB_ID(N'$database_name') IS NULL CREATE DATABASE [$database_name];"
 
+initialized=$("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "
+SET NOCOUNT ON;
+IF OBJECT_ID(N'dbo.hrms_setup_versions',N'U') IS NULL SELECT 0;
+ELSE EXEC(N'SELECT COUNT(*) FROM dbo.hrms_setup_versions WHERE version_key=''PERSONAL_DOCKER_V1'';');")
+if [[ "$initialized" == "1" ]]; then
+    echo "Personal Docker database is ready. Start the app with dotnet run."
+    exit 0
+fi
+
+
 run_sql_file() {
     local file="$1"
     echo "Applying $file"
     "${sqlcmd[@]}" -d "$database_name" < "$file"
+}
+
+run_approved_sql() {
+    local approval="$1" file="$2"
+    { printf "EXEC sys.sp_set_session_context @key=N'%s', @value=1;\nGO\n" "$approval"; cat "$file"; } |
+        "${sqlcmd[@]}" -d "$database_name"
 }
 
 # First convert any legacy installation, then fill missing schema, rerun the
@@ -90,7 +90,12 @@ run_sql_file Database/PositionSupport.sql
 run_sql_file Database/JobGradeSupport.sql
 run_sql_file Database/ReferenceDataSupport.sql
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
-run_sql_file Database/003_DevelopmentSeed.sql
+demo_hash="$(cat .personal-seed-password-hash)"
+if [[ ! "$demo_hash" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]; then
+    echo "The personal demo password hash is missing or invalid." >&2
+    exit 1
+fi
+sed "s|__DEMO_PASSWORD_HASH__|$demo_hash|" Database/PersonalDemoSeed.sql | "${sqlcmd[@]}" -d "$database_name"
 run_sql_file Database/AuthenticationSupport.sql
 run_sql_file Database/CompanyMasterSupport.sql
 run_sql_file Database/BranchSiteSupport.sql
@@ -104,10 +109,13 @@ run_sql_file Database/008_AccessMatrixDefaults.sql
 run_sql_file Database/009_SystemParameterSetup.sql
 run_sql_file Database/011_CompanyContext.sql
 run_sql_file Database/013_CompanyScopedSystemSetup.sql
-run_sql_file Database/015_GlobalWorkspace.sql
-run_sql_file Database/017_WorkspaceScopeBoundaries.sql
-run_sql_file Database/019_SystemParameterInheritance.sql
-run_sql_file Database/021_SystemAdministrationAndCompanyContext.sql
+legacy_roles=$("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "SET NOCOUNT ON; SELECT IIF(COL_LENGTH('dbo.roles','is_cross_company') IS NULL,0,1);")
+if [[ "$legacy_roles" == "1" ]]; then
+    run_sql_file Database/015_GlobalWorkspace.sql
+    run_sql_file Database/017_WorkspaceScopeBoundaries.sql
+    run_sql_file Database/019_SystemParameterInheritance.sql
+    run_sql_file Database/021_SystemAdministrationAndCompanyContext.sql
+fi
 run_sql_file Database/023_CustomRolesAndSeedCleanup.sql
 run_sql_file Database/025_EmployeeLifecycle.sql
 run_sql_file Database/027_RecruitmentConversion.sql
@@ -179,71 +187,60 @@ run_sql_file Database/224_DirectEmployeeExit.sql
 run_sql_file Database/225_ScheduledEmployeeAssignments.sql
 run_sql_file Database/226_PayrollClaimCarryOverUniqueness.sql
 run_sql_file Database/228_OrganizeLeaveNavigation.sql
-run_sql_file Database/229_OrganizePayslipClaimsNavigation.sql
-run_sql_file Database/004_VerifyDatabase.sql
-run_sql_file Database/007_VerifyItSetup.sql
-run_sql_file Database/010_VerifySystemSetup.sql
-run_sql_file Database/012_VerifyCompanyContext.sql
-run_sql_file Database/014_VerifyCompanyScopedSystemSetup.sql
-run_sql_file Database/016_VerifyGlobalWorkspace.sql
-run_sql_file Database/018_VerifyWorkspaceScopeBoundaries.sql
-run_sql_file Database/020_VerifySystemParameterInheritance.sql
-run_sql_file Database/022_VerifySystemAdministrationAndCompanyContext.sql
-run_sql_file Database/024_VerifyCustomRolesAndSeedCleanup.sql
-run_sql_file Database/026_VerifyEmployeeLifecycle.sql
-run_sql_file Database/028_VerifyRecruitmentConversion.sql
-run_sql_file Database/030_VerifyDemoCleanup.sql
-run_sql_file Database/032_VerifyAddEmployeeModule.sql
-run_sql_file Database/034_VerifyRemoveEmployeeProfileSection.sql
-run_sql_file Database/036_VerifyEmployeeListSensitive.sql
-run_sql_file Database/038_VerifyDefaultNewUserPassword.sql
-run_sql_file Database/040_VerifyConsolidateEmploymentManagement.sql
-run_sql_file Database/042_VerifyConsolidateEmployeeExit.sql
-run_sql_file Database/044_VerifyFlattenEmployeeManagementMenu.sql
-run_sql_file Database/046_VerifyModuleAccessAlignment.sql
-run_sql_file Database/048_VerifySharedDataProtectionKeys.sql
-run_sql_file Database/050_VerifySharedFormSubmissionTokens.sql
-run_sql_file Database/052_VerifyAssetManagement.sql
-run_sql_file Database/054_VerifyConsolidateRecruitmentMenu.sql
-run_sql_file Database/056_VerifyRecruitmentWorkflow.sql
-run_sql_file Database/058_VerifyRecruitmentReferences.sql
-run_sql_file Database/060_VerifyRecruitmentNavigation.sql
-run_sql_file Database/062_VerifyRecruitmentHardening.sql
-run_sql_file Database/064_VerifyRecruitmentWelcomeCompatibility.sql
-run_sql_file Database/066_VerifyRecruitmentPasswordTokenMapping.sql
-run_sql_file Database/068_VerifyRecruitmentManagerAccess.sql
-run_sql_file Database/070_VerifyRecruitmentToolsNavigation.sql
-run_sql_file Database/072_VerifyRequisitionApprovalFlow.sql
-run_sql_file Database/074_VerifyRemoveRedundantRecruitmentPages.sql
-run_sql_file Database/076_VerifyRequisitionVacancyPhaseOne.sql
-run_sql_file Database/078_VerifyCrossCompanyRequisitionRequesters.sql
-run_sql_file Database/080_VerifyRecruitmentApplicationScreening.sql
-run_sql_file Database/082_VerifyRecruitmentEmployeeFillUp.sql
-run_sql_file Database/084_VerifyRecruitmentSharedDocumentStorage.sql
-run_sql_file Database/086_VerifyRetireSystemNameParameter.sql
-run_sql_file Database/088_VerifyDistinctAssetManagementIcon.sql
-run_sql_file Database/100_VerifyJobOfferApprovalWorkflow.sql
-run_sql_file Database/102_VerifyOnboardingStagesAndTemplates.sql
-run_sql_file Database/104_VerifyRecruitmentFormFieldsSetup.sql
-run_sql_file Database/106_VerifyThreeStepPreHireAndOnboardingWorkflow.sql
-run_sql_file Database/108_VerifyModuleActionsAndPermissionsSchema.sql
-run_sql_file Database/110_VerifyStageModulesAndSetupHubModules.sql
-run_sql_file Database/112_VerifyMigrateRecruitmentPermissions.sql
-run_sql_file Database/114_VerifyRetireCombinedRecruitmentModules.sql
-run_sql_file Database/116_VerifyCompanyCareerSettingsAndVacancyPublicFields.sql
-run_sql_file Database/117_VerifyCareerPageSetupModule.sql
-run_sql_file Database/118_VerifySplitMyInterviewsAndInterviewsModules.sql
-run_sql_file Database/119_VerifyRequisitionTwoStepUserGroupApproval.sql
-run_sql_file Database/120_VerifyInterviewOneStepUserGroupApproval.sql
-run_sql_file Database/121_VerifyOfferApprovalDepartmentRouting.sql
-run_sql_file Database/122_VerifyRetireOnboarding.sql
-run_sql_file Database/134_VerifyRecruitmentFormVersioning.sql
-run_sql_file Database/215_VerifyMyStatutorySelfEdit.sql
-run_sql_file Database/220_VerifyRemoveEisRegistrationNumber.sql
-run_sql_file Database/222_VerifySplitIcAndPassport.sql
+run_approved_sql ApprovePersonalTeamNavigation Database/192_PersonalTeamNavigation.sql
+if [[ $("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.modules WHERE module_code='PAYSLIP' AND module_type='GROUP' AND deleted_at IS NULL;") == "1" ]]; then
+    run_sql_file Database/229_OrganizePayslipClaimsNavigation.sql
+fi
+# Personal startup uses company authorization. Apply its prerequisites to this container.
+run_sql_file Database/089_Notifications.sql
 
-port="${MSSQL_PORT:-1434}"
-echo
-echo "HRMS Docker database setup is complete."
-echo "For this terminal, configure the app with:"
-echo "export ConnectionStrings__HRMS='Server=localhost,$port;Database=$database_name;User Id=sa;Password=<the password from .env>;Encrypt=True;TrustServerCertificate=True'"
+"${sqlcmd[@]}" -d "$database_name" -Q "
+INSERT dbo.user_company_access(user_id, company_id, is_default, valid_from)
+SELECT u.id,c.id,1,'2020-01-01'
+FROM dbo.users u CROSS JOIN dbo.companies c
+WHERE u.email='developer@hrms.example.invalid' AND c.company_code='PERSONAL_DEMO'
+AND NOT EXISTS(SELECT 1 FROM dbo.user_company_access a WHERE a.user_id=u.id AND a.company_id=c.id);"
+run_approved_sql ApproveSystemEmailTemplates Database/123_SystemEmailTemplates.sql
+run_approved_sql ApproveCompanyScopedAuthorization Database/135_CompanyScopedAuthorization.sql
+run_approved_sql ApproveCompanyEmailTemplates Database/137_CompanyEmailTemplates.sql
+
+run_approved_sql ApproveProfileDisplayName Database/127_ProfileDisplayName.sql
+run_sql_file Database/181_RecruitmentFillUpSyncExtensions.sql
+# The personal login needs the login-only column from payroll hardening.
+"${sqlcmd[@]}" -d "$database_name" -Q "
+IF COL_LENGTH(N'dbo.users', N'login_failure_locked_until') IS NULL
+    ALTER TABLE dbo.users ADD login_failure_locked_until datetimeoffset(7) NULL;"
+"${sqlcmd[@]}" -d "$database_name" -Q "
+UPDATE dbo.users SET updated_at=created_at,display_name=N'Demo Developer'
+ WHERE email='developer@hrms.example.invalid' AND updated_at IS NULL;
+UPDATE dbo.roles SET updated_at=created_at WHERE updated_at IS NULL;
+UPDATE dbo.companies SET updated_at=created_at WHERE company_code='PERSONAL_DEMO' AND updated_at IS NULL;
+UPDATE dbo.employees SET updated_at=created_at WHERE employee_no IN ('DEMO-001','DEMO-002') AND updated_at IS NULL;"
+run_sql_file Database/109_MultilevalApproval.sql
+run_sql_file Database/Leave/005_LeaveModuleSchema.sql
+run_sql_file Database/048_CompanyWorkingCalendar.sql
+run_sql_file Database/Payroll/006_PayrollModuleSchema.sql
+run_sql_file Database/Payroll/091_PayrollDisputesClaimsShifts.sql
+run_sql_file Database/Leave/092_CompanyCalendarShifts.sql
+run_sql_file Database/Leave/103_DepartmentShiftsAndLeaveProration.sql
+run_sql_file Database/141_LearningModuleFoundation.sql
+run_sql_file Database/144_CourseTargetAudience.sql
+run_sql_file Database/151_CourseEnrollmentRemovalMarker.sql
+run_sql_file Database/153_SharedCourseLibrary.sql
+run_sql_file Database/155_CourseQuizVersionAndBackfillFix.sql
+run_sql_file Database/196_LmsVersioningQuizShuffleAndDates.sql
+run_sql_file Database/157_EmployeeSkillsAndCourseSkills.sql
+run_sql_file Database/202_LmsVersionMetadataSnapshot.sql
+run_sql_file Database/PersonalDemoFiscalYear.sql
+run_sql_file Database/Leave/181_LeaveCarryForwardElections.sql
+run_approved_sql ApproveKpiAppraisal Database/143_KpiAppraisalWorkflow.sql
+run_approved_sql ApproveKpiAppraisal Database/230_AppraisalWrittenGoals.sql
+run_approved_sql ApproveAppraisalFinalizer Database/147_AppraisalAssignedHr.sql
+run_approved_sql ApproveCorporateKpiStrategy Database/175_CorporateKpiStrategy.sql
+run_sql_file Database/212_AppraisalResultRelease.sql
+run_sql_file Database/213_AppraisalCycleManagers.sql
+run_sql_file Database/231_AppraisalReviewerQueue.sql
+"${sqlcmd[@]}" -d "$database_name" -Q "
+IF NOT EXISTS (SELECT 1 FROM dbo.hrms_setup_versions WHERE version_key='PERSONAL_DOCKER_V1')
+    INSERT dbo.hrms_setup_versions(version_key) VALUES ('PERSONAL_DOCKER_V1');"
+printf "Personal Docker setup complete. Start the app with dotnet run.\n"

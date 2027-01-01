@@ -14,75 +14,25 @@ This is a focused, merge-ready authentication implementation for the existing SQ
 
 The mappings were checked against the connected HRMS database. In particular, `dbo.user_roles.valid_from` and `valid_until` are SQL `date` columns and are mapped as `DateOnly`; `dbo.user_roles` does not have a `deleted_at` column.
 
-## Existing Microsoft SQL Server (recommended for this branch)
+## Personal Docker database
 
-The setup script now uses the same `ConnectionStrings:HRMS` user secret as the web application. Configure it once from the repository folder, using straight quotation marks and your own SQL Server password:
-
-```bash
-dotnet user-secrets set "ConnectionStrings:HRMS" "Server=YOUR_SERVER,1433;Database=HRMS;User Id=YOUR_USER;Password=YOUR_PASSWORD;Encrypt=True;TrustServerCertificate=True" --project HRMS.Login.csproj
-```
-
-The project uses the stable user-secrets identifier `hqhrms-local-development` on every branch and clone. Each developer runs the command once on their own computer; the connection string remains outside Git and is shared by the web application and database setup tool.
-
-Then install or update the HR and IT Setup database objects and start the website:
+Start Docker Desktop, then run the following from the repository root with Python 3 and the .NET 10 SDK installed:
 
 ```bash
-./scripts/setup-database.sh
-./scripts/verify-system-setup.sh
+python3 scripts/configure-personal-docker.py
+./scripts/setup-database.sh --docker
 dotnet run
 ```
 
-Open `http://localhost:7248/Login`. The installer does not print or commit the connection string. It refuses to automatically convert a remote legacy string-ID database; back up that database and run the supplied conversion explicitly if the guard reports that condition.
+Open [Personal HRMS](http://127.0.0.1:7258). Sign in with the local credentials in `.personal-login`. The setup creates a fictional company and two sample employees. Docker keeps the database in a named volume.
 
-`verify-system-setup.sh` is a read-only functional check. It compiles the application, confirms that all five IT Setup and six HR Setup pages have their required database handlers, and validates their schema, routes, permission invariants, and safe system-parameter records against the configured database.
-
-## One-command Docker development database
-
-The repository includes the complete bigint SQL Server schema and the same development data used by the current application: two companies, fourteen employees, the five role accounts, role assignments, reference data, and the existing recruitment and appraisal examples. Passwords are stored only as ASP.NET Core hashes.
-
-Docker is the simplest setup for a teammate pulling this branch:
-
-1. Create a private local environment file and choose a strong local SQL Server password:
-
-   ```bash
-   cp .env.example .env
-   # Edit MSSQL_SA_PASSWORD in .env. The .env file is ignored by Git.
-   ```
-
-2. Create/start SQL Server and install or upgrade the database:
-
-   ```bash
-   ./scripts/setup-database.sh --docker
-   ```
-
-   The setup is repeatable. It creates only missing objects/data, upgrades legacy string identifiers when found, validates every relationship, and does not replace a populated database. It uses the `hqhrms-sqlserver` container and port `1434` by default; both can be changed in `.env`.
-
-3. Configure the application connection for the current terminal. Use the password selected in `.env`:
-
-   ```bash
-   export ConnectionStrings__HRMS='Server=localhost,1434;Database=HRMS;User Id=sa;Password=YOUR_LOCAL_PASSWORD;Encrypt=True;TrustServerCertificate=True'
-   ```
-
-4. Start the application:
-
-   ```bash
-   dotnet run
-   ```
-
-The same installer can target an already-running SQL Server container, including the local VS Code MSSQL `Test_Server` container:
-
-```bash
-export MSSQL_SA_PASSWORD='YOUR_LOCAL_PASSWORD'
-export HRMS_SQL_CONTAINER='Test_Server'
-export HRMS_DATABASE='HRMS'
-./scripts/setup-database.sh --docker
-```
+The credential generator is for first-time setup. It saves the app connection in the personal ASP.NET user-secrets store and keeps the Docker and demo credentials out of Git. If the database is already set up, start Docker Desktop and run `dotnet run`. The app accepts only the personal SQL Server endpoint at `127.0.0.1:14345`.
 
 The database sources are:
 
 - `Database/001_ConvertStringIdsToBigInt.sql` — transactional, repeatable legacy migration.
 - `Database/002_BaselineSchema.sql` — complete idempotent bigint schema.
-- `Database/003_DevelopmentSeed.sql` — current development data; runs only when companies and users are empty.
+- `Database/PersonalDemoSeed.sql` — fictional company and employees, with a locally generated demo login.
 - `Database/004_VerifyDatabase.sql` — bigint/FK/data integrity checks.
 - `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
 - `Database/DepartmentSupport.sql` — repeatable extension of the existing `dbo.departments` table for the Department master page.
@@ -239,7 +189,7 @@ The merged IT Setup provides Module Setup, User Group Setup, Access Right Setup,
 
 Active top-level PAGE rows render as direct workspace links. Active top-level GROUP rows are containers only and appear when they contain at least one accessible page; HRMS does not generate Overview pages. Child pages and section groups are derived recursively from the same module tree. Module create, rename, move, activate/deactivate, delete, and access-right saves invalidate the navigation cache immediately; no C# menu entry is required for a newly configured module.
 
-Run `./scripts/setup-database.sh` after pulling this branch. It installs the IT Setup schema and seed permissions after the shared HRMS seed, then validates both the core database and the IT navigation relationships. Database credentials are never committed: configure them through `.env`, an environment variable, or ASP.NET Core user secrets.
+For a fresh personal database, follow the Docker setup above. The installer reuses an initialized personal database on subsequent runs.
 
 ## Page ownership and data scope
 

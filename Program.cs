@@ -57,6 +57,7 @@ if (seedSystemDeveloper || seedRoleDemoAccounts)
         seedConfiguration.GetConnectionString("HRMS")
         ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
 
+    EnsurePersonalDockerConnection(seedConnectionString);
     var seedOptions = new DbContextOptionsBuilder<HrmsDbContext>()
         .UseSqlServer(seedConnectionString, sql => sql.EnableRetryOnFailure(3))
         .Options;
@@ -83,6 +84,10 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 var connectionString =
     builder.Configuration.GetConnectionString("HRMS")
     ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
+
+EnsurePersonalDockerConnection(connectionString);
+if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("PayrollEncryptionTest")))
+    throw new InvalidOperationException("The personal app does not use an additional payroll database.");
 
 builder.Services.AddDbContext<HrmsDbContext>(options =>
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3))
@@ -796,3 +801,14 @@ app.MapHub<NotificationHub>(
 );
 
 app.Run();
+
+
+static void EnsurePersonalDockerConnection(string value)
+{
+    var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(value);
+    if (!string.Equals(connection.DataSource, "127.0.0.1,14345", StringComparison.Ordinal)
+        || !string.Equals(connection.InitialCatalog, "HRMS", StringComparison.Ordinal)
+        || connection.UserInstance || !string.IsNullOrEmpty(connection.FailoverPartner)
+        || !string.IsNullOrEmpty(connection.AttachDBFilename))
+        throw new InvalidOperationException("The personal app requires the local Docker HRMS database at 127.0.0.1:14345.");
+}

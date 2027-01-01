@@ -13,7 +13,7 @@ var root = Path.GetFullPath(args.FirstOrDefault() ?? Directory.GetCurrentDirecto
 var config = new ConfigurationBuilder()
     .SetBasePath(root)
     .AddJsonFile("appsettings.json")
-    .AddUserSecrets("hqhrms-local-development")
+    .AddUserSecrets("lameehao-hrms-personal-development")
     .AddEnvironmentVariables()
     .Build();
 await using var db = new HrmsDbContext(

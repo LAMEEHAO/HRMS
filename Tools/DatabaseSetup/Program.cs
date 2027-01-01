@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
-const string UserSecretsId = "hqhrms-local-development";
+const string UserSecretsId = "lameehao-hrms-personal-development";
 
 var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
 projectDirectory = Path.GetFullPath(projectDirectory);
@@ -46,8 +46,9 @@ var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HR
         + "or set the ConnectionStrings__HRMS environment variable, and try again.");
 
 var builder = new SqlConnectionStringBuilder(connectionString);
-if (string.IsNullOrWhiteSpace(builder.InitialCatalog))
-    throw new InvalidOperationException("The HRMS connection string must include Database=HRMS (or another database name).");
+if (builder.DataSource != "127.0.0.1,14345" || builder.InitialCatalog != "HRMS"
+    || !string.IsNullOrEmpty(builder.FailoverPartner) || !string.IsNullOrEmpty(builder.AttachDBFilename))
+    throw new InvalidOperationException("This personal setup requires the Docker database at 127.0.0.1:14345.");
 
 Console.WriteLine($"Connecting to SQL Server '{builder.DataSource}' and database '{builder.InitialCatalog}'...");
 
