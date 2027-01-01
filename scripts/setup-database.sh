@@ -74,6 +74,13 @@ run_approved_sql() {
 
 complete_personal_schema() {
     run_sql_file Database/PersonalDemoAccessCompatibility.sql
+    run_approved_sql PersonalLearningSchemaOnly Database/147_LmsEnhancements.sql
+    run_approved_sql PersonalLearningSchemaOnly Database/149_LmsCycleAndTimerEnhancements.sql
+    run_sql_file Database/196_LmsVersioningQuizShuffleAndDates.sql
+    run_approved_sql PersonalLearningSchemaOnly Database/197_LearningAssignUsersModule.sql
+    run_sql_file Database/200_LmsDraftPreAssignments.sql
+    run_sql_file Database/202_LmsVersionMetadataSnapshot.sql
+    run_sql_file Database/204_LmsDraftPlannedAudience.sql
     run_approved_sql ApproveMergedBranchSetup Database/Leave/179_MergedLeaveAccountingCompatibility.sql
     run_sql_file Database/Leave/143_LeaveAccrualTransactions.sql
     run_sql_file Database/Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql
@@ -253,9 +260,7 @@ run_sql_file Database/144_CourseTargetAudience.sql
 run_sql_file Database/151_CourseEnrollmentRemovalMarker.sql
 run_sql_file Database/153_SharedCourseLibrary.sql
 run_sql_file Database/155_CourseQuizVersionAndBackfillFix.sql
-run_sql_file Database/196_LmsVersioningQuizShuffleAndDates.sql
 run_sql_file Database/157_EmployeeSkillsAndCourseSkills.sql
-run_sql_file Database/202_LmsVersionMetadataSnapshot.sql
 run_sql_file Database/PersonalDemoFiscalYear.sql
 run_sql_file Database/Leave/181_LeaveCarryForwardElections.sql
 run_approved_sql ApproveKpiAppraisal Database/143_KpiAppraisalWorkflow.sql

@@ -147,6 +147,14 @@ IF COL_LENGTH(N'dbo.PayrollSetup', N'BonusMinimumServiceMonths') IS NULL
 IF COL_LENGTH(N'dbo.PayrollSetup', N'BonusRequireApproval') IS NULL
     ALTER TABLE dbo.PayrollSetup ADD BonusRequireApproval bit NOT NULL DEFAULT 1;
 
+-- My Profile uses a separate self-service permission for the Skills section.
+IF NOT EXISTS (SELECT 1 FROM dbo.modules WHERE module_code='MY_SKILLS' OR route_slug='my-skills')
+    INSERT dbo.modules(parent_module_id,module_code,module_name,module_type,route_slug,data_scope,workspace_scope,
+        sort_order,is_active,is_sensitive,is_system,supports_create,supports_edit,supports_delete,supports_approve,supports_export,created_at)
+    SELECT parent_module_id,'MY_SKILLS',N'Skills & Competencies','PAGE','my-skills','SELF','COMPANY',
+        sort_order + 10,1,0,0,0,0,0,0,0,SYSDATETIMEOFFSET()
+    FROM dbo.modules WHERE module_code='MY_DOCUMENTS' AND module_type='PAGE' AND is_active=1 AND deleted_at IS NULL;
+
 -- The audit writer and viewer use these canonical IDs.
 DECLARE @auditType bigint = (SELECT id FROM dbo.reference_types WHERE type_code='AUDIT_ACTION_TYPE');
 IF @auditType IS NULL THROW 51001, 'The audit reference type is missing.', 1;

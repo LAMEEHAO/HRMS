@@ -40,14 +40,15 @@ ALTER TABLE dbo.quiz_attempts ALTER COLUMN answers_json nvarchar(max) NULL;
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_quiz_attempts_enrollment_quiz_cycle' AND object_id = OBJECT_ID('dbo.quiz_attempts'))
 BEGIN
-    CREATE NONCLUSTERED INDEX IX_quiz_attempts_enrollment_quiz_cycle
-        ON dbo.quiz_attempts(enrollment_id, quiz_id, cycle, submitted_at DESC);
+    EXEC(N'CREATE NONCLUSTERED INDEX IX_quiz_attempts_enrollment_quiz_cycle
+        ON dbo.quiz_attempts(enrollment_id, quiz_id, cycle, submitted_at DESC);');
 END;
 
 -- 3. Review migration 147 section 7: correct LEARNING_AUDIT_TRAIL permissions
 -- Grant only view (can_view = 1) to roles that manage courses, leaving export and sensitive-view to Access Right Setup (0)
 DECLARE @auditTrailModId bigint = (SELECT id FROM dbo.modules WHERE module_code = 'LEARNING_AUDIT_TRAIL');
 IF @auditTrailModId IS NOT NULL
+    AND ISNULL(TRY_CONVERT(bit, SESSION_CONTEXT(N'PersonalLearningSchemaOnly')), 0) = 0
 BEGIN
     UPDATE dbo.role_module_permissions
     SET can_export = 0,

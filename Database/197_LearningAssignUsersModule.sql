@@ -93,6 +93,7 @@ DECLARE @coursesTrainingModId bigint = (SELECT TOP 1 id FROM dbo.modules WHERE m
 
 -- 3a. Copy baseline rights from COURSES_TRAINING where missing
 IF @assignUsersModId IS NOT NULL AND @coursesTrainingModId IS NOT NULL
+    AND ISNULL(TRY_CONVERT(bit, SESSION_CONTEXT(N'PersonalLearningSchemaOnly')), 0) = 0
 BEGIN
     INSERT dbo.role_module_permissions
     (
@@ -124,6 +125,7 @@ END;
 
 -- 3b. Ensure HR_MANAGER, SUPER_ADMIN, and SYSTEM_DEVELOPER have default rights per active company
 IF @assignUsersModId IS NOT NULL
+    AND ISNULL(TRY_CONVERT(bit, SESSION_CONTEXT(N'PersonalLearningSchemaOnly')), 0) = 0
 BEGIN
     INSERT dbo.role_module_permissions
     (

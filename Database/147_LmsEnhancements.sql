@@ -119,6 +119,7 @@ DECLARE @auditTrailModId bigint = (SELECT id FROM dbo.modules WHERE module_code 
 DECLARE @coursesTrainingModId bigint = (SELECT id FROM dbo.modules WHERE module_code = 'COURSES_TRAINING');
 
 IF @auditTrailModId IS NOT NULL AND @coursesTrainingModId IS NOT NULL
+    AND ISNULL(TRY_CONVERT(bit, SESSION_CONTEXT(N'PersonalLearningSchemaOnly')), 0) = 0
 BEGIN
     INSERT INTO dbo.role_module_permissions(
         role_id, module_id, company_id, can_view, can_create, can_edit, can_delete, can_approve, can_export, can_view_sensitive
