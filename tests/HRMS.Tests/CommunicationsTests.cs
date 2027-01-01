@@ -322,17 +322,20 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Contains("CIR-2026-001", library);
         var circularDetail = await client.GetStringAsync($"{circulars}/{circular.Id}");
         Assert.Contains("Circular PDF viewer", circularDetail);
-        foreach (var html in new[] { readHtml, circularDetail })
+        Assert.DoesNotContain("Acknowledge reading", readHtml);
+        var previewHtml = await client.GetStringAsync(announcementDetails.Split('?')[0] + "?handler=Preview");
+        Assert.Contains("data-announcement-preview", previewHtml);
+        Assert.DoesNotContain("Acknowledge reading", previewHtml);
+
+        var action = FormAction(circularDetail, "Acknowledge");
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            var action = FormAction(html, "Acknowledge");
-            for (var attempt = 0; attempt < 2; attempt++)
-            {
-                using var acknowledged = await client.PostAsync(action, new FormUrlEncodedContent(
-                    new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(html) }));
-                Assert.Equal(HttpStatusCode.Redirect, acknowledged.StatusCode);
-            }
+            using var acknowledged = await client.PostAsync(action, new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(circularDetail) }));
+            Assert.Equal(HttpStatusCode.Redirect, acknowledged.StatusCode);
         }
-        Assert.Equal(2, await check.Set<CommunicationRead>().CountAsync(read => read.AcknowledgedAt != null));
+        Assert.Equal(circular.Id, await check.Set<CommunicationRead>()
+            .Where(read => read.AcknowledgedAt != null).Select(read => read.ItemId).SingleAsync());
         client.DefaultRequestHeaders.Add("X-Other-Department", "true");
         Assert.DoesNotContain("Planned maintenance", await client.GetStringAsync(announcements));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
