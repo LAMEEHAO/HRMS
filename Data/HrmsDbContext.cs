@@ -79,6 +79,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
     public DbSet<CompanyWorkingDay> CompanyWorkingDays => Set<CompanyWorkingDay>();
     public DbSet<LeaveEntitlementRule> LeaveEntitlementRules => Set<LeaveEntitlementRule>();
+    public DbSet<LeaveApprovalBalanceSnapshot> LeaveApprovalBalanceSnapshots => Set<LeaveApprovalBalanceSnapshot>();
 
     //Payroll
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();

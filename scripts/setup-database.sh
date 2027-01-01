@@ -74,6 +74,17 @@ run_approved_sql() {
 
 complete_personal_schema() {
     run_sql_file Database/PersonalDemoAccessCompatibility.sql
+    run_sql_file Database/228_OrganizeLeaveNavigation.sql
+    local interview_schema
+    interview_schema=$("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "
+SET NOCOUNT ON;
+SELECT COUNT(*) FROM dbo.hrms_setup_versions WHERE version_key='PERSONAL_INTERVIEW_SCHEMA_V1';")
+    if [[ "$interview_schema" == "0" ]]; then
+        run_approved_sql HRMS_InterviewSchemaApproved Database/093_InterviewScorecards.sql
+        run_approved_sql HRMS_InterviewSchemaApproved Database/095_InterviewerAvailabilityAndSelfScheduling.sql
+        "${sqlcmd[@]}" -d "$database_name" -Q "
+INSERT dbo.hrms_setup_versions(version_key) VALUES ('PERSONAL_INTERVIEW_SCHEMA_V1');"
+    fi
     run_approved_sql PersonalLearningSchemaOnly Database/147_LmsEnhancements.sql
     run_approved_sql PersonalLearningSchemaOnly Database/149_LmsCycleAndTimerEnhancements.sql
     run_sql_file Database/196_LmsVersioningQuizShuffleAndDates.sql
@@ -91,6 +102,7 @@ complete_personal_schema() {
     run_sql_file Database/Payroll/119_ApprovalFlowLeaveOvertimeBonus.sql
     run_sql_file Database/Payroll/135_GeneralPayrollItems.sql
     run_sql_file Database/PersonalDemoPayrollCompatibility.sql
+    run_sql_file Database/Payroll/209_EaStatements.sql
     run_approved_sql PersonalPayrollSchemaOnly Database/Payroll/092_BranchEpfShifts.sql
     run_sql_file Database/PersonalDemoPcbSchema.sql
     run_sql_file Database/Payroll/TabungHaji.sql
@@ -165,6 +177,7 @@ run_sql_file Database/049_SharedFormSubmissionTokens.sql
 run_sql_file Database/051_AssetManagement.sql
 run_sql_file Database/053_ConsolidateRecruitmentMenu.sql
 run_sql_file Database/055_RecruitmentWorkflow.sql
+run_sql_file Database/091_RecruitmentArchiveAndEmailReuse.sql
 run_sql_file Database/057_RecruitmentReferences.sql
 run_sql_file Database/059_RecruitmentNavigation.sql
 run_sql_file Database/061_RecruitmentHardening.sql

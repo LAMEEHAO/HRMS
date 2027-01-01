@@ -155,6 +155,43 @@ IF NOT EXISTS (SELECT 1 FROM dbo.modules WHERE module_code='MY_SKILLS' OR route_
         sort_order + 10,1,0,0,0,0,0,0,0,SYSDATETIMEOFFSET()
     FROM dbo.modules WHERE module_code='MY_DOCUMENTS' AND module_type='PAGE' AND is_active=1 AND deleted_at IS NULL;
 
+IF OBJECT_ID(N'dbo.LeaveApprovalBalanceSnapshots', N'U') IS NULL
+    CREATE TABLE dbo.LeaveApprovalBalanceSnapshots (
+        LeaveApplicationId int NOT NULL PRIMARY KEY REFERENCES dbo.LeaveApplications(Id) ON DELETE CASCADE,
+        IsPaid bit NOT NULL,
+        DeductionsJson nvarchar(max) NOT NULL
+    );
+
+-- Preserve existing role grants while moving legacy setup pages to the current handlers.
+UPDATE m SET route_slug = page.slug, updated_at = SYSDATETIMEOFFSET()
+FROM dbo.modules m
+JOIN (VALUES ('leave-types','leave-setup'),('leave-entitlement-balance','employee-leave-balances'))
+    page(old_slug,slug) ON m.route_slug=page.old_slug
+WHERE m.module_type='PAGE' AND m.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM dbo.modules existing WHERE existing.route_slug=page.slug);
+
+INSERT dbo.modules (
+    parent_module_id,module_code,module_name,module_type,route_slug,data_scope,workspace_scope,
+    sort_order,is_active,is_sensitive,is_system,supports_create,supports_edit,supports_delete,supports_approve,supports_export,created_at
+)
+SELECT parent.id,page.code,page.name,'PAGE',page.slug,'COMPANY','COMPANY',
+    page.sort_order,1,page.is_sensitive,0,0,page.can_edit,0,0,0,SYSDATETIMEOFFSET()
+FROM (VALUES
+    ('FISCAL_YEAR_SETUP',N'Leave Year','fiscal-year-setup',92,0,1),
+    ('LEAVE_SETUP_AUDIT',N'Audit Trail','leave-setup-audit',990,1,0)
+) page(code,name,slug,sort_order,is_sensitive,can_edit)
+JOIN dbo.modules parent ON parent.module_code='LEAVE' AND parent.module_type='GROUP'
+    AND parent.is_active=1 AND parent.deleted_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM dbo.modules existing WHERE existing.module_code=page.code OR existing.route_slug=page.slug);
+
+INSERT dbo.module_actions(module_id,action_code,label,sort_order,is_active,created_at)
+SELECT m.id,a.code,a.label,10,1,SYSDATETIMEOFFSET()
+FROM (VALUES ('leave-setup','leave.leave_types',N'Manage leave types'),
+             ('employee-leave-balances','leave.emp_leave_bal',N'Manage employee leave balances')) a(slug,code,label)
+JOIN dbo.modules m ON m.route_slug=a.slug AND m.deleted_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM dbo.module_actions existing
+    WHERE existing.module_id=m.id AND existing.action_code=a.code AND existing.deleted_at IS NULL);
+
 -- The audit writer and viewer use these canonical IDs.
 DECLARE @auditType bigint = (SELECT id FROM dbo.reference_types WHERE type_code='AUDIT_ACTION_TYPE');
 IF @auditType IS NULL THROW 51001, 'The audit reference type is missing.', 1;

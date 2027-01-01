@@ -85,6 +85,50 @@ public sealed class ClaimApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOut
     }
 }
 
+public sealed class LeaveCancellationOutcomeHandler(HrmsDbContext db, LeaveYearService years)
+    : IApprovalOutcomeHandler
+{
+    public string ProcessCode => ApprovalProcess.LeaveCancellation;
+    public string ProcessName => "Leave cancellation";
+    public string ValueLabel => "Days";
+    public string CategoryLabel => "Leave type";
+    public IReadOnlyList<string> Categories => Array.Empty<string>();
+
+    public async Task<string?> ApplyAsync(
+        ApprovalFlowRequest request,
+        bool approved,
+        long decidedByUserId,
+        string? comment,
+        CancellationToken ct
+    )
+    {
+        var application = await db.LeaveApplications.FirstOrDefaultAsync(
+            x => x.Id == (int)request.EntityId,
+            ct
+        );
+        if (application == null)
+            return Loc.T("The leave application no longer exists.");
+        if (application.Status != "Approved")
+            return Loc.T("This leave is no longer approved.");
+        if (!approved)
+            return null; // stays approved
+
+        var employee = await db.Employees.FirstOrDefaultAsync(
+            e => e.Id == request.ApplicantEmployeeId,
+            ct
+        );
+        if (employee == null)
+            return Loc.T("The employee no longer exists.");
+
+        var error = await LeaveRequestBalances.RestoreAsync(db, years, application, employee, ct);
+        if (error != null)
+            return error;
+
+        application.Status = "Cancelled";
+        return null;
+    }
+}
+
 public sealed record ApprovalStartInput(
     long CompanyId,
     string ProcessCode,
@@ -93,7 +137,8 @@ public sealed record ApprovalStartInput(
     long ApplicantEmployeeId,
     string? Category,
     decimal Value,
-    string Summary
+    string Summary,
+    long? ForcedApproverUserId = null
 );
 
 public sealed record ApprovalResult(bool Success, string Message, string? FinalStatus = null);
@@ -231,6 +276,13 @@ public sealed class ApprovalFlowService
             ct
         );
 
+        (long UserId, string Name)? forced = null;
+        if (input.ForcedApproverUserId is long forcedId && forcedId != input.ApplicantUserId)
+        {
+            forced = await ActiveUserAsync(forcedId, ct);
+            flow = null; // configured flows are ignored: this level is always that one person
+        }
+
         var applicant = await _db
             .Employees.AsNoTracking()
             .Where(e => e.Id == input.ApplicantEmployeeId && e.CompanyId == input.CompanyId)
@@ -316,6 +368,14 @@ public sealed class ApprovalFlowService
                 Status = i == 0 ? ApprovalStatuses.Pending : ApprovalStatuses.Waiting,
             };
 
+            if (forced is { } f)
+            {
+                step.AssignedUserId = f.UserId;
+                step.AssignedLabel = f.Name;
+                request.Steps.Add(step);
+                continue;
+            }
+
             if (level.ApproverType == ApprovalApproverType.Role)
             {
                 var code = level.RoleCode ?? "";
@@ -334,7 +394,9 @@ public sealed class ApprovalFlowService
                     step.IsFallback = true;
                     step.RoleCode = fallbackRoleCode;
                     step.AssignedLabel =
-                        $"{RoleName(fallbackRoleCode)} (no {RoleName(code)} available)";
+                        input.ForcedApproverUserId != null
+                            ? $"{RoleName(code)} (original approver unavailable)"
+                            : RoleName(code);
                 }
             }
             else
@@ -596,6 +658,32 @@ public sealed class ApprovalFlowService
             covered.ToHashSet()
         );
     }
+
+    private async Task<(long UserId, string Name)?> ActiveUserAsync(
+        long userId,
+        CancellationToken ct
+    )
+    {
+        var u = await _db
+            .Users.AsNoTracking()
+            .Where(x => x.Id == userId && x.IsActive && x.DeletedAt == null && x.LockedAt == null)
+            .Select(x => new { x.Id, x.EmployeeId })
+            .FirstOrDefaultAsync(ct);
+        return u == null ? null : (u.Id, await DisplayNameAsync(u.Id, u.EmployeeId, ct));
+    }
+
+    public async Task<bool> HasPendingRequestAsync(
+        string processCode,
+        long entityId,
+        CancellationToken ct = default
+    ) =>
+        await _db.ApprovalFlowRequests.AnyAsync(
+            r =>
+                r.ProcessCode == processCode
+                && r.EntityId == entityId
+                && r.Status == ApprovalStatuses.Pending,
+            ct
+        );
 
     /// <summary>
     /// The assigned approver, a backup, or anyone holding the step's role may decide it.
@@ -875,7 +963,9 @@ public sealed class ApprovalFlowService
             .ToListAsync(ct);
         foreach (var r in requests)
             r.Steps = r.Steps.OrderBy(s => s.LevelOrder).ToList();
-        return requests.ToDictionary(r => r.EntityId);
+        return requests
+            .GroupBy(r => r.EntityId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Id).First());
     }
 
     public async Task<bool> HasRequestAsync(

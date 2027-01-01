@@ -73,6 +73,9 @@ public class LeaveModel : PageModel
 
     // JSON for the apply-leave form: working weekdays, holiday dates and rest day/holiday factors.
     public string ShiftJson { get; private set; } = "null";
+    public Dictionary<int, ApprovalFlowRequest> PendingCancellations { get; private set; } = new();
+    public Dictionary<int, ApprovalFlowRequest> RejectedCancellations { get; private set; } = new();
+    public LeaveYearService.Period? CurrentLeavePeriod { get; private set; }
 
     private async Task LoadShiftAsync(Employee employee)
     {
@@ -516,6 +519,128 @@ public class LeaveModel : PageModel
     // =====================================================
     // LOAD ALL PAGE DATA
     // =====================================================
+    public async Task<IActionResult> OnPostCancelAsync(
+        int id,
+        [FromServices] IHrmsAuditWriter audit,
+        CancellationToken ct
+    )
+    {
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Challenge();
+        var user = await _context.Users.SingleOrDefaultAsync(
+            x => x.Id == userId && x.IsActive && x.DeletedAt == null && x.LockedAt == null,
+            ct
+        );
+        var employee = await GetCurrentEmployeeAsync(user);
+        if (employee is not { IsActive: true })
+            return Forbid();
+
+        try
+        {
+            return await _context
+                .Database.CreateExecutionStrategy()
+                .ExecuteAsync<IActionResult>(async () =>
+                {
+                    await using var tx =
+                        _context.Database.CurrentTransaction == null
+                            ? await _context.Database.BeginTransactionAsync(
+                                System.Data.IsolationLevel.Serializable,
+                                ct
+                            )
+                            : null;
+                    var application = await _context.LeaveApplications.SingleOrDefaultAsync(
+                        a =>
+                            a.Id == id
+                            && a.UserId == userId.ToString()
+                            && (a.CompanyId == null || a.CompanyId == employee.CompanyId),
+                        ct
+                    );
+                    if (application == null)
+                        return NotFound();
+                    if (application.Status == "Cancelled")
+                        return RedirectToPage();
+                    if (application.Status is not ("Pending" or "Approved"))
+                        return BadRequest();
+
+                    var priorStatus = application.Status;
+                    if (priorStatus == "Approved")
+                    {
+                        if (
+                            await _approvals.HasPendingRequestAsync(
+                                ApprovalProcess.LeaveCancellation,
+                                id,
+                                ct
+                            )
+                        )
+                        {
+                            TempData["LeaveCancellationError"] = Loc.T(
+                                "A cancellation request for this leave is already waiting for approval."
+                            );
+                            return RedirectToPage();
+                        }
+
+                        var approverId = await OriginalApproverAsync(application, ct);
+                        await _approvals.StartAsync(
+                            new ApprovalStartInput(
+                                employee.CompanyId,
+                                ApprovalProcess.LeaveCancellation,
+                                id,
+                                userId,
+                                employee.Id,
+                                application.LeaveType,
+                                application.Days,
+                                $"Cancel approved {application.LeaveType}: {application.FromDate:dd/MM/yyyy} - {application.ToDate:dd/MM/yyyy}",
+                                approverId
+                            ),
+                            ct
+                        );
+
+                        audit.Record(
+                            "LeaveApplication",
+                            AuditAction.Update,
+                            id,
+                            "Cancellation of approved leave requested.",
+                            new { companyId = employee.CompanyId, requestedApprover = approverId }
+                        );
+                        await _context.SaveChangesAsync(ct);
+                        if (tx != null)
+                            await tx.CommitAsync(ct);
+                        TempData["LeaveCancellationSuccess"] = Loc.T(
+                            "Cancellation requested. It needs approval from the person who approved this leave."
+                        );
+                        return RedirectToPage();
+                    }
+                    await _approvals.CancelAsync(ApprovalProcess.Leave, id, ct); // pending leave: cancel straight away
+
+                    application.Status = "Cancelled";
+                    audit.Record(
+                        "LeaveApplication",
+                        AuditAction.Update,
+                        id,
+                        "Leave application cancelled.",
+                        new
+                        {
+                            companyId = employee.CompanyId,
+                            before = new { Status = priorStatus },
+                            after = new { application.Status },
+                        }
+                    );
+                    await _context.SaveChangesAsync(ct);
+                    if (tx != null)
+                        await tx.CommitAsync(ct);
+                    TempData["LeaveCancellationSuccess"] = Loc.T("Leave cancelled.");
+                    return RedirectToPage();
+                });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            TempData["LeaveCancellationError"] = Loc.T(
+                "The leave request changed. Refresh the page and try again."
+            );
+            return RedirectToPage();
+        }
+    }
+
     public async Task<IActionResult> OnPostElectCarryAsync(int leaveTypeId, string? choice)
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
@@ -572,15 +697,37 @@ public class LeaveModel : PageModel
 
         // Only leave applied for in the employee's current company. Rows saved before the
         // company was recorded (CompanyId null) belong to the employee's current company.
-        MyLeaveApplications = companyId.HasValue
-            ? await _context
+        if (companyId.HasValue)
+        {
+            CurrentLeavePeriod = await _years.GetPeriodAsync(companyId.Value, DateTime.Today);
+
+            MyLeaveApplications = await _context
                 .LeaveApplications.Where(x =>
                     x.UserId == userIdText
                     && (x.CompanyId == null || x.CompanyId == companyId.Value)
+                    && x.FromDate <= CurrentLeavePeriod.End
+                    && x.ToDate >= CurrentLeavePeriod.Start
                 )
                 .OrderByDescending(x => x.SubmittedAt)
-                .ToListAsync()
-            : new List<LeaveApplication>();
+                .ToListAsync();
+        }
+        else
+        {
+            MyLeaveApplications = new List<LeaveApplication>();
+        }
+
+        PendingCancellations = new();
+        if (companyId.HasValue && MyLeaveApplications.Count > 0)
+        {
+            var requests = await _approvals.GetRequestsAsync(
+                companyId.Value,
+                ApprovalProcess.LeaveCancellation,
+                MyLeaveApplications.Select(a => (long)a.Id).ToList()
+            );
+            PendingCancellations = requests
+                .Where(kv => kv.Value.Status == ApprovalStatuses.Pending)
+                .ToDictionary(kv => (int)kv.Key, kv => kv.Value);
+        }
 
         // Only active leave types belonging to this employee's company.
         LeaveTypes = companyId.HasValue
@@ -683,7 +830,6 @@ public class LeaveModel : PageModel
     // =====================================================
     // GET INITIALS
     // =====================================================
-
     private static string GetInitials(string fullName)
     {
         if (string.IsNullOrWhiteSpace(fullName))
@@ -700,6 +846,34 @@ public class LeaveModel : PageModel
 
         return $"{parts[0][0]}{parts[^1][0]}".ToUpper();
     }
+
+    private async Task<long?> OriginalApproverAsync(
+        LeaveApplication application,
+        CancellationToken ct
+    )
+    {
+        var request = await _context
+            .ApprovalFlowRequests.AsNoTracking()
+            .Include(r => r.Steps)
+            .Where(r =>
+                r.ProcessCode == ApprovalProcess.Leave
+                && r.EntityId == application.Id
+                && r.Status == ApprovalStatuses.Approved
+            )
+            .OrderByDescending(r => r.Id)
+            .FirstOrDefaultAsync(ct);
+
+        // With several levels, the last level's approver is the one who completed the approval.
+        var last = request
+            ?.Steps.Where(s => s.Status == ApprovalStatuses.Approved && s.DecidedByUserId != null)
+            .OrderByDescending(s => s.LevelOrder)
+            .FirstOrDefault();
+        if (last?.DecidedByUserId is long id)
+            return id;
+
+        // Older leave with no approval record: use the approver recorded on the application.
+        return long.TryParse(application.ApproverUserId, out var legacy) ? legacy : null;
+    }
 }
 
 // =========================================================
@@ -709,38 +883,25 @@ public class LeaveModel : PageModel
 public class LeaveSummary
 {
     public decimal Remaining { get; set; }
-
     public decimal Entitlement { get; set; }
-
     public string LeaveType { get; set; } = "";
-
     public bool IsPaid { get; set; }
-
     public bool IsStandardLeave { get; set; }
-
     public string? ColorCode { get; set; }
-
     public string CssClass { get; set; } = "";
-
     public string ProgressCss { get; set; } = "";
-
     public string Icon { get; set; } = "";
-
     public decimal Percentage
     {
         get
         {
             if (Entitlement <= 0)
                 return 0;
-
             var percentage = (Remaining / Entitlement) * 100;
-
             if (percentage > 100)
                 percentage = 100;
-
             if (percentage < 0)
                 percentage = 0;
-
             return percentage;
         }
     }

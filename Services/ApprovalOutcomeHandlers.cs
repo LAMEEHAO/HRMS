@@ -89,11 +89,19 @@ public sealed class LeaveApprovalOutcomeHandler(
     )
     {
         var application = await db.LeaveApplications.FirstOrDefaultAsync(
-            x => x.Id == (int)request.EntityId
+            x =>
+                x.Id == (int)request.EntityId
                 && x.UserId == request.ApplicantUserId.ToString()
-                && (x.CompanyId == null || x.CompanyId == request.CompanyId), ct);
-        var employee = await db.Employees.FirstOrDefaultAsync(e =>
-            e.Id == request.ApplicantEmployeeId && e.CompanyId == request.CompanyId && e.DeletedAt == null, ct);
+                && (x.CompanyId == null || x.CompanyId == request.CompanyId),
+            ct
+        );
+        var employee = await db.Employees.FirstOrDefaultAsync(
+            e =>
+                e.Id == request.ApplicantEmployeeId
+                && e.CompanyId == request.CompanyId
+                && e.DeletedAt == null,
+            ct
+        );
         if (application == null || employee == null)
             return Loc.T("The leave application no longer exists in this company.");
         if (application.Status != "Pending")
@@ -107,8 +115,16 @@ public sealed class LeaveApprovalOutcomeHandler(
             return null;
         }
 
-        var error = await LeaveRequestBalances.ApplyAsync(db, years, calendar, application, employee, ct);
-        if (error != null) return error;
+        var error = await LeaveRequestBalances.ApplyAsync(
+            db,
+            years,
+            calendar,
+            application,
+            employee,
+            ct
+        );
+        if (error != null)
+            return error;
 
         application.Status = "Approved";
         application.ApprovedAt = DateTime.Now;
