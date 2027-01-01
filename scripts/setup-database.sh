@@ -60,12 +60,6 @@ initialized=$("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "
 SET NOCOUNT ON;
 IF OBJECT_ID(N'dbo.hrms_setup_versions',N'U') IS NULL SELECT 0;
 ELSE EXEC(N'SELECT COUNT(*) FROM dbo.hrms_setup_versions WHERE version_key=''PERSONAL_DOCKER_V1'';');")
-if [[ "$initialized" == "1" ]]; then
-    echo "Personal Docker database is ready. Start the app with dotnet run."
-    exit 0
-fi
-
-
 run_sql_file() {
     local file="$1"
     echo "Applying $file"
@@ -77,6 +71,31 @@ run_approved_sql() {
     { printf "EXEC sys.sp_set_session_context @key=N'%s', @value=1;\nGO\n" "$approval"; cat "$file"; } |
         "${sqlcmd[@]}" -d "$database_name"
 }
+
+complete_personal_schema() {
+    run_sql_file Database/PersonalDemoAccessCompatibility.sql
+    run_approved_sql ApproveMergedBranchSetup Database/Leave/179_MergedLeaveAccountingCompatibility.sql
+    run_sql_file Database/Leave/143_LeaveAccrualTransactions.sql
+    run_sql_file Database/Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql
+    run_approved_sql ApproveFeedbackReviews Database/177_FeedbackReviews.sql
+    run_approved_sql ApprovePayrollSettingsAndLoginHardening Database/Payroll/173_PayrollSettingsAndLoginHardening.sql
+    run_approved_sql ApprovePayrollAge60EpfSettings Database/Payroll/139_PayrollAge60EpfSettings.sql
+    run_sql_file Database/Payroll/TabungHaji.sql
+    run_sql_file Database/Payroll/EpfSchedule.sql
+    {
+        printf 'SET XACT_ABORT ON; BEGIN TRANSACTION;\n'
+        printf "IF OBJECT_ID(N'dbo.ContributionSchedules', N'U') IS NULL BEGIN\n"
+        cat Database/ContributionSchedules.sql
+        printf '\nEND; COMMIT;\n'
+    } | "${sqlcmd[@]}" -d "$database_name"
+}
+
+if [[ "$initialized" == "1" ]]; then
+    complete_personal_schema
+    echo "Personal Docker database is ready. Start the app with dotnet run."
+    exit 0
+fi
+
 
 # First convert any legacy installation, then fill missing schema, rerun the
 # repeatable converter for sequence/counter reconciliation, and seed only when empty.
@@ -240,6 +259,7 @@ run_approved_sql ApproveCorporateKpiStrategy Database/175_CorporateKpiStrategy.s
 run_sql_file Database/212_AppraisalResultRelease.sql
 run_sql_file Database/213_AppraisalCycleManagers.sql
 run_sql_file Database/231_AppraisalReviewerQueue.sql
+complete_personal_schema
 "${sqlcmd[@]}" -d "$database_name" -Q "
 IF NOT EXISTS (SELECT 1 FROM dbo.hrms_setup_versions WHERE version_key='PERSONAL_DOCKER_V1')
     INSERT dbo.hrms_setup_versions(version_key) VALUES ('PERSONAL_DOCKER_V1');"
