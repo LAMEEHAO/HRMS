@@ -28,7 +28,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var definition=await Navigation(db,http).GetDefinitionAsync(http.HttpContext.User);
         Assert.NotNull(definition);
         Assert.Contains(definition!.Groups,g=>g.ModuleCode=="MY_SPACE"&&g.IsWorkspace&&g.Items.Any(i=>i.Slug=="my-appraisal"));
-        Assert.Contains(definition.Groups,g=>g.ModuleCode=="MY_TEAM"&&g.Items.Any(i=>i.Slug=="team-appraisals"));
+        Assert.Contains(definition.Groups,g=>g.ModuleCode=="APPRAISAL"&&g.Items.Any(i=>i.Slug=="team-appraisals"));
         Assert.DoesNotContain(definition.Groups.SelectMany(g=>g.Items),i=>i.Slug is "my-scorecard" or "team-scorecards");
         Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"my-scorecard"));
         Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"team-scorecards"));
@@ -47,6 +47,6 @@ public sealed partial class CompanyScopedAuthorizationTests
         http.HttpContext.Items.Clear(); // Permission revocation is observed on the next request.
         var revoked=await Navigation(db,http).GetDefinitionAsync(http.HttpContext.User);
         Assert.DoesNotContain(revoked!.Groups,g=>g.ModuleCode=="MY_SPACE");
-        Assert.Contains(revoked.Groups,g=>g.ModuleCode=="MY_TEAM");
+        Assert.Contains(revoked.Groups,g=>g.ModuleCode=="APPRAISAL"&&g.Items.Any(i=>i.Slug=="team-appraisals"));
     }
 }

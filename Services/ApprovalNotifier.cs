@@ -19,7 +19,7 @@ public sealed class ApprovalNotifier(
 {
     private static string LinkFor(string processCode) =>
         processCode == ApprovalProcess.Leave
-            ? "{{RECRUITMENT_PUBLIC_URL}}/Approval/LeaveApprovals"
+            ? "{{RECRUITMENT_PUBLIC_URL}}/Leave/LeaveApproval"
             : "{{RECRUITMENT_PUBLIC_URL}}/Approvals/ClaimApproval";
 
     private static string ApplicantLinkFor(string processCode) =>

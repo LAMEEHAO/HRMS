@@ -22,7 +22,7 @@ IF OBJECT_ID('dbo.LeaveEntitlementRules','U') IS NULL
  Days decimal(18,2) NOT NULL, Notes nvarchar(200) NULL, IsActive bit NOT NULL DEFAULT(1));
 /* Normalize the editor's code/name fields for calculation, retaining the original tier
    fallback. Unknown specific codes are excluded, never widened into an 'all staff' rule. */
-EXEC(N'CREATE OR ALTER VIEW dbo.LeaveEntitlementCalculationRules AS
+DECLARE @rulesSql nvarchar(max) = N'CREATE OR ALTER VIEW dbo.LeaveEntitlementCalculationRules AS
  SELECT r.Id,r.LeaveTypeID,r.MinYearsService AS MinYearsOfService,
  r.MaxYearsService AS MaxYearsOfService,r.Days AS EntitlementDays,r.IsActive,
  g.id AS JobGradeId,e.id AS EmploymentTypeId,1 AS RulePriority
@@ -32,8 +32,11 @@ EXEC(N'CREATE OR ALTER VIEW dbo.LeaveEntitlementCalculationRules AS
  AND e.deleted_at IS NULL AND (e.company_id IS NULL OR e.company_id=lt.CompanyId)
  AND EXISTS(SELECT 1 FROM dbo.reference_types t WHERE t.id=e.reference_type_id AND t.type_code=''EMPLOYMENT_TYPE'')
  WHERE (NULLIF(LTRIM(RTRIM(r.Grade)),'''') IS NULL OR g.id IS NOT NULL)
- AND (NULLIF(LTRIM(RTRIM(r.EmploymentType)),'''') IS NULL OR e.id IS NOT NULL)
+ AND (NULLIF(LTRIM(RTRIM(r.EmploymentType)),'''') IS NULL OR e.id IS NOT NULL)';
+IF OBJECT_ID(N'dbo.LeaveEntitlementTiers', N'U') IS NOT NULL
+ SET @rulesSql += N'
  UNION ALL
  SELECT -t.Id,t.LeaveTypeID,t.MinYearsOfService,NULL,t.Days,CAST(1 AS bit),
- CAST(NULL AS bigint),CAST(NULL AS bigint),0 FROM dbo.LeaveEntitlementTiers t;');
+ CAST(NULL AS bigint),CAST(NULL AS bigint),0 FROM dbo.LeaveEntitlementTiers t';
+EXEC sys.sp_executesql @rulesSql;
 COMMIT;
