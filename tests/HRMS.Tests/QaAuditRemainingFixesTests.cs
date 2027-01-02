@@ -236,6 +236,7 @@ public sealed class QaAuditRemainingFixesTests(SqlServerFixture fixture) : IClas
         var cases = new[]
         {
             (Code: ApprovalProcess.Leave, Name: "Leave", ExpectedPath: "/Leave/MyLeave", ForbiddenPath: "/Leave/LeaveApproval"),
+            (Code: ApprovalProcess.LeaveCancellation, Name: "Leave cancellation", ExpectedPath: "/Leave/MyLeave#leave-history", ForbiddenPath: "/Approvals/ClaimApproval"),
             (Code: ApprovalProcess.Claim, Name: "Claim", ExpectedPath: "/Payroll/MyClaims", ForbiddenPath: "/Approvals/MyApprovals"),
             (Code: ApprovalProcess.Overtime, Name: "Overtime", ExpectedPath: "/Payroll/OvertimeClaim", ForbiddenPath: "/Approvals/MyApprovals"),
             (Code: ApprovalProcess.Bonus, Name: "Bonus", ExpectedPath: "/Payroll/MyPayroll", ForbiddenPath: "/Approvals/MyApprovals")
@@ -283,10 +284,22 @@ public sealed class QaAuditRemainingFixesTests(SqlServerFixture fixture) : IClas
         await db.SaveChangesAsync();
 
         var approverEmail = await db.Set<RecruitmentEmail>().AsNoTracking()
-            .SingleAsync(e => e.CompanyId == co.Id && e.TemplateCode == "APPROVAL_REQUIRED" && e.DeduplicationKey.Contains($":{leaveReq.EntityId}:"));
+            .SingleAsync(e => e.CompanyId == co.Id && e.TemplateCode == "APPROVAL_REQUIRED" && e.DeduplicationKey.Contains($":{ApprovalProcess.Leave}:{leaveReq.EntityId}:"));
         var approverMail = JsonSerializer.Deserialize<RecruitmentMail>(Encoding.UTF8.GetString(protector.Unprotect(approverEmail.Payload)))!;
         Assert.Contains("/Leave/LeaveApproval", approverMail.Body);
         Assert.DoesNotContain("/Leave/MyLeave", approverMail.Body);
+
+        leaveReq.ProcessCode = ApprovalProcess.LeaveCancellation;
+        await notifier.ApproversAsync(leaveReq, step, "Leave cancellation", default);
+        await db.SaveChangesAsync();
+
+        var cancellationEmail = await db.Set<RecruitmentEmail>().AsNoTracking()
+            .SingleAsync(e => e.CompanyId == co.Id && e.TemplateCode == "APPROVAL_REQUIRED"
+                && e.DeduplicationKey.Contains($":{ApprovalProcess.LeaveCancellation}:{leaveReq.EntityId}:"));
+        var cancellationMail = JsonSerializer.Deserialize<RecruitmentMail>(
+            Encoding.UTF8.GetString(protector.Unprotect(cancellationEmail.Payload)))!;
+        Assert.Contains("/Leave/LeaveApproval#cancellation-requests", cancellationMail.Body);
+        Assert.DoesNotContain("/Approvals/ClaimApproval", cancellationMail.Body);
 
         static int reqOffset(string code) => code switch
         {

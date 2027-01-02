@@ -729,6 +729,16 @@ public sealed class NavigationPermissionService(
             }
         }
 
+        // The legacy approvals link uses one of the real approval inboxes.
+        if (!access.ContainsKey("claim-approval") && !access.ContainsKey("leave-approval"))
+        {
+            topLevelItems.RemoveAll(item => item.Slug == "my-approvals");
+            groups = groups.Select(group => group with
+                { Items = group.Items.Where(item => item.Slug != "my-approvals").ToList() })
+                .Where(group => group.Items.Any(item => !item.IsSection))
+                .ToList();
+        }
+
         // Same rights, keyed by module id, for modules the slug dictionary cannot hold
         // (GROUP rows and pages without a route slug). Built from the same `rights`
         // union, so it never grants more than the sidebar/route guard computation.

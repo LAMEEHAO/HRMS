@@ -3,14 +3,14 @@
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = L[name: "Reward Assignments"].Value;
-    ViewData["CurrentModule"] = "bonus";
+    ViewData["CurrentModule"] = Model.Tab == "salary" ? "salary-information" : "bonus";
 
     var inPopup = Model.InPopup;
     ViewData["EmbeddedForm"] = inPopup;
 
     // Keep the Salary tab selected after salary filtering, salary-form validation, or popup/handoff open.
-    var showSalaryTab = Model.CanAssignSalary &&
-        (inPopup || Model.OpenSalary ||
+    var showSalaryTab = Model.CanViewSalaries &&
+        (!Model.CanManageBonuses || Model.Tab == "salary" || inPopup || Model.OpenSalary ||
          (!ViewData.ModelState.IsValid &&
           ViewData.ModelState.Keys.Any(key => key.StartsWith("Salary."))) ||
          Model.HasSalaryFilter);
@@ -35,10 +35,13 @@
         </div>
 
         <div class="page-heading-actions">
-            <button type="button" class="dashboard-button company-primary-button" data-tab-action="bonusTab"
-                    data-module-panel-open="#bonusPanel" hidden="@showSalaryTab">
-                <span aria-hidden="true">＋</span> @L["Create Bonus"]
-            </button>
+            @if (Model.CanManageBonuses)
+            {
+                <button type="button" class="dashboard-button company-primary-button" data-tab-action="bonusTab"
+                        data-module-panel-open="#bonusPanel" hidden="@showSalaryTab">
+                    <span aria-hidden="true">＋</span> @L["Create Bonus"]
+                </button>
+            }
 
             @if (Model.CanAssignSalary)
             {
@@ -69,7 +72,7 @@
         </div>
     }
 
-    @if (!inPopup)
+    @if (!inPopup && Model.CanManageBonuses)
     {
     <!-- Navigation Bar -->
     <nav class="subnav-tabs" role="tablist" aria-label="Payroll sections">
@@ -79,7 +82,7 @@
             @L["Bonus"]
         </button>
 
-        @if (Model.CanAssignSalary)
+        @if (Model.CanViewSalaries)
         {
             <button type="button" class="@(showSalaryTab ? "active" : "")" role="tab" id="salaryTabButton"
                     aria-selected="@(showSalaryTab ? "true" : "false")" aria-controls="salaryTab"
@@ -164,6 +167,11 @@
                                     <th>@L["Payroll Run"]</th>
 
                                     <th>@L["Reason"]</th>
+                                    <th>@L["Status"]</th>
+                                    @if (Model.CanApproveBonuses)
+                                    {
+                                        <th>@L["Actions"]</th>
+                                    }
 
                                 </tr>
 
@@ -177,7 +185,7 @@
 
                                     <tr>
 
-                                        <td colspan="8">
+                                        <td colspan="@(Model.CanApproveBonuses ? 10 : 9)">
 
                                             <div class="company-empty"><span>▤</span><strong>@L["No bonus records found"]</strong><small>@L["Click “Create Bonus” to add one."]</small>
 
@@ -229,6 +237,21 @@
                                             <td>@(bonus.PayrollRunID?.ToString() ?? L["Not assigned"].Value)</td>
 
                                             <td>@(string.IsNullOrWhiteSpace(bonus.Reason) ? "—" : bonus.Reason)</td>
+                                            <td>@(bonus.PaidAt.HasValue ? L["Paid"] : bonus.RejectedAt.HasValue
+                                                ? L["Rejected"] : bonus.ApprovedAt.HasValue ? L["Approved"] : L["Pending"])</td>
+                                            @if (Model.CanApproveBonuses)
+                                            {
+                                                <td>
+                                                    @if (Model.DecidableBonusIds.Contains(bonus.Id))
+                                                    {
+                                                        <form method="post" asp-page-handler="DecideBonus" asp-route-bonusId="@bonus.Id" class="module-inline-form">
+                                                            <input name="comment" aria-label="@L["Decision comment"]" placeholder="@L["Reason if rejecting"]" class="module-cell-input" />
+                                                            <button type="submit" name="approve" value="true" class="dashboard-button company-primary-button">@L["Approve"]</button>
+                                                            <button type="submit" name="approve" value="false" class="dashboard-button company-cancel-button">@L["Reject"]</button>
+                                                        </form>
+                                                    }
+                                                </td>
+                                            }
 
                                         </tr>
 
@@ -380,10 +403,12 @@
     </section>
     }
 
-    @if (Model.CanAssignSalary)
+    @if (Model.CanViewSalaries)
     {
         <!-- SALARY TAB -->
-        <section id="salaryTab" class="bonus-tab-content" role="tabpanel" aria-labelledby="salaryTabButton" data-tab-panel
+        <section id="salaryTab" class="bonus-tab-content" role="tabpanel"
+                 aria-labelledby="@(Model.CanManageBonuses ? "salaryTabButton" : null)"
+                 aria-label="@(!Model.CanManageBonuses ? L["Salary Information"].Value : null)" data-tab-panel
                  hidden="@(!showSalaryTab)">
 
             @if (!inPopup)
@@ -532,7 +557,7 @@
 
                     <!-- SALARY CHANGE TABLE -->
 
-                    @if (Model.CanAssignSalary)
+                    @if (Model.CanViewSalaries)
 
                     {
 
@@ -558,13 +583,14 @@
 
                                     </small>
 
-                                    <a class="ms-mini-button sm" asp-page="./RewardAssignment"
-                                       asp-page-handler="SalaryHistoryPdf" asp-route-salaryYear="@Model.SalaryYear"
-                                       asp-route-salaryEmployee="@Model.SalaryEmployeeId">
-
-                                        @L["Download PDF"]
-
-                                    </a>
+                                    @if (Model.CanAssignSalary)
+                                    {
+                                        <a class="ms-mini-button sm" asp-page="./RewardAssignment"
+                                           asp-page-handler="SalaryHistoryPdf" asp-route-salaryYear="@Model.SalaryYear"
+                                           asp-route-salaryEmployee="@Model.SalaryEmployeeId">
+                                            @L["Download PDF"]
+                                        </a>
+                                    }
 
                                 </div>
 

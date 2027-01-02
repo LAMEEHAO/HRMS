@@ -123,4 +123,51 @@ WHERE NOT EXISTS (
     SELECT 1 FROM dbo.modules existing WHERE existing.module_code=page.code OR existing.route_slug=page.slug
 );
 
+-- Company payroll pages contain employee financial data. Employee and Manager roles
+-- receive no default grants here. Existing custom grants and explicit denials are retained.
+DECLARE @company bigint = (SELECT id FROM dbo.companies WHERE company_code='PERSONAL_DEMO');
+DECLARE @payroll bigint = (SELECT id FROM dbo.modules WHERE module_code='PAYROLL'
+    AND module_type='GROUP' AND is_active=1 AND deleted_at IS NULL);
+
+INSERT dbo.modules (
+    module_code,module_name,parent_module_id,sort_order,is_active,module_type,route_slug,icon_key,
+    supports_create,supports_edit,supports_delete,supports_approve,supports_export,
+    is_sensitive,is_system,workspace_scope,data_scope,created_at
+)
+SELECT page.code,page.name,@payroll,page.position,1,'PAGE',page.slug,page.icon,
+    page.can_create,page.can_edit,0,page.can_approve,0,1,0,'COMPANY','COMPANY',SYSDATETIMEOFFSET()
+FROM (VALUES
+    ('PCB_PROFILES',N'PCB Profiles','pcb-profiles','users',91,0,1,0),
+    ('PCB_CLAIMS',N'PCB Claims','pcb-claims','receipt',92,0,0,1),
+    ('BONUS',N'Bonus Assignment','bonus','wallet',93,1,0,1)
+) page(code,name,slug,icon,position,can_create,can_edit,can_approve)
+WHERE @payroll IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.modules existing WHERE existing.module_code=page.code OR existing.route_slug=page.slug
+);
+
+IF @payroll IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.hrms_setup_versions WHERE version_key='PERSONAL_PAYROLL_EXTRA_ROLES_V1'
+)
+BEGIN
+    INSERT dbo.role_module_permissions (
+        company_id,role_id,module_id,can_view,can_create,can_edit,can_delete,can_approve,can_export,can_view_sensitive
+    )
+    SELECT @company,r.id,m.id,1,
+        CASE WHEN m.route_slug='bonus' THEN 1 ELSE 0 END,
+        CASE WHEN m.route_slug='pcb-profiles' AND r.role_code IN ('SUPER_ADMIN','HR_MANAGER') THEN 1 ELSE 0 END,
+        0,
+        CASE WHEN m.route_slug IN ('pcb-claims','bonus') AND r.role_code IN ('SUPER_ADMIN','HR_MANAGER') THEN 1 ELSE 0 END,
+        0,1
+    FROM dbo.roles r
+    CROSS JOIN dbo.modules m
+    WHERE r.role_code IN ('SYSTEM_DEVELOPER','SUPER_ADMIN','HR_MANAGER') AND r.is_active=1 AND r.deleted_at IS NULL
+        AND m.route_slug IN ('pcb-profiles','pcb-claims','bonus') AND m.parent_module_id=@payroll
+        AND m.is_active=1 AND m.deleted_at IS NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM dbo.role_module_permissions p WHERE p.role_id=r.id AND p.module_id=m.id AND p.company_id=@company
+        );
+
+    INSERT dbo.hrms_setup_versions(version_key) VALUES ('PERSONAL_PAYROLL_EXTRA_ROLES_V1');
+END;
+
 COMMIT;

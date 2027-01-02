@@ -18,14 +18,19 @@ public sealed class ApprovalNotifier(
 )
 {
     private static string LinkFor(string processCode) =>
-        processCode == ApprovalProcess.Leave
-            ? "{{RECRUITMENT_PUBLIC_URL}}/Leave/LeaveApproval"
-            : "{{RECRUITMENT_PUBLIC_URL}}/Approvals/ClaimApproval";
+        processCode switch
+        {
+            ApprovalProcess.Leave => "{{RECRUITMENT_PUBLIC_URL}}/Leave/LeaveApproval",
+            ApprovalProcess.LeaveCancellation => "{{RECRUITMENT_PUBLIC_URL}}/Leave/LeaveApproval#cancellation-requests",
+            ApprovalProcess.Bonus => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/RewardAssignment",
+            _ => "{{RECRUITMENT_PUBLIC_URL}}/Approvals/ClaimApproval"
+        };
 
     private static string ApplicantLinkFor(string processCode) =>
         processCode switch
         {
             ApprovalProcess.Leave => "{{RECRUITMENT_PUBLIC_URL}}/Leave/MyLeave",
+            ApprovalProcess.LeaveCancellation => "{{RECRUITMENT_PUBLIC_URL}}/Leave/MyLeave#leave-history",
             ApprovalProcess.Claim => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/MyClaims",
             ApprovalProcess.Overtime => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/OvertimeClaim",
             ApprovalProcess.Bonus => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/MyPayroll",

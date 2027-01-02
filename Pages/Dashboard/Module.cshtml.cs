@@ -370,6 +370,28 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/MyLeave", new { roleDashboard, scope = "own" });
         }
 
+        if (moduleSlug.Equals("apply-leave", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Leave/MyLeave", new { roleDashboard, apply = "true" });
+
+        if (moduleSlug.Equals("my-leave-balance", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Leave/MyLeave", null, new { roleDashboard }, "leave-balances");
+
+        if (moduleSlug.Equals("my-leave-applications", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("my-leave-history", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Leave/MyLeave", null, new { roleDashboard }, "leave-history");
+
+        if (moduleSlug.Equals("leave-applications", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
+
+        if (moduleSlug.Equals("my-approvals", StringComparison.OrdinalIgnoreCase))
+        {
+            if (await navigation.GetModuleAccessAsync(User, "claim-approval", cancellationToken) is not null)
+                return RedirectToPage("/Approvals/ClaimApproval", new { roleDashboard });
+            if (await navigation.GetModuleAccessAsync(User, "leave-approval", cancellationToken) is not null)
+                return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard });
+            return Forbid();
+        }
+
         if (moduleSlug.Equals("team-leave", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
@@ -462,7 +484,8 @@ public sealed class ModuleModel(
             return RedirectToPage("/Payroll/PayrollAudit", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase))
+        if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("payslips", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
         }
@@ -475,7 +498,11 @@ public sealed class ModuleModel(
             );
         }
 
-        if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase))
+        if (moduleSlug.Equals("salary-information", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/RewardAssignment", new { roleDashboard, tab = "salary" });
+
+        if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("allowances-deductions", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
                 "/Payroll/AllowanceDeductionAdmin",

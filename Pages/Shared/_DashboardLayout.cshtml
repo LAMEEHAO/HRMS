@@ -111,6 +111,9 @@
                 "leave-setup-audit" => "/Leave/LeaveSetupAudit",
                 _ => "/Dashboard/Module"
             };
+        // A full navigation preserves the fragment returned by the legacy Leave redirects.
+        static string? SidebarSmoothNavigation(string slug) => slug is
+            "leave-setup-audit" or "my-leave-applications" or "my-leave-history" or "my-leave-balance" ? "off" : null;
         var currentModule = ViewData["CurrentModule"]?.ToString()
             ?? ViewContext.RouteData.Values["moduleSlug"]?.ToString();
         var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
@@ -301,7 +304,7 @@
                         <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
                            asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug"
                            asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)"
-                           asp-route-scope="@EmployeeDirectoryScope(item.Slug)" data-nav-search="@L["Workspace"] @L[item.Title] @L[item.AccessNote] Workspace @item.Title @item.AccessNote">
+                           asp-route-scope="@EmployeeDirectoryScope(item.Slug)" data-smooth-navigation="@SidebarSmoothNavigation(item.Slug)" data-nav-search="@L["Workspace"] @L[item.Title] @L[item.AccessNote] Workspace @item.Title @item.AccessNote">
                             <span class="nav-icon">
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M6 3h8l4 4v14H6V3Zm8 1v4h4M9 12h6M9 16h6" />
@@ -361,7 +364,7 @@
                                 {
                                         var isAssignedQueue = AppraisalAuthorization.IsAssignedQueue(item.Slug);
                                         <div class="nav-menu-row" data-assigned-empty="@(isAssignedQueue ? (pendingCount == 0 ? "true" : "false") : null)" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
-                                            <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (isAssignedQueue) { <span class="feedback-nav-count" data-assigned-count aria-label="@L["{0} pending reviews", pendingCount]">@pendingCount</span> } else if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug) && !feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> }@if (item.Slug == CommunicationsService.Announcements && unreadAnnouncements > 0) { <span class="feedback-nav-count" data-announcement-unread-badge aria-label="@L["{0} unread announcements", unreadAnnouncements]">@unreadAnnouncements</span> }</a>
+                                            <a data-assigned-module="@(isAssignedQueue ? item.Slug : null)" class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" data-smooth-navigation="@SidebarSmoothNavigation(item.Slug)" asp-page="@SidebarPage(item.Slug)" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@(SidebarPage(item.Slug) == "/Dashboard/Module" ? item.Slug : null)" asp-route-scope="@EmployeeDirectoryScope(item.Slug)"><span>@L[item.Title]</span>@if (isAssignedQueue) { <span class="feedback-nav-count" data-assigned-count aria-label="@L["{0} pending reviews", pendingCount]">@pendingCount</span> } else if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug) && !feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> }@if (item.Slug == CommunicationsService.Announcements && unreadAnnouncements > 0) { <span class="feedback-nav-count" data-announcement-unread-badge aria-label="@L["{0} unread announcements", unreadAnnouncements]">@unreadAnnouncements</span> }</a>
                                             @await Html.PartialAsync("_SidebarPageInformation", item)
                                         </div>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>

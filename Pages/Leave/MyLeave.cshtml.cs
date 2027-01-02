@@ -188,6 +188,9 @@ public class LeaveModel : PageModel
     // PAGE LOAD
     // =====================================================
 
+    [BindProperty(SupportsGet = true, Name = "apply")]
+    public bool OpenApplication { get; set; }
+
     public async Task OnGetAsync()
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))

@@ -100,7 +100,7 @@ public class PcbProfilesModel : PageModel
             "pcb-profiles",
             HttpContext.RequestAborted
         );
-        if (access == null)
+        if (access?.CanViewSensitive != true)
             return false;
         CanEdit = access.IsSystemAccount || access.CanEdit;
         return true;

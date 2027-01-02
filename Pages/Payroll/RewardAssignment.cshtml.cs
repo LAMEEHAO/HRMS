@@ -148,6 +148,12 @@ public sealed class RewardAssignmentModel : PageModel
     private bool _canManage;
     private bool _canApprove;
 
+    [BindProperty(SupportsGet = true, Name = "tab")]
+    public string? Tab { get; set; }
+
+    public bool CanViewSalaries { get; private set; }
+    public HashSet<long> DecidableBonusIds { get; private set; } = [];
+
     public override async Task OnPageHandlerExecutionAsync(
         PageHandlerExecutingContext handlerContext,
         PageHandlerExecutionDelegate next
@@ -173,6 +179,8 @@ public sealed class RewardAssignmentModel : PageModel
                 ct,
                 "SYSTEM_DEVELOPER"
             );
+        CanViewSalaries = _canApprove || await PayrollPageAccess.HasAsync(
+            _navigation, User, "salary-information", a => a.CanViewSensitive, ct);
         await next();
     }
 
@@ -187,7 +195,7 @@ public sealed class RewardAssignmentModel : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!CanManageBonuses)
+        if (!CanManageBonuses && !CanViewSalaries)
             return Forbid();
 
         await LoadPageAsync();
@@ -227,12 +235,23 @@ public sealed class RewardAssignmentModel : PageModel
             .ToListAsync();
         EmployeesById = Employees.ToDictionary(e => e.Id);
 
-        Bonuses = await _context
-            .EmployeeBonuses.AsNoTracking()
-            .Where(x => x.CompanyId == companyId)
-            .OrderByDescending(x => x.PayPeriod)
-            .ThenBy(x => x.EmployeeId)
-            .ToListAsync();
+        if (CanManageBonuses)
+        {
+            Bonuses = await _context.EmployeeBonuses.AsNoTracking()
+                .Where(x => x.CompanyId == companyId)
+                .OrderByDescending(x => x.PayPeriod)
+                .ThenBy(x => x.EmployeeId)
+                .ToListAsync();
+        }
+
+        if (CanApproveBonuses && long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            DecidableBonusIds = (await BonusInboxAsync(companyId, userId, HttpContext.RequestAborted))
+                .Select(item => item.Request.EntityId).ToHashSet();
+        }
+
+        if (!CanViewSalaries)
+            return;
 
         var today = DateOnly.FromDateTime(DateTime.Today);
         var ids = Employees.Select(e => e.Id).ToList();
@@ -258,126 +277,147 @@ public sealed class RewardAssignmentModel : PageModel
 
         await LoadGradeMismatchesAsync(companyId);
 
-        if (CanAssignSalary)
+        var creatorIds = allSalaries
+            .Where(h => h.CreatedBy.HasValue)
+            .Select(h => h.CreatedBy!.Value)
+            .Distinct()
+            .ToList();
+        var creators = creatorIds.Count == 0
+            ? new Dictionary<long, (string Email, long? EmployeeId)>()
+            : (
+                await _context
+                    .Users.AsNoTracking()
+                    .Where(u => creatorIds.Contains(u.Id))
+                    .Select(u => new
+                    {
+                        u.Id,
+                        u.Email,
+                        u.EmployeeId,
+                    })
+                    .ToListAsync()
+            ).ToDictionary(u => u.Id, u => (u.Email, u.EmployeeId));
+        var empIds = creators
+            .Values.Where(c => c.EmployeeId.HasValue)
+            .Select(c => c.EmployeeId!.Value)
+            .Distinct()
+            .ToList();
+        var empNames = empIds.Count == 0
+            ? new Dictionary<long, string>()
+            : await _context
+                .Employees.AsNoTracking()
+                .Where(e => empIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.FullName);
+        string Who(long? id)
         {
-            var creatorIds = allSalaries
-                .Where(h => h.CreatedBy.HasValue)
-                .Select(h => h.CreatedBy!.Value)
-                .Distinct()
-                .ToList();
-            var creators = creatorIds.Count == 0
-                ? new Dictionary<long, (string Email, long? EmployeeId)>()
-                : (
-                    await _context
-                        .Users.AsNoTracking()
-                        .Where(u => creatorIds.Contains(u.Id))
-                        .Select(u => new
-                        {
-                            u.Id,
-                            u.Email,
-                            u.EmployeeId,
-                        })
-                        .ToListAsync()
-                ).ToDictionary(u => u.Id, u => (u.Email, u.EmployeeId));
-            var empIds = creators
-                .Values.Where(c => c.EmployeeId.HasValue)
-                .Select(c => c.EmployeeId!.Value)
-                .Distinct()
-                .ToList();
-            var empNames = empIds.Count == 0
-                ? new Dictionary<long, string>()
-                : await _context
-                    .Employees.AsNoTracking()
-                    .Where(e => empIds.Contains(e.Id))
-                    .ToDictionaryAsync(e => e.Id, e => e.FullName);
-            string Who(long? id)
+            if (id == null)
+                return "System";
+            if (!creators.TryGetValue(id.Value, out var u))
+                return $"User {id}";
+            return
+                u.EmployeeId.HasValue
+                && empNames.TryGetValue(u.EmployeeId.Value, out var n)
+                && !string.IsNullOrWhiteSpace(n)
+                ? n
+                : u.Email;
+        }
+
+        var people = EmployeesById;
+        var rowsOut = new List<SalaryChangeRow>();
+
+        foreach (var g in allSalaries.GroupBy(h => h.EmployeeId))
+        {
+            var ordered = g.OrderBy(h => h.EffectiveFrom).ToList();
+
+            for (var i = 1; i < ordered.Count; i++)
             {
-                if (id == null)
-                    return "System";
-                if (!creators.TryGetValue(id.Value, out var u))
-                    return $"User {id}";
-                return
-                    u.EmployeeId.HasValue
-                    && empNames.TryGetValue(u.EmployeeId.Value, out var n)
-                    && !string.IsNullOrWhiteSpace(n)
-                    ? n
-                    : u.Email;
-            }
+                var previous = ordered[i - 1];
+                var current = ordered[i];
 
-            var people = EmployeesById;
-            var rowsOut = new List<SalaryChangeRow>();
+                // Only show changes from an existing, positive salary.
+                // Initial salary assignments are excluded.
+                if (previous.BasicSalary <= 0)
+                    continue;
 
-            foreach (var g in allSalaries.GroupBy(h => h.EmployeeId))
-            {
-                var ordered = g.OrderBy(h => h.EffectiveFrom).ToList();
+                people.TryGetValue(current.EmployeeId, out var p);
 
-                for (var i = 1; i < ordered.Count; i++)
-                {
-                    var previous = ordered[i - 1];
-                    var current = ordered[i];
-
-                    // Only show changes from an existing, positive salary.
-                    // Initial salary assignments are excluded.
-                    if (previous.BasicSalary <= 0)
-                        continue;
-
-                    people.TryGetValue(current.EmployeeId, out var p);
-
-                    rowsOut.Add(
-                        new SalaryChangeRow(
-                            current.EmployeeId,
-                            p?.EmployeeNo ?? "",
-                            p?.Name ?? $"Employee {current.EmployeeId}",
-                            previous.BasicSalary,
-                            current.BasicSalary,
-                            current.EffectiveFrom,
-                            current.CreatedAt,
-                            Who(current.CreatedBy),
-                            current.Remarks
-                        )
-                    );
-                }
-            }
-
-            var allChanges = rowsOut.OrderByDescending(r => r.ChangedAt).ToList();
-
-            SalaryChangesTotal = allChanges.Count;
-            SalaryYears = allChanges
-                .Select(r => r.EffectiveFrom.Year)
-                .Distinct()
-                .OrderByDescending(y => y)
-                .ToList();
-            SalaryEmployees = allChanges
-                .Select(r => r.EmployeeId)
-                .Distinct()
-                .Where(people.ContainsKey)
-                .Select(id => people[id])
-                .OrderBy(p => p.Name)
-                .ToList();
-
-            IEnumerable<SalaryChangeRow> filtered = allChanges;
-            if (SalaryYear is int year)
-                filtered = filtered.Where(r => r.EffectiveFrom.Year == year);
-            if (SalaryEmployeeId is long employeeId)
-                filtered = filtered.Where(r => r.EmployeeId == employeeId);
-
-            SalaryChanges = filtered.ToList();
-            var parts = new List<string>();
-            if (SalaryEmployeeId is long fe)
-            {
-                people.TryGetValue(fe, out var fp);
-                parts.Add(
-                    Loc.T(
-                        "Employee: {0}",
-                        fp != null ? $"{fp.EmployeeNo} - {fp.Name}" : fe.ToString()
+                rowsOut.Add(
+                    new SalaryChangeRow(
+                        current.EmployeeId,
+                        p?.EmployeeNo ?? "",
+                        p?.Name ?? $"Employee {current.EmployeeId}",
+                        previous.BasicSalary,
+                        current.BasicSalary,
+                        current.EffectiveFrom,
+                        current.CreatedAt,
+                        Who(current.CreatedBy),
+                        current.Remarks
                     )
                 );
             }
-            if (SalaryYear is int fy)
-                parts.Add(Loc.T("Effective year: {0}", fy));
-            SalaryFilterSummary =
-                parts.Count == 0 ? Loc.T("All salary changes") : string.Join("  |  ", parts);
         }
+
+        var allChanges = rowsOut.OrderByDescending(r => r.ChangedAt).ToList();
+
+        SalaryChangesTotal = allChanges.Count;
+        SalaryYears = allChanges
+            .Select(r => r.EffectiveFrom.Year)
+            .Distinct()
+            .OrderByDescending(y => y)
+            .ToList();
+        SalaryEmployees = allChanges
+            .Select(r => r.EmployeeId)
+            .Distinct()
+            .Where(people.ContainsKey)
+            .Select(id => people[id])
+            .OrderBy(p => p.Name)
+            .ToList();
+
+        IEnumerable<SalaryChangeRow> filtered = allChanges;
+        if (SalaryYear is int year)
+            filtered = filtered.Where(r => r.EffectiveFrom.Year == year);
+        if (SalaryEmployeeId is long employeeId)
+            filtered = filtered.Where(r => r.EmployeeId == employeeId);
+
+        SalaryChanges = filtered.ToList();
+        var parts = new List<string>();
+        if (SalaryEmployeeId is long fe)
+        {
+            people.TryGetValue(fe, out var fp);
+            parts.Add(
+                Loc.T(
+                    "Employee: {0}",
+                    fp != null ? $"{fp.EmployeeNo} - {fp.Name}" : fe.ToString()
+                )
+            );
+        }
+        if (SalaryYear is int fy)
+            parts.Add(Loc.T("Effective year: {0}", fy));
+        SalaryFilterSummary =
+            parts.Count == 0 ? Loc.T("All salary changes") : string.Join("  |  ", parts);
+    }
+
+    private async Task<IEnumerable<ApprovalInboxItem>> BonusInboxAsync(long companyId, long userId, CancellationToken ct)
+    {
+        var approver = await _approvals.GetContextAsync(userId, ct, companyId);
+        return (await _approvals.GetInboxAsync(companyId, approver, ct))
+            .Where(item => item.Request.ProcessCode == ApprovalProcess.Bonus &&
+                item.Request.ApplicantEmployeeId != approver.EmployeeId);
+    }
+
+    public async Task<IActionResult> OnPostDecideBonusAsync(long bonusId, bool approve, string? comment, CancellationToken ct)
+    {
+        if (!CanApproveBonuses || !long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Forbid();
+
+        var companyId = _companyContext.RequireCompanyId();
+        var item = (await BonusInboxAsync(companyId, userId, ct))
+            .SingleOrDefault(item => item.Request.EntityId == bonusId);
+        if (item is null)
+            return Forbid();
+
+        var result = await _approvals.DecideAsync(companyId, item.Request.Id, userId, approve, comment, ct);
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnGetSalaryHistoryPdfAsync()

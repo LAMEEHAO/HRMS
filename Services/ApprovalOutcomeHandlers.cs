@@ -196,9 +196,12 @@ public sealed class BonusApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOut
         CancellationToken ct
     )
     {
-        var bonus = await db.EmployeeBonuses.FirstOrDefaultAsync(x => x.Id == request.EntityId, ct);
+        var bonus = await db.EmployeeBonuses.FirstOrDefaultAsync(
+            x => x.Id == request.EntityId && x.CompanyId == request.CompanyId, ct);
         if (bonus == null)
             return Loc.T("The bonus no longer exists.");
+        if (await db.Users.AnyAsync(user => user.Id == decidedByUserId && user.EmployeeId == bonus.EmployeeId, ct))
+            return Loc.T("You cannot decide your own bonus.");
         var actor = await ApprovalHandlerSupport.ActorNameAsync(db, decidedByUserId, ct);
         if (approved)
         {

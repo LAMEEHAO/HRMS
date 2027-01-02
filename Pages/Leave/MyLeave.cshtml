@@ -154,7 +154,7 @@
     }
 
     <!-- SUMMARY CARDS OF REMAINING LEAVES -->
-    <section class="module-balance-grid" aria-label="@L["Leave balances"]">
+    <section id="leave-balances" class="module-balance-grid" aria-label="@L["Leave balances"]">
         @{
             const string unpaidLeaveColor = "#DC2626";
             const string otherLeaveColor = "#2563EB";
@@ -285,7 +285,7 @@
 
     <div class="company-workspace panel-wide">
         <!-- LEAVE HISTORY -->
-        <section class="content-cards company-list-card">
+        <section id="leave-history" class="content-cards company-list-card">
             <header class="company-card-header">
                 <div><span>@L["History"]</span>
                     <h2>@L["Leave History"]</h2>
@@ -770,7 +770,8 @@
         });
 
         /* Automatically open popup on page reload if form submission failed */
-        @if (!ViewData.ModelState.IsValid || TempData["ErrorMessage"] != null)
+        @if (Model.OpenApplication ||
+            !ViewData.ModelState.IsValid || TempData["ErrorMessage"] != null)
             {
                 <text>
                         openLeavePopup();

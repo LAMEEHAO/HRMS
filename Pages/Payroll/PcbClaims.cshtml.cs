@@ -81,7 +81,7 @@ public class PcbClaimsModel : PageModel
             "pcb-claims",
             HttpContext.RequestAborted
         );
-        if (access == null)
+        if (access?.CanViewSensitive != true)
             return false;
         CanApprove = access.IsSystemAccount || access.CanApprove;
         return true;
