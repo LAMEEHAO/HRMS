@@ -74,6 +74,9 @@ run_approved_sql() {
 
 complete_personal_schema() {
     run_sql_file Database/PersonalDemoAccessCompatibility.sql
+    run_sql_file Database/Accounting/AccountingModuleSetup.sql
+    run_sql_file Database/Accounting/AccountingV2.sql
+    run_sql_file Database/PersonalDemoAccountingAccess.sql
     run_sql_file Database/228_OrganizeLeaveNavigation.sql
     local interview_schema
     interview_schema=$("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "
@@ -102,6 +105,10 @@ INSERT dbo.hrms_setup_versions(version_key) VALUES ('PERSONAL_INTERVIEW_SCHEMA_V
     run_sql_file Database/Payroll/119_ApprovalFlowLeaveOvertimeBonus.sql
     run_sql_file Database/Payroll/135_GeneralPayrollItems.sql
     run_sql_file Database/PersonalDemoPayrollCompatibility.sql
+    run_sql_file Database/120_SplitApprovalSetuppages.sql
+    run_sql_file Database/PersonalDemoPayslipClaimsNavigation.sql
+    run_sql_file Database/229_OrganizePayslipClaimsNavigation.sql
+    run_sql_file Database/232_CombineAssignedReviewNavigation.sql
     run_sql_file Database/Payroll/209_EaStatements.sql
     run_approved_sql PersonalPayrollSchemaOnly Database/Payroll/092_BranchEpfShifts.sql
     run_sql_file Database/PersonalDemoPcbSchema.sql
@@ -233,9 +240,6 @@ run_sql_file Database/225_ScheduledEmployeeAssignments.sql
 run_sql_file Database/226_PayrollClaimCarryOverUniqueness.sql
 run_sql_file Database/228_OrganizeLeaveNavigation.sql
 run_approved_sql ApprovePersonalTeamNavigation Database/192_PersonalTeamNavigation.sql
-if [[ $("${sqlcmd[@]}" -d "$database_name" -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.modules WHERE module_code='PAYSLIP' AND module_type='GROUP' AND deleted_at IS NULL;") == "1" ]]; then
-    run_sql_file Database/229_OrganizePayslipClaimsNavigation.sql
-fi
 # Personal startup uses company authorization. Apply its prerequisites to this container.
 run_sql_file Database/089_Notifications.sql
 
